@@ -31,6 +31,11 @@ export async function serve(){
   const {index:full,embed}=await pages(id,{reader,sites});
   const server=http.createServer(async(req,res)=>{
    const end=code=>{res.writeHead(code);res.end()};
+   // Keep local permissions tied to one canonical loopback origin.
+   if(home&&req.headers.host==='localhost:'+addr.port&&['GET','HEAD'].includes(req.method)&&['/','/index.html'].includes(req.url.split('?')[0])){
+    res.writeHead(302,{Location:reader+'/', 'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+    return res.end();
+   }
    if(req.headers.host!==addr.host||!['GET','HEAD','OPTIONS'].includes(req.method))return end(403);
    const path=req.url.split('?')[0].slice(1);
    const isEmbed=!home&&path==='embed.html';
