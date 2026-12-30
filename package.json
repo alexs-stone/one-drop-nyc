@@ -1,0 +1,16 @@
+{
+  "name": "one-drop-investigation",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node serve.mjs",
+    "sites": "node agent/build.mjs",
+    "check": "node agent/build.mjs --check",
+    "release": "node agent/build.mjs --prod && node agent/static.mjs",
+    "release:byok": "node agent/build.mjs --prod --byok && node agent/static.mjs --byok",
+    "test": "node --test --test-concurrency=1 \"source/*.test.mjs\" \"deploy/gateway/*.test.mjs\""
+  }
+}

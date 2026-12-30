@@ -1,0 +1,26 @@
+{
+  "key": "drain",
+  "name": "Infrastructure",
+  "place": "Rockaway Peninsula",
+  "by": "NYC DEP  ·  catch basins",
+  "unit": "Mapped inlets",
+  "detail": "These inventory IDs locate inlets in the selected district. Records may postdate the event. Connections, blockage and historical capacity are unknown.",
+  "url": "https://data.cityofnewyork.us/resource/2w2g-fk3i.json?%24select=unitid%2Clatitude%2Clongitude&%24where=within_circle%28the_geom%2C40.59136%2C-73.80996%2C500%29&%24limit=2000",
+  "color": "#9f4b30",
+  "payload": {
+    "ids": [
+      "CB405780",
+      "CB405781",
+      "CB405783",
+      "CB405784",
+      "CB405788",
+      "CB405789",
+      "CB405791",
+      "CB405808",
+      "CB405809",
+      "CB494555"
+    ],
+    "verified": false
+  },
+  "comparisonURL": null
+}

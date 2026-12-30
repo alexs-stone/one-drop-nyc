@@ -1,0 +1,7 @@
+name = "onedrop-nyc"
+compatibility_date = "2026-06-01"
+pages_build_output_dir = "../../dist/lab"
+
+[[services]]
+binding = "GUEST"
+service = "onedrop-guest-v1"

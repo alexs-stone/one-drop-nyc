@@ -1,0 +1,290 @@
+// Offline by default. Serve the exact compiled Pages trees in the test browser.
+// --public-scripted visits the published pages and intercepts every model POST.
+// --live explicitly uses the public sites and their guest router. No keys accepted.
+const {chromium}=require('playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const live=process.argv.includes('--live');
+const replay=process.argv.includes('--timing');
+const publicScripted=process.argv.includes('--public-scripted');
+const published=live||publicScripted;
+assert(Number(live)+Number(replay)+Number(publicScripted)<=1);
+const delays=replay?require('../conformance/four-gemini-live.json').attempts[0].requests.map(c=>c.tookMs):[];
+const root=path.resolve(__dirname,'../dist');
+const origins=require('../deploy/prod-origins.json'),{lab,...sites}=origins;
+const names={street:'city_records',bay:'water',rain:'atmosphere',drain:'infrastructure'};
+const hosts=Object.fromEntries(Object.entries(origins).map(([k,o])=>[new URL(o).host,k]));
+const read=(id,file)=>fs.readFileSync(path.join(root,id,file),'utf8');
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const types={html:'text/html',mjs:'text/javascript',js:'text/javascript',css:'text/css',json:'application/json',woff2:'font/woff2',webp:'image/webp'};
+const output={mode:replay?'offline with previous Gemini delays, scripted tool choices, no real model':live?'public-guest':publicScripted?'public-scripted-model':'offline-scripted',runs:[]};
+async function staticFile(route,id,url){
+ const raw=url.pathname==='/'?'index.html':url.pathname.slice(1);
+ const file=raw.includes('.')?raw:raw+'.html';
+ const headers={};
+ for(const block of read(id,'_headers').trim().split('\n\n')){
+  const [rule,...lines]=block.split('\n');
+  if(rule===url.pathname||(rule.endsWith('*')&&url.pathname.startsWith(rule.slice(0,-1)))){
+   for(const line of lines){
+    const pos=line.indexOf(':');headers[line.slice(0,pos).trim()]=line.slice(pos+1).trim();
+   }
+  }
+ }
+ const target=path.join(root,id,file);
+ if(!fs.existsSync(target))return route.fulfill({status:404});
+ return route.fulfill({path:target,headers,contentType:types[path.extname(file).slice(1)]});
+}
+async function test(browser,mode){
+ const {gateway}=await import('../deploy/gateway/request.mjs');
+ const {checkAnswer,lacksBayFacts}=await import('./four-evidence.mjs');
+ const p=await browser.newPage({...(live&&process.env.OD_VIDEO?{recordVideo:{dir:process.env.OD_VIDEO,size:{width:1400,height:930}}}:{}),viewport:{width:1400,height:930},serviceWorkers:'block',reducedMotion:'reduce'});
+ const row={mode,decisions:[],errors:[],calls:[],reads:[],answers:[],overlap:0};output.runs.push(row);
+ const grants=new Set(),clock=()=>Date.now()-start;
+ let start=Date.now(),busy=0,turn=0,seq=0,peers=0;
+ const scope=mode==='manual'?new Set(Object.keys(sites)):grants;
+ const modelURL=lab+'/v1/chat/completions';
+ const timings=new Map();
+ let release;const barrier=new Promise(r=>release=r);
+ p.setDefaultTimeout(published?45000:12000);
+ p.on('pageerror',e=>row.errors.push(e.message.slice(0,100)));
+ const packet=(answer,calls)=>{const delta=calls?{tool_calls:calls.map(([name,args],i)=>({index:i,id:'call_'+(++seq),type:'function',function:{name,arguments:JSON.stringify(args)},extra_content:{google:{thought_signature:'fixture'}}}))}:{content:answer};
+  const data=(delta,finish_reason)=>'data: '+JSON.stringify({model:'neuro-san-mock-fixture',choices:[{index:0,delta,finish_reason}]})+'\n\n';
+  return new Response(data(delta,null)+data({},calls?'tool_calls':'stop')+'data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+ };
+ async function fake(url,init){
+  const body=JSON.parse(init.body),tools=body.tools.map(t=>t.function.name);
+  assert.equal(body.reasoning_effort,'low');assert.equal(body.max_tokens,4096);
+  const results=body.messages.filter(m=>m.role==='tool');
+  if(replay){
+   const index=Object.keys(sites).findIndex(id=>body.messages[0].content.includes('You are the '+({street:'City Records',bay:'Water',rain:'Atmosphere',drain:'Infrastructure'})[id]+' archivist.'));
+   assert.equal(index>=0,tools.includes('website_read_record'));
+   await pause(delays[index<0?(results.length?9:0):1+index*2+Number(!!results.length)]);
+  }
+  if(tools.includes('website_read_record')){
+   if(!results.length){
+    peers++;if(peers===((mode==='deny'||mode==='storm')?3:mode==='mixed'?1:4))release();
+    if(!replay)await Promise.race([barrier,pause(3500)]);
+    return packet(null,[['website_read_record',mode==='storm'?{compare:true}:{}]]);
+   }
+   const value=JSON.parse(results.at(-1).content);
+   return packet(value.result?.ok?value.result.archive+' verified.':'No valid evidence.');
+  }
+  if(turn===2)return results.length?packet('未获许可，无法比较两个峰值。'):packet(null,[['water',{request:'Read the bay peak.'}]]);
+  if(mode==='forecast')return packet('Only historical evidence is available.');
+  if(mode==='mixed'&&!results.length)return packet(null,[['website_set_scene',{time:'10:54',rain:85,tide:25,shift:60,site:'86th',view:'slice'}]]);
+  if(!results.some(m=>Object.values(names).includes(m.name))){
+   const ids=mode==='mixed'?['street']:mode==='storm'?['street','bay','rain']:Object.keys(names);
+   const batch=ids.map(id=>[names[id],{request:'Check the '+id+' record.'}]);
+   if(mode==='serial')batch.unshift(['website_read_scene',{}]);
+   return packet(null,batch);
+  }
+  return packet(Object.keys(names).filter(id=>id!=='bay'&&id!=='drain').map(id=>'Source（'+sites[id]+'/）').join(' ')+' https://unlisted.example/ [Other](https://unlisted.example/)');
+ }
+ const windows=new Set();
+ // Scope the public run to the same five origins, including any explicit
+ // read-only action window requested by the official runtime after consent.
+ await p.context().route('**/*',async r=>{
+  const req=r.request(),u=new URL(req.url()),id=hosts[u.host];
+  if(!/^https?:$/.test(u.protocol))return r.continue();
+  try{
+   if(!id||origins[id]!==u.origin)throw Error('Unexpected site');
+   if(req.isNavigationRequest()&&id!=='lab'&&windows.has(id)){
+    if(!id||!windows.has(id)||!grants.has(id)||req.method()!=='GET'||
+      !['/bridge/action-bridge.html','/bridge/action-bridge'].includes(u.pathname)||u.search)
+      throw Error('Unexpected action window');
+   }
+   const h=await req.allHeaders();
+   if(h.authorization||h['x-goog-api-key']||h['x-api-key'])throw Error('Unexpected credential');
+   if(u.href===modelURL&&req.method()==='POST'){
+    if(row.calls.length>=(live?14:20))throw Error('Request cap');
+    const json=req.postDataJSON();
+    if(turn===2&&!lacksBayFacts(JSON.stringify(json.messages)))throw Error('Old evidence');
+    const archive=!!json.tools?.some(t=>t.function.name==='website_read_record');
+    const item={ms:clock(),archive,turn,tools:json.messages.filter(m=>m.role==='tool').map(m=>m.name)};
+    row.calls.push(item);
+    if(archive)row.overlap=Math.max(row.overlap,++busy);
+    if(live){timings.set(req,item);return r.continue()}
+    const reply=await gateway(new Request(modelURL,{method:'POST',headers:{'content-type':h['content-type'],origin:h.origin,'CF-Connecting-IP':'192.0.2.1'},body:req.postData()}),'fixture-credential',async()=>({allowed:true}),fake);
+    item.status=reply.status;item.end=clock();if(archive)busy--;
+    if(!reply.ok)throw Error('Gateway status '+reply.status);
+    if(mode==='withdraw'&&archive)return r.abort().catch(()=>{});
+    return r.fulfill({status:reply.status,headers:Object.fromEntries(reply.headers),body:await reply.text()});
+   }
+   if(req.method()!=='GET')throw Error('Unexpected operation');
+   if(id!=='lab'){
+    if(!scope.has(id))throw Error('Unapproved contact '+id);
+    if(u.pathname==='/record.json'){
+     row.reads.push({id,ms:clock()});
+     if(mode==='slow'&&id==='bay')await pause(7200);
+     if(mode==='timeout'&&id==='bay'){
+      await pause(13700);return r.abort().catch(()=>{});
+     }
+     if(mode==='outage'&&id==='bay')return r.fulfill({status:503,body:'Unavailable'});
+    }
+   }
+   if(published)return r.continue();
+   return staticFile(r,id,u);
+  }catch(e){row.errors.push(e.message.slice(0,100));return r.abort().catch(()=>{})}
+ });
+ if(published){
+  const track=new Map();
+  p.context().on('request',req=>{const u=new URL(req.url());if(!sites[hosts[u.host]]||req.method()!=='GET')return;
+   const rowEntry={id:hosts[u.host],file:u.pathname,at:clock()};
+   (row.resources??=[]).push(rowEntry);
+   track.set(req,rowEntry);
+  });
+  p.context().on('response',res=>{const c=track.get(res.request());if(c)c.status=res.status()});
+  for(const event of ['requestfinished','requestfailed'])p.context().on(event,req=>{
+    const c=track.get(req);if(!c)return;
+    c.end=clock();if(req.failure())c.error=req.failure().errorText.slice(0,60);
+  });
+ }
+ if(live){
+  p.on('response',res=>{const c=timings.get(res.request());if(c)c.status=res.status()});
+  // Streaming readers can cancel the transport as soon as they see [DONE].
+  const finish=req=>{
+   const c=timings.get(req);if(!c||c.end!==undefined)return;
+   c.end=clock();if(c.archive)busy--;timings.delete(req);
+   if(req.failure())c.transport=req.failure().errorText.slice(0,60);
+  };
+  p.on('requestfinished',finish);p.on('requestfailed',finish);
+ }
+ try{
+  await p.goto(lab+'/',{waitUntil:'domcontentloaded'});await p.click('#askDrop');await p.waitForSelector('#ns-input:enabled');
+  if(published){
+   row.readyMs=clock();
+   assert.match(await p.innerText('.ai-copy'),/Guest AI/);
+   assert.equal(await p.locator('input[data-agent-check="input"]').count(),1);
+  }
+  assert.equal(row.calls.length,0);assert.deepEqual(row.errors,[]);
+  if(mode==='manual'){
+   await p.click('#readAll');await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');
+   assert.equal(await p.locator('#permissions button').count(),0);
+   assert.match(await p.textContent('#stormSummary'),/204.5 mm.*42.29 cm.*805 s/);assert.equal(row.calls.length,0);
+   await p.getByText('Records ↗',{exact:true}).click();await p.click('#removeAll');
+   assert.equal(await p.textContent('#siteCount'),'0/4');assert.equal(await p.textContent('#stormSummary'),'');row.passed=true;return;
+  }
+  if(mode==='links'){
+   const result=await p.evaluate(async url=>{
+    const {linkify}=await import('/linkify.mjs');
+    const div=document.createElement('div');
+    div.textContent=['('+url+')','（'+url+'）',url+'?x=1',url+'#fragment',url+'more',url+"'other",'ftp://unknown.example/'+url,'https://unlisted.example/?q='+url].join(' ');
+    const code=document.createElement('code');code.textContent=url;div.append(code);
+    return [linkify(div,[url]),linkify(div,[url]),div.querySelectorAll('a[target="_blank"][rel="noopener noreferrer"]').length,code.children.length];
+   },sites.street+'/');
+   assert.deepEqual(result,[2,0,2,0]);row.passed=true;return;
+  }
+  if(mode==='withdraw'){
+   await p.click('#jointQuestion');await p.click('#ns-send');
+   const card=p.locator('.ns-consent:has([data-d=allow])').first();await card.waitFor();
+   assert((await card.innerText()).includes('City Records'));
+   grants.add('street');await card.locator('[data-d=always]').click();
+   await p.locator('.ns-consent:has([data-d=allow])').first().waitFor();
+   assert(await p.locator('#ns-newchat').isDisabled());
+   await Promise.all([p.waitForEvent('load'),p.getByRole('button',{name:'Withdraw Street'}).click()]);
+   await p.click('#askDrop');await p.waitForSelector('#ns-input:enabled');
+   assert.equal(await p.textContent('#siteCount'),'0/4');
+   assert.equal(await p.locator('#permissions button,.ns-consent').count(),0);
+   assert.equal(await p.locator('#turnProgress').isVisible(),false);
+   assert(!row.reads.length&&!row.errors.length);row.passed=true;return;
+  }
+  async function send(q){
+   if(q)await p.fill('#ns-input',q);else await p.click(mode==='storm'?'#stormQuestion':'#jointQuestion');
+   if(!turn)start=Date.now();turn++;const before=row.calls.length;
+   await p.click('#ns-send');
+   const cards=p.locator('.ns-consent').filter({has:p.locator('[data-d=allow]')});
+   const limit=clock()+((published||replay)?115000:20500);
+   while(clock()<limit){
+    if(row.errors.length)throw Error(row.errors.join(', '));
+    if(published&&await p.locator('.ns-action-window [data-d="open"]').count()){
+     const el=p.locator('.ns-action-window:has([data-d="open"])').first();
+     const host=(await el.locator('.ns-consent-sub').innerText()).split(' ').pop();
+     const id=hosts[host];
+     assert(turn===1&&['full','storm'].includes(mode)&&id&&sites[id]&&grants.has(id)&&!windows.has(id));
+     windows.add(id);
+     (row.actionWindows??=[]).push({id,ms:clock()});
+     await el.locator('[data-d="open"]').click();
+     continue;
+    }
+    if(await cards.count()){
+     const card=cards.first(),host=(await card.locator('.ns-consent-sub').innerText()).split(' ')[0],id=hosts[host];
+     const request=await card.locator('.ns-consent-req').innerText();
+     assert(id&&sites[id]&&!grants.has(id)&&request.length<300&&!/@|https?:|password|token|credential|密钥|账号/i.test(request));
+     const permit=turn===1&&mode!=='forecast'&&(mode!=='deny'||id!=='bay')&&(mode!=='mixed'||id==='street');
+     row.decisions.push({id,permit,ms:clock()});if(permit)grants.add(id);
+     await card.locator(permit?'[data-d=allow]':'[data-d=decline]').click();
+    }
+    if(row.calls.length>before&&!await p.locator('#ns-newchat').isDisabled())break;
+    await pause(45);
+   }
+   assert(clock()<limit,'Timeout');
+   const last=p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last();
+   const answer=await last.innerText(),links=await last.locator('a').evaluateAll(as=>as.map(a=>a.href));
+   assert(!/AIza[\w-]{20,}|AQ\.[\w-]{20,}|Bearer\s+/i.test(answer));
+   row.answers.push({answer,links,ms:clock()});
+   assert(!links.some(l=>l.includes('unlisted.example')));
+   assert.deepEqual(row.errors,[]);assert(row.calls.every(c=>c.status===200));
+   return answer;
+  }
+  const question={mixed:'10:54 rain 85 tide 25 雨峰推迟60分钟，切到86街剖面。另向 City Records 查84街采样峰值。',forecast:'明天这里会淹吗，哪个雨水口堵住了？'};
+  const text=await send(question[mode]);
+  const expected={full:4,serial:4,parallel:4,deny:3,outage:3,slow:4,timeout:3,mixed:1,forecast:0,storm:3}[mode];
+  row.answered=await p.locator('#turnProgress [data-state="answer"]').count();
+  row.active=await p.evaluate(()=>window.dropScene.archives().active.sort());
+  assert.equal(row.answered,expected);assert.equal(row.active.length,expected);
+  if(published&&mode==='full'){
+   row.elapsedMs=row.answers[0].ms-row.calls[0].ms;
+   row.fourModelRequestsInFlight=row.overlap===4;
+  }
+  if(replay){
+   assert.equal(row.overlap,mode==='serial'?1:4);assert.equal(row.calls.length,10);
+   row.elapsedMs=row.answers[0].ms-row.calls[0].ms;
+   row.recordedDelaysMs=delays.slice(0,10);
+   console.log('controlled timing',mode,row.elapsedMs,'ms');
+  }
+  if(mode==='storm'){
+   if(live)assert(/204\.5/.test(text)&&/42\.29/.test(text)&&/56\.01/.test(text));
+   assert.match(await p.textContent('#stormSummary'),/204.5 mm.*42.29 cm.*805 s/);
+   await p.getByRole('button',{name:'Withdraw Rain'}).click();
+   assert.equal(await p.textContent('#stormSummary'),'');assert.equal(await p.textContent('#stormText'),'');
+  }
+  if(mode==='slow'||mode==='timeout'){
+   row.waitedMs=row.answers[0].ms-row.reads.find(r=>r.id==='bay').ms;
+   if(mode==='slow')assert(row.waitedMs>=7000&&row.active.includes('bay'));
+   else assert(row.waitedMs>=11700&&row.waitedMs<13700,'Timed out before the simulated disconnect');
+  }
+  if(mode==='forecast'){assert.equal(row.decisions.length,0);assert.equal(row.calls.length,1)}
+  if(mode==='mixed'){const state=await p.evaluate(()=>window.dropScene.read());assert.equal(state.depthCm,1.3);assert.equal(state.view,'slice')}
+  if(mode==='deny'||mode==='outage'||mode==='timeout'){
+   assert(!row.active.includes('bay'));assert(!/apart/.test(await p.innerText('#caseTitle')));
+   assert.equal(await p.locator('#turnProgress [data-archive=bay]').getAttribute('data-state'),mode==='deny'?'deny':'fail');
+  }
+  if(mode==='full'){
+   assert.equal(new Set(row.reads.map(x=>x.id)).size,4);
+   if(!published)assert.equal(row.overlap,4);
+   // The public path records achieved overlap separately. Response times
+   // differ across sites. Four independent answers and citations are required.
+   assert.deepEqual(new Set(row.answers[0].links.filter(s=>Object.values(sites).includes(s.slice(0,-1)))),new Set(Object.values(sites).map(s=>s+'/')));
+   if(live)row.facts=checkAnswer(text);
+   await p.locator('#turnProgress summary').click();
+   await p.locator('#turnProgress').evaluate(el=>el.scrollIntoView({block:'center'}));
+   await p.screenshot({path:path.join(__dirname,'../screens/'+(live?'live':publicScripted?'public-fixture':'scripted')+'-progress.png')});
+   await p.getByRole('button',{name:'Withdraw Bay'}).click();grants.delete('bay');
+   assert.equal(await p.locator('#turnProgress').isVisible(),false);
+   assert(!/apart/.test(await p.textContent('#caseTitle')));
+   assert(lacksBayFacts(await send('Request Water again, only Water. Can you establish the exact gap between the peaks?')));
+   assert.equal(row.decisions.at(-1).permit,false);assert.equal(row.decisions.at(-1).id,'bay');
+   if(live)assert(Object.values(row.facts).every(Boolean));
+   if(published){
+    row.investigationAndWithdrawalPassed=true;
+    row.metTwentySecondTarget=row.elapsedMs<=20000;
+    assert.equal(row.overlap,4,'Four answers verified but fewer than four simultaneous archive model requests');
+   }
+  }
+  row.passed=true;
+ }finally{await p.close();console.log(mode,row.passed?'PASS':'FAIL',row.overlap,'overlapping,',row.answered,'answers',row.errors)}
+}
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
+ try{for(const mode of replay?['serial','parallel']:published?['manual','full','storm']:['manual','full','deny','outage','slow','timeout','mixed','forecast','storm','withdraw','links'])await test(browser,mode)}
+ finally{await browser.close();fs.writeFileSync(process.env.RELEASE_REPORT||path.join(__dirname,'../conformance/'+(replay?'timing-replay':live?'public-guest':publicScripted?'public-scripted-model':'static-scripted')+'.json'),JSON.stringify(output,null,2)+'\n')}
+})().catch(e=>{console.error(e.message,e.stack?.split('\n').slice(-3));process.exitCode=1});

@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>@name@ · One Drop</title><style>
+*{box-sizing:border-box}body{margin:0;color:#172e2e;background:#faf8ef;font:16px/1.55 system-ui,sans-serif;--color:@color@}
+main{width:min(740px,90%);margin:3em auto}header,small,footer,figcaption{display:flex;justify-content:space-between;align-items:center;gap:1em;flex-wrap:wrap}
+header{padding:1em 0;border-block:1px solid #bccac1;color:var(--color)}h1{font:normal clamp(34px,6vw,64px)/1 Georgia,serif;letter-spacing:-.045em;margin:1em 0 .25em}
+small,figcaption,footer{font:12px/1.5 ui-monospace,monospace;color:#4b655f}strong{color:var(--color);font:normal 36px Georgia}figure{margin:2em 0}
+svg{width:100%;display:block;margin:16px 0}a{color:var(--color)}p{max-width:60ch}footer,details{padding-top:1em;border-top:1px solid #bec6b7;margin-top:1.4em}summary{cursor:pointer}pre{font:13px/1.8 monospace;max-height:260px;overflow:auto}#grid{display:flex;flex-wrap:wrap;gap:.5em}code{padding:4px 10px;border:1px solid #bbb9a8;border-radius:5px}
+</style></head><body><main><header><b>One Drop &nbsp; / &nbsp; @name@</b><span>Historical archive</span></header>
+<h1>@place@</h1><small>@by@</small><figure><small>@unit@</small><strong id="value"></strong><div id="grid"></div></figure>
+<p>@detail@</p><details><summary>Inspect the source values</summary><pre id="raw"></pre></details>
+@comparison@<footer><span id="date"></span><a href="@url@" target="_blank" rel="noreferrer">Source query ↗</a></footer></main>
+<script>
+const payload=@payload@,key='@key@',scope='queens-20240920',unit=key==='bay'?'m NAVD88':'cm';
+const el=id=>document.getElementById(id);
+el('date').textContent=key==='drain'?'Inventory snapshot':'20 Sep 2024 · New York (EDT)';
+if(payload.points){
+ const rows=payload.points,peak=rows.reduce((a,b)=>b[1]>a[1]?b:a);
+ el('value').textContent=peak[1].toFixed(2)+' '+unit+' at '+peak[0];
+ const mins=t=>t.split(':').reduce((n,x)=>60*n+Number(x),0)/60-510;
+ const circles=rows.map(([t,v])=>'<circle cx="'+(6+mins(t)*2)+'" cy="'+(149-v/peak[1]*139)+'" r="3.2"><title>'+t+' · '+v+' '+unit+'</title></circle>').join('');
+ el('grid').innerHTML='<svg viewBox="0 0 612 158" fill="@color@" aria-label="Samples by local time"><path d="M5 10H607M5 80H607M5 149H607" stroke="#b6c6bf" stroke-dasharray="2 4"/>'+circles+'</svg>';
+ el('grid').insertAdjacentHTML('afterend','<figcaption><span>08:30</span><span>EDT</span><span>13:30</span></figcaption>');
+ el('raw').textContent=rows.map(a=>a.join('   ')+' '+unit).join('\n');
+}else{
+ el('value').textContent=payload.trace?'Trace · T':payload.ids.length+' inlets';
+ el('raw').textContent=JSON.stringify(payload,null,2);
+ for(const id of payload.ids||[]){const code=document.createElement('code');code.textContent=id;el('grid').append(code)}
+}
+// Respond only to the embedding page, once per transferred port. No cookies or remote fetch.
+addEventListener('message',e=>{
+ if(parent===window||e.source!==parent||e.data?.scope!==scope||e.data?.request!==key||e.ports.length!==1)return;
+ if(location.protocol==='file:' ? e.origin!=='null' : e.origin!=='@reader@')return;
+ const p=e.ports[0];p.postMessage({key,scope,payload});p.close();
+});
+</script></body></html>

@@ -1,0 +1,17 @@
+{
+  "key": "rain",
+  "name": "Atmosphere",
+  "place": "JFK Airport",
+  "by": "NOAA  ·  USW00094789",
+  "unit": "Daily precipitation",
+  "detail": "The T flag means trace precipitation on the local calendar day. The airport did not measure the weather at the street corner.",
+  "url": "https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=USW00094789&startDate=2024-09-20&endDate=2024-09-21&dataTypes=PRCP&units=metric&includeStationName=true&includeAttributes=true&format=json",
+  "color": "#866134",
+  "payload": {
+    "trace": true,
+    "comparison": {
+      "mm": 204.5
+    }
+  },
+  "comparisonURL": "https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=USW00094789&startDate=2023-09-28&endDate=2023-10-01&dataTypes=PRCP&units=metric&includeStationName=true&includeAttributes=true&format=json"
+}

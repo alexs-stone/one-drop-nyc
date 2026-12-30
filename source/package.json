@@ -1,0 +1,17 @@
+{
+  "name": "one-drop-queens-lab",
+  "private": true,
+  "version": "0.2.0",
+  "scripts": {
+    "build": "esbuild app.js --bundle --format=iife --minify --outfile=bundle.js && python3 -B build.py && node ../agent/build.mjs",
+    "test": "node --test --test-concurrency=1 \"*.test.mjs\" && python3 -B verify.py",
+    "test:browser": "node browser.test.cjs && node network.test.cjs && node agent.browser.cjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.62.1"
+  }
+}

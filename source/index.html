@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>One Drop · A street under water</title><style>@FONTS@
+@CSS@</style></head><body><div class="lab">
+<header><button id="brand" aria-label="Reset experiment"><svg viewBox="0 0 36 44" aria-hidden="true"><path d="M18 1C15 8 2 20 2 28a16 16 0 0032 0C34 20 21 8 18 1Z" fill="currentColor"/><path d="M0 24Q7 20 17 24T36 23M1 30Q7 26 17 30T36 29M1 36Q7 32 17 36T36 35" stroke="var(--paper)" stroke-width="2.4" fill="none"/></svg>One Drop</button>
+<div id="journey" aria-label="Camera scale">
+ <span id="scaleName"></span><span id="scaleLine" aria-hidden="true"><b></b></span>
+ <span class="zoomHint"><svg viewBox="0 0 18 24" width="15" height="20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="2" y="1.5" width="14" height="21" rx="7"/><path d="M9 6v5" stroke-linecap="round"/></svg><span>Scroll in for layers</span><span>Pinch to zoom</span></span>
+</div>
+<div class="actions"><button id="links" aria-controls="network" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></svg>Network <b id="siteCount">0/4</b></button><button id="audio" aria-label="Enable ambient sound" title="Enable ambient sound" aria-pressed="false"></button><button id="sources" aria-label="Field notes" title="Field notes"><i data-i="book"></i> <span>Field notes</span></button></div></header>
+<section id="caseLead"><div><strong>Why did Beach 84th flood?</strong> <span>56.01 cm at the sensor · Trace rain at JFK</span></div><button id="investigate">Read 4 archives ↗</button></section>
+<main>
+<aside id="labpanel">
+ <div class="heading"><span class="cap"><i></i>What if · model only</span><button id="reset">Reset</button></div>
+ <h1>Test a <em>storm</em></h1>
+ <div class="presets"><button data-preset="storm">Storm</button><button data-preset="tide">Tide</button><button data-preset="both">Both</button></div>
+ <div id="sliders"></div>
+ <label class="check"><input id="gate" type="checkbox">Open coastal boundary</label>
+ <div class="effect"><span class="cap">At this time</span><p id="effect"></p></div>
+</aside>
+<section id="view">
+ <canvas id="map" tabindex="0" aria-label="Scroll down to see the street, block and district. Scroll up to inspect the curb and the four layers below. Walk with W A S D or the touch stick. Hold Shift to run. F toggles follow mode. Rotate with the arrow keys, pan with Shift and arrows, zoom with plus and minus, reset with Home. Click open ground or the overview map to walk there."></canvas>
+ <div id="sectionEdge" hidden><span>Street section</span></div>
+ <div id="transect" hidden aria-hidden="true"></div>
+ <div id="walkHint">
+  <span id="walkKeys"><b>W A S D</b> Walk &nbsp; · &nbsp; <b>Shift</b> Run</span>
+  <span id="remaining" hidden></span><button id="stopWalk" hidden>Stop</button>
+  <button id="followHint" title="Toggle camera follow">F · Free camera</button>
+ </div>
+ <canvas id="locator" hidden aria-label="District map. Tap a destination to walk there. North is up." title="Walk to a place on the map"></canvas>
+ <div id="stick" hidden aria-label="Drag to walk in any direction"><b></b></div>
+ <div id="walkerPin" hidden aria-hidden="true"></div>
+ <div id="walkNote" role="status" hidden></div>
+ <div id="pins"></div>
+ <div id="meter" hidden><div class="cap">Depth</div><strong id="gaugeDepth"></strong>
+ <div class="meterbar"><div class="meterfill"></div><div id="stripes"></div><span id="rim">Curb</span><span id="depthTip"></span></div>
+ <div id="wet"></div></div>
+ <div id="caption"><span class="cap" id="captionTag">Queens, NY &nbsp; / &nbsp; 20 Sep 2024</span><h2 id="name"></h2><span id="subtitle"></span></div>
+ <button id="motion" title="Pause animation"></button>
+ <div id="tools">
+ <button id="home" aria-label="Reset view" title="Reset view"><i data-i="reset"></i></button>
+ <button id="pan" aria-label="Pan mode" title="Pan"><i data-i="pan"></i></button>
+ <button id="plus" aria-label="Zoom in"><i data-i="plus"></i></button>
+ <button id="minus" aria-label="Zoom out"><i data-i="minus"></i></button></div>
+ <div id="legend"><span id="key"></span><span id="gradient"></span><span id="key2"></span></div>
+ <div id="cutControl" hidden><div class="pair"><label for="distance">Move section</label><output id="position"></output></div><input id="distance" type="range" min="0" max="20" value="8" step="1"></div>
+ <div id="layerControl" hidden><div id="levels"></div><label for="gap">Layer spacing</label><input id="gap" type="range" min="14" max="60" value="39"></div>
+ <button id="drawer"><i data-i="adjust"></i>Factors</button>
+ <div id="status"></div><div id="impact" hidden></div>
+ <article id="info" hidden><button id="close" aria-label="Dismiss"><i data-i="close"></i></button><div id="details"></div></article>
+</section>
+</main>
+<section id="stations" aria-label="Simulated depths"></section>
+<footer>
+ <div id="clock"><span class="cap">Local time · EDT</span><div id="time"></div></div>
+ <button id="player" aria-label="Play scenario"></button>
+ <div id="chart">
+ <div class="pair"><span id="chartTitle"></span><span class="baseline">Storm reference</span><button id="peak">Find peak ↗</button></div>
+ <div id="plot"><svg viewBox="0 0 1000 72" preserveAspectRatio="none" aria-hidden="true">
+ <defs><linearGradient x1="0" x2="0" y1="0" y2="1" id="wash"><stop stop-color="#418e9d" stop-opacity=".38"/><stop offset="1" stop-color="#418e9d" stop-opacity=".025"/></linearGradient></defs>
+ <path d="M0 18H1000M0 43H1000M0 70H1000" stroke-dasharray="2 4" stroke="#c9cec6" fill="none"/>
+ <path id="shading" fill="url(#wash)"/><path id="reference" stroke-width="1.6" stroke-dasharray="5 4" stroke="#b87341" fill="none" vector-effect="non-scaling-stroke"/>
+ <path id="curve" stroke-width="2.2" stroke="#006b75" fill="none" vector-effect="non-scaling-stroke"/></svg>
+ <div id="rainMark" title="Rain peak"></div><div id="bayMark" title="Inwood reference high"></div><div id="needle"><b></b></div>
+ <input type="range" id="seek" min="0" max="300" value="140" step="1" aria-label="Scenario minute"></div>
+ <div class="ticks"><span>08:30</span><span>09:30</span><span>10:30</span><span>11:30</span><span>12:30</span><span>13:30</span></div>
+ </div>
+ <div id="sample"><span class="cap">Observed · 84th St</span><strong id="observed"></strong><span id="at"></span></div>
+</footer>
+</div>
+<section id="network" aria-label="Investigation network" hidden>
+<div class="pair"><span class="cap" id="netMode"></span><button id="netClose" aria-label="Close network"><i data-i="close"></i></button></div>
+<h3>Trace the evidence</h3><p id="netExplain"></p>
+<div class="pair netCtas"><button id="connectAll">Connect all</button><button id="removeAll">Remove all</button></div>
+<div id="linkList"></div>
+<section id="decision" aria-live="polite"><h4 id="finding"></h4><p id="verdict"></p></section>
+<details id="stormCompare" hidden><summary>Compare the September 2023 storm</summary><p id="stormText"></p></details>
+<div id="linkedPlots" hidden><span id="netTime"></span><div id="net-street"></div><div id="net-bay"></div><small>Separate scales · 08:30–13:30 EDT</small><button id="toPeak">View simulation at street peak ↗</button></div>
+<details><summary>Exchange log</summary><pre id="linkTrace"></pre><button id="exportLog">Save log ↓</button></details>
+</section>
+<!--STATIONS--><script>window.PLATES=@STILLS@;
+@SCRIPT@</script></body></html>
