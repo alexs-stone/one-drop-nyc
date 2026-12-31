@@ -51,3 +51,14 @@ test('a replayed start and transcript cannot reinstate a withdrawn answer',()=>{
  assert.equal(apply(fresh,...transcript),fresh);
  assert.equal(apply(fresh,event('start',undefined,undefined,'s9')),fresh);
 });
+
+test('long summaries truncate on word boundaries with an ellipsis instead of chopping mid-word', () => {
+  const text = 'The sampled peak street depth was 56.01 cm at 10:28:44 EDT on September 20, 2024, recorded at Beach 84th Street by FloodNet (NYU & CUNY). Key limitations are that a single sensor cannot prove drainage connections.';
+  const answered = apply(undefined, event('start'), ...['plan', 'ask', 'allow', 'record'].map(t => event(t, 'street')),
+    event('answer', 'street', text));
+  const summary = answered.rows.street.summary;
+  assert(summary.endsWith('…'), summary);
+  assert(Array.from(summary).length <= 160, summary);
+  assert(!/\bth…$/.test(summary), summary);
+  assert(summary.includes('Key limitations are…'), summary);
+});

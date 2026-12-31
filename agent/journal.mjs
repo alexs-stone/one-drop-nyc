@@ -59,14 +59,14 @@ export function journal(engine,stations){
     const before=current;step('start',null,null,e.id);
     if(before!==current){spans.clear();box.open=false}
    }
-   if(e.phase==='end')step('end',null,null,e.id);
+   if(e.phase==='end'){step('end',null,null,e.id);box.open=false}
    return;
   }
   if(!current||current.done)return;
   if(e.kind==='tool'&&e.toolKind==='remote network'&&Object.hasOwn(ids,e.tool)){
    const id=ids[e.tool];
    if(e.phase==='start'){
-    spans.set(e.id,id);step('plan',id);
+    spans.set(e.id,id);step('plan',id);box.open=true;
     if(engine.consent.get(new URL(window.localStations[id]).host)==='always'){
      step('ask',id);step('allow',id);
     }

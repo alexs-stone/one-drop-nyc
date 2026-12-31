@@ -116,10 +116,11 @@ function details(key){
  if(key?.startsWith('layer')){
    let j=Number(key.at(-1));text=head+'<h3>'+layers[j]+'</h3><p>'+['Rain follows a two-hour pulse. Vary peak intensity and timing to move it relative to the bay high.','Street depth uses local storage plus exchange across adjacent road segments.','The cut pipe illustrates the selected street cell. Its flow responds to drain capacity, water depth and bay pressure. Its position and size are illustrative.','The selected road elevation comes from USGS 3DEP. The layered soil and rock are illustrative.'][j]+'</p>';
  }
- const object=key?.startsWith('CB')?'2w2g-fk3i':D.lots.some(l=>l.id===key)?'5zhs-2jue':null;
- if(object)text+='<p><a target="_blank" rel="noreferrer" href="https://data.cityofnewyork.us/d/'+object+'">NYC inventory ↗</a></p><button id="objectRead">Read inlet inventory ↗</button>';
+ const isInlet=key?.startsWith('CB');
+ const object=isInlet?'2w2g-fk3i':D.lots.some(l=>l.id===key)?'5zhs-2jue':null;
+ if(object)text+='<p><a target="_blank" rel="noreferrer" href="https://data.cityofnewyork.us/d/'+object+'">NYC inventory ↗</a></p>'+(isInlet?'<button id="objectRead">Read inlet inventory ↗</button>':'');
  info(text);observed();
- if(object)$('objectRead').onclick=()=>{close();$('links').click();const b=$('allow-drain');if(!network.snapshot().active.includes('drain'))b.click()};
+ if(isInlet)$('objectRead').onclick=()=>{close();$('links').click();const b=$('allow-drain');if(!network.snapshot().active.includes('drain'))b.click()};
 }
 function close(){selectedKey='';$('info').hidden=true}
 function observed(){
@@ -173,7 +174,8 @@ function graph(){
 function update(){
  const {minute,mode,node}=s;const f=s.f=frames[minute],d=f.depth[node.id];
  $('rainMark').hidden=s.params.rain===0;$('rainMark').style.left=(120+s.params.shift)/3+'%';
- $('bayMark').style.left=M.forcing.indexOf(Math.max(...M.forcing))/3+'%';
+ const bayMin=network.bayPeakMinute?.();
+ $('bayMark').style.left=(bayMin!=null?bayMin:M.forcing.indexOf(Math.max(...M.forcing)))/3+'%';
  $('impact').hidden=!factorKey||!without||s.params[factorKey]===base[factorKey];
  if(!$('impact').hidden){
   const k=factorKey,ref=k==='shift'?fmt(120+base.shift):k==='gate'?'open':base[k]+factors.find(f=>f[0]===k)[5];

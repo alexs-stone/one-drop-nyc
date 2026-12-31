@@ -90,6 +90,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  }
  assert.deepEqual(await state(),life);
  await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');
+ assert.equal(await p.evaluate(()=>document.querySelector('#turnProgress')?.open),false);
  assert.match(await p.textContent('#finding'),/1 min 16 s/);
  assert.match(await p.textContent('#caseTitle'),/1 min 16 s/);
  assert.match(await p.textContent('#liveSamples'),/52.10 cm at 10:59:12/);await shot('four-agent-reads');

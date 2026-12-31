@@ -37,7 +37,9 @@ export function registerRecord(registry,reader){
    try{r=await fetch(new URL('./record.json',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(12000)})}
    catch{return {ok:false,reason:'Record timed out or disconnected.'}}
    if(!r.ok)return {ok:false,reason:'Record unavailable.'};
-   const record=await r.json(),result=readRecord(record,args);
+   let record;
+   try{record=await r.json()}catch{return {ok:false,reason:'Record unreadable.'}}
+   const result=readRecord(record,args);
    if(result.ok&&reader&&parent!==window){
     // The runtime disposes its one-use bridge immediately after execute resolves.
     // Keep the frame alive until its parent validates both the frame and the record.

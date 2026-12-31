@@ -149,8 +149,24 @@ async function mount(){
   starter.onclick=()=>draft(question);
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. In one parallel batch, ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
   input.addEventListener('input',()=>{hint.textContent=input.value.trim()?'Review your draft · Send to start':'Draft only · review before sending'});
+  const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
+  window.dropHasAiPerm=k=>permissions.has(k);
+  window.dropAiPermCount=()=>permissions.size;
+  let activeTurnCity=null,activeTurnStale=false;
+  window.dropTurnCityStale=()=>activeTurnStale;
+  engine.trace.addEventListener('event',({detail:e})=>{
+   if(e.kind==='run'&&e.phase==='start'){activeTurnCity=window.atlas?.city||'ny';activeTurnStale=false}
+   if(e.kind==='run'&&e.phase==='end'){activeTurnCity=null;activeTurnStale=false}
+  });
+  addEventListener('drop:city',e=>{
+   if(by('ns-newchat')?.disabled&&activeTurnCity&&e.detail?.city!==activeTurnCity){
+    activeTurnStale=true;
+    for(const b of panel.querySelectorAll('.ns-consent [data-d="decline"]'))b.click();
+   }
+  });
   const ask=engine.onConsent;
   engine.onConsent=async info=>{
+   if(activeTurnStale)return 'decline';
    const id=stations.find(([,o])=>new URL(o).host===info.peerOrigin)?.[0];
    if(!id||info.kind!=='network')return 'decline';
    if(panel.hidden)openPanel(true);
@@ -161,15 +177,19 @@ async function mount(){
    const line=[...panel.querySelectorAll('.ns-consent-req')].at(-1);
    if(line&&info.requestText)line.textContent=info.requestText;
    const value=await decision;
+   if(activeTurnStale){log.step('deny',id);return 'decline'}
    if(value==='allow'||value==='always'){
-    log.step('allow',id);permissions.set(id,value);render();note(id,'Approved · awaiting a record');
+    log.step('allow',id);permissions.set(id,value);render();syncPerms();note(id,'Approved · awaiting a record');
    }else{log.step('deny',id);note(id,'Declined · no new record requested')}
    return value;
   };
   addEventListener('message',e=>{
    if(e.data?.type!=='drop:archive')return;
    const key=e.data.key;
-   if(!log.canRead(key)||!permissions.has(key)||e.origin!==window.localStations[key])return;
+   if(activeTurnStale||!log.canRead(key)||!permissions.has(key)||e.origin!==window.localStations[key]){
+    if(e.ports.length===1){try{e.ports[0].postMessage(false);e.ports[0].close()}catch{}}
+    return;
+   }
    const bridge=[...document.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source&&f.src===e.origin+'/bridge/action-bridge.html');
    if(!bridge||e.ports.length!==1)return;
    const accepted=e.data.payload?.caseId?window.atlas.receive(key,e.data.payload):scene.receive(key,e.data.payload);
@@ -181,7 +201,7 @@ async function mount(){
    const key=e.detail;
    if(!permissions.delete(key))return;
    log.step('withdraw',key);
-   engine.consent.delete(new URL(window.localStations[key]).host);render();
+   engine.consent.delete(new URL(window.localStations[key]).host);render();syncPerms();
    // A pending tool or model reply may still include the old record. Tear down the
    // page if a turn is in flight. At rest, clear conversational memory in place.
    if(by('ns-newchat').disabled){location.reload();return}

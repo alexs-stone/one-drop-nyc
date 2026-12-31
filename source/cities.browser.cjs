@@ -11,8 +11,12 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
  await p.goto(root);await p.waitForFunction(()=>window.dropScene);await p.waitForTimeout(750);await shot('ny');
  const before=await p.evaluate(()=>window.dropScene.read());assert(before.nearestInlet.id.startsWith('CB'));
  await p.click('#here');await shot('field');
- await p.click('#applyField');assert.equal((await p.evaluate(()=>window.dropScene.read())).settings.drain,30);
- await p.click('#applyField');assert.equal((await p.evaluate(()=>window.dropScene.read())).settings.drain,before.settings.drain);
+ await p.click('#applyField');
+ const afterField=await p.evaluate(()=>window.dropScene.read());
+ assert.equal(afterField.settings.drain,30);assert.equal(afterField.settings.rain,85);
+ await p.click('#applyField');
+ const restoredField=await p.evaluate(()=>window.dropScene.read());
+ assert.equal(restoredField.settings.drain,before.settings.drain);assert.equal(restoredField.settings.rain,before.settings.rain);
  const run=await p.evaluate(()=>window.dropScene.set({shift:60,site:'86th',time:'10:54'}));
  assert.equal(run.depthCm,1.3);assert.match(run.assumptions,/rain/);
  await p.evaluate(()=>window.dropScene.undo());
@@ -30,7 +34,8 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
  }
  await p.click('#links');await p.click('#extra summary');await p.click('#discover');await p.click('#peerRead');
  await p.waitForFunction(()=>document.querySelector('#peerStatus').textContent.includes('Matches'));
- await p.click('#forget');assert.equal(await p.innerText('#peerStatus'),'');await p.click('#netClose');
+ assert.equal(await p.isDisabled('#removeAll'),false);
+ await p.click('#removeAll');assert.equal(await p.innerText('#peerStatus'),'');await p.click('#netClose');
  for(const w of [1400,390,320]){
   await p.setViewportSize({width:w,height:w===1400?930:820});
   for(const city of ['ny','hk','york']){

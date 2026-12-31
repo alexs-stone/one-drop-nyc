@@ -6,7 +6,7 @@ const cities={
  york:{title:'Would you open the barrier?',date:'26 DEC 2015 · GMT',image:'yk',label:'York',choices:['Keep closed','Open gate'],metric:'8 of 8',unit:'Pumps running · 18:00 GMT',intro:'The Foss is rising. Water has entered the pumping station. At 18:30, which risk would you take?',states:['Closing keeps the Ouse out, but without pumping the Foss could be trapped.','Opening gives the Foss a route out as levels converge, but lets the Ouse back in if it rises higher.'],question:'Investigate York on 26 Dec 2015. Ask Water and City Records together for York caseId york. Compare the river levels, what operators did and the modelled alternative. Which result is hypothetical?'}
 };
 export function mountAtlas(pause){
- let city='ny',view=0,choice=null;
+ let city='ny',view=0,choice=null,cityGen=0;
  const records=new Map(),active=new Map(),box=$('atlas');
  const draft=q=>{window.pendingDraft=q;window.dispatchEvent(new Event('drop:draft'))};
  function receive(k,p){
@@ -56,7 +56,8 @@ export function mountAtlas(pause){
  function switchCity(){
   $('caseStatus')?.replaceChildren();pause();if(!$('investigator')?.hidden)$('closeAsk')?.click();
   for(const k of [...active.keys()])clear(k);
-  city=$('city').value;view=0;choice=city==='hk'?0:null;
+  city=$('city').value;cityGen+=1;view=0;choice=city==='hk'?0:null;
+  window.dispatchEvent(new CustomEvent('drop:city',{detail:{city,gen:cityGen}}));
   document.body.classList.toggle('away',city!=='ny');box.hidden=city==='ny';
   window.pendingDraft=null;
   if(!box.hidden){
@@ -74,17 +75,22 @@ export function mountAtlas(pause){
  const field=document.createElement('dialog');field.id='field';field.setAttribute('aria-labelledby','fieldTitle');document.body.append(field);
  $('here').onclick=()=>{
   pause();const scene=window.dropScene,p=scene.read(),drain=p.settings.drain===30?65:30;
+  const dry=p.depthCm===0&&p.settings.rain===0;
   const here=scene.compare({drain}),base=scene.compare({reference:true}),storm=scene.compare({reference:true,drain});
-  field.innerHTML='<form method="dialog"><button aria-label="Dismiss">✕</button></form><small>MODEL CELL '+p.cell+' · '+p.time+' EDT</small><h2 id="fieldTitle">'+p.street+'</h2><p>Nearest mapped inlet · <b>'+p.nearestInlet.id+'</b> · '+p.nearestInlet.metres+' m from '+p.distanceFrom+'</p><p>Change district drainage to '+drain+'% at this same cell and minute.</p><table><thead><tr><th>Scenario</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Current · '+p.settings.drain+'%</td><td>'+p.depthCm+' cm</td><td>'+here.depthCm+' cm</td></tr><tr><td>Storm · 65%</td><td>'+base.depthCm+' cm</td><td>'+storm.depthCm+' cm</td></tr></tbody></table><p>Storm assumes 85 mm/h peak rain and a +25 cm bay offset. Neither test measures blockage or an individual pipe.</p><div><button id="applyField">Apply current test</button><button id="askField">Ask AI to investigate ↗</button></div><p id="fieldReceipt" role="status"></p>';
+  field.innerHTML='<form method="dialog"><button aria-label="Dismiss">✕</button></form><small>MODEL CELL '+p.cell+' · '+p.time+' EDT</small><h2 id="fieldTitle">'+p.street+'</h2><p>Nearest mapped inlet · <b>'+p.nearestInlet.id+'</b> · '+p.nearestInlet.metres+' m from '+p.distanceFrom+'</p><p>Change district drainage to '+drain+'% at this same cell and minute.</p><table><thead><tr><th>Scenario</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Current · '+p.settings.drain+'%</td><td>'+p.depthCm+' cm</td><td>'+here.depthCm+' cm</td></tr><tr><td>Storm · 65%</td><td>'+base.depthCm+' cm</td><td>'+storm.depthCm+' cm</td></tr></tbody></table><p>Storm assumes 85 mm/h peak rain and a +25 cm bay offset. When bay pressure restricts outflow, lowering drain capacity changes depth only slightly; neither test measures blockage at an individual pipe.</p><div><button id="applyField">'+(dry?'Apply storm test':'Apply current test')+'</button><button id="askField">Ask AI to investigate ↗</button></div><p id="fieldReceipt" role="status"></p>';
   field.showModal();
   $('applyField').onclick=()=>{
    const b=$('applyField');
    if(b.dataset.applied){scene.undo();field.close();return}
-   const result=scene.set({drain});
-   $('fieldReceipt').textContent='Applied at '+result.time+' · '+p.depthCm+' → '+result.depthCm+' cm. Weather unchanged.';
+   const result=scene.set(dry?{reference:true,drain}:{drain});
+   $('fieldReceipt').textContent=dry
+    ?'Applied storm test (85 mm/h rain, +25 cm bay, '+drain+'% drain) at '+result.time+' · '+base.depthCm+' → '+result.depthCm+' cm (from dry 0 cm).'
+    :'Applied at '+result.time+' · '+p.depthCm+' → '+result.depthCm+' cm. Weather unchanged.';
    $('askField').hidden=true;b.dataset.applied='yes';b.textContent='Undo';
   };
-  $('askField').onclick=()=>{field.close();draft('Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+(p.settings.drain===30?65:30)+'% at the same cell and minute, keeping weather unchanged. Report selectedChange before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.')}};
+  $('askField').onclick=()=>{field.close();draft(dry
+   ?'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Load the reference storm (rain 85, tide 25) and set district drain capacity to '+drain+'% at the same cell and minute. Report depth before and after versus the 65% storm reference. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.'
+   :'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+drain+'% at the same cell and minute, keeping weather unchanged. Report selectedChange before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.')}};
  addEventListener('drop:withdraw',e=>clear(e.detail));
  window.atlas={receive,get city(){return city},snapshot:()=>({ok:true,city,choice:cities[city]?.choices[choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
  mountPeer()

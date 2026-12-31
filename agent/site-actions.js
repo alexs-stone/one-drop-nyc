@@ -14,5 +14,5 @@ export function registerActions(registry){
   ['set_scene','set','write','Only when explicitly asked, pause and move the visible 3D scene, time or settings. Unspecified fields stay unchanged. Reversible with Undo.',props],
   ['undo_scene','undo','write','Only if the visitor asks to undo, restore the previous scene settings, time and view.',{}]
  ])registry.register({name,effect,description,inputSchema:{type:'object',properties,additionalProperties:false},
-  execute:args=>window.atlas&&window.atlas.city!=='ny'?(method==='read'?window.atlas.snapshot():{ok:false,reason:'Only New York has a simulation.'}):window.dropScene?.[method](args)??{ok:false,reason:'The simulation is not available.'}});
+  execute:args=>window.dropTurnCityStale?.()?{ok:false,reason:'City changed while the turn was in progress.'}:window.atlas&&window.atlas.city!=='ny'?(method==='read'?window.atlas.snapshot():{ok:false,reason:'Only New York has a simulation.'}):window.dropScene?.[method](args)??{ok:false,reason:'The simulation is not available.'}});
 }

@@ -15,8 +15,16 @@ export function canRead(previous, id) {
 }
 
 function cleanSummary(value) {
-  const trimmed = typeof value === 'string' ? value.trim() : '';
-  return Array.from(trimmed.replace(/https?:\/\/[^\s<>"']{80,}/g, '')).slice(0, 160).join('').trimEnd();
+  const stripped = (typeof value === 'string' ? value.trim() : '')
+    .replace(/https?:\/\/[^\s<>"']{80,}/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(stripped);
+  if (chars.length <= 160) return stripped;
+  const cut = chars.slice(0, 159).join('');
+  const boundary = cut.lastIndexOf(' ');
+  const head = (boundary >= 90 ? cut.slice(0, boundary) : cut).replace(/[,;:\-–—(\s]+$/, '');
+  return head + '…';
 }
 
 export function advance(previous, event) {

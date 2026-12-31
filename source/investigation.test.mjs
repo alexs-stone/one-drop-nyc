@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readRecord} from '../agent/record.js';
+import {readRecord,registerRecord} from '../agent/record.js';
 import {parseQuick} from '../agent/quick.mjs';
 import {edit,comparison} from './scenario.mjs';
 import {solve} from './hydro.mjs';
@@ -104,4 +104,15 @@ test('an archive-only investigation has all four citation roots without needing 
  assert.match(prompt,/Never combine partners and website actions/);
  assert(!prompt.includes('link from website_read_scene'));
  for(const url of Object.values(sites))assert(prompt.includes(']('+url+'/)'));
+});
+
+test('registerRecord returns a structured error instead of throwing on malformed archive JSON',async()=>{
+ const prior=globalThis.fetch;
+ let registered;
+ registerRecord({register(def){registered=def}});
+ globalThis.fetch=async()=>new Response('{not-json',{status:200,headers:{'content-type':'application/json'}});
+ try{
+  const res=await registered.execute({});
+  assert.deepEqual(res,{ok:false,reason:'Record unreadable.'});
+ }finally{globalThis.fetch=prior}
 });

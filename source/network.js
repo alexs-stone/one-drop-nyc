@@ -104,12 +104,18 @@ export function initNetwork({closeNotes,explore}){
     el('needle-'+k).style.left=cursor/3+'%';
    }
  }
+ function bayPeakMinute(){
+   if(!connected.bay?.time)return null;
+   return Math.max(0,Math.min(300,seconds(connected.bay.time)/60));
+ }
  function render(){
    const n=Object.keys(connected).length;
+   const hasExtra=Boolean(window.dropExtraActive?.());
+   const hasAiPerm=(window.dropAiPermCount?.()??0)>0;
    el('siteCount').textContent=n+'/4';
    toggle.classList.toggle('linked',n>0);
    el('connectAll').disabled=n===4||Object.keys(pending).length>0;
-   el('removeAll').disabled=n===0&&!Object.keys(pending).length;
+   el('removeAll').disabled=n===0&&!Object.keys(pending).length&&!hasExtra&&!hasAiPerm;
    for(const key of keys){
     const x=connected[key],btn=el('allow-'+key);
     btn.textContent=x?'Remove':pending[key]?'Cancel':error[key]?'Retry':'Connect';
@@ -121,6 +127,8 @@ export function initNetwork({closeNotes,explore}){
      key==='rain'?'JFK · trace precipitation':'Mapped · '+x.inlets+' inlets';
    }
    el('bayMark').hidden=!connected.bay;
+   const bm=bayPeakMinute();
+   if(bm!=null)el('bayMark').style.left=bm/3+'%';
    if(preview){el('connectAll').disabled=true;for(const k of keys)el('allow-'+k).disabled=true;el('netExplain').textContent='Open the published investigation to connect the archives.'}
    const finding=summary(connected);
    el('stormCompare').hidden=!finding.comparison;el('stormText').textContent=finding.comparison||'';
@@ -147,7 +155,8 @@ export function initNetwork({closeNotes,explore}){
  toggle.onclick=()=>show(panel.hidden);
  el('netClose').onclick=()=>{show(false);toggle.focus()};
  el('connectAll').onclick=()=>keys.forEach(connect);
- el('removeAll').onclick=()=>keys.forEach(k=>{if(pending[k]||connected[k]||error[k])remove(k)});
+ el('removeAll').onclick=()=>keys.forEach(k=>{if(pending[k]||connected[k]||error[k]||window.dropHasAiPerm?.(k))remove(k)});
+ addEventListener('drop:network-sync',render);
  el('toPeak').onclick=()=>{if(!connected.street)return;const t=Math.round(seconds(connected.street.time)/60);show(false);explore(t)};
  el('exportLog').onclick=()=>{
   const report={scope,mode:el('netMode').textContent,submissions:[...trace].reverse(),active:Object.keys(connected),finding:summary(connected)};
@@ -167,7 +176,7 @@ export function initNetwork({closeNotes,explore}){
   }
   return {active:Object.keys(connected),pending:Object.keys(pending),failed:Object.keys(error),readings,...summary(connected)}
  }
- render();return {update,hide:()=>show(false),remove,snapshot,connectAll:()=>keys.forEach(connect),
+ render();return {update,hide:()=>show(false),remove,snapshot,bayPeakMinute,connectAll:()=>keys.forEach(connect),
   receive(key,payload){
    const value=keys.includes(key)&&validate(key,payload);
    if(!value)return false;

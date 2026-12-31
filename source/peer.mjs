@@ -20,13 +20,15 @@ async function read(url,signal){
 export function mountPeer(){
  const $=id=>document.getElementById(id),status=$('peerStatus'),input=$('peerUrl'),allow=$('peerRead');
  let task,origin;
+ const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
+ window.dropExtraActive=()=>Boolean(task||origin||status.textContent);
  function reset(){
-  task?.abort();task=origin=null;allow.hidden=$('forget').hidden=true;status.textContent='';
+  task?.abort();task=origin=null;allow.hidden=$('forget').hidden=true;status.textContent='';sync();
  }
  async function run(discover){
   const host=origin;reset();
   const ctrl=task=new AbortController();
-  $('forget').hidden=false;status.textContent='Checking…';
+  $('forget').hidden=false;status.textContent='Checking…';sync();
   try{
    const url=discover?originOf(input.value||input.placeholder):host;
    const v=await read(url+(discover?'/.well-known/one-drop.json':'/comparison.json'),ctrl.signal);
@@ -39,6 +41,7 @@ export function mountPeer(){
     status.textContent=url+' · '+peak+' cm · '+(peak===42.29?'Matches':'Conflicts with')+' the saved 42.29 cm. Unverified supplement only.';
    }
   }catch{if(!ctrl.signal.aborted)status.textContent='Cannot verify this archive. Check the HTTPS origin, permissions and data format.'}
+  finally{if(task===ctrl)task=null;sync()}
  }
  input.oninput=reset;$('discover').onclick=()=>run(true);allow.onclick=()=>run(false);
  $('forget').onclick=()=>{reset();input.value=''};$('removeAll').addEventListener('click',$('forget').onclick)
