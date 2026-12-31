@@ -490,7 +490,7 @@ export function start({pick,layout,staticMode,arrive,focusSite,visit}){
    else release();
  }});
  window.addEventListener('keydown',e=>{
-   if(e.altKey||e.metaKey||e.ctrlKey||e.defaultPrevented||position<1.54||!frame)return;
+   if(document.querySelector('#field[open]')||document.body.classList.contains('away')||e.altKey||e.metaKey||e.ctrlKey||e.defaultPrevented||position<1.54||!frame)return;
    if(e.target!==document.body&&e.target!==canvas&&!e.target.closest?.('#tools,#stations,#motion,#brand,#walkHint'))return;
    run=e.shiftKey;
    if(['KeyA','KeyD','KeyW','KeyS'].includes(e.code)){

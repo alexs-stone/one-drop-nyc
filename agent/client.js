@@ -40,7 +40,9 @@ if(scene){
    v.textContent=row.afterCm.toFixed(1);d.textContent=(row.deltaCm>0?'+':'')+row.deltaCm.toFixed(1);
    block.append(label,v,d);strip.append(block);
   }
-  result.replaceChildren(top,strip);
+  const change=r.selectedChange;
+  result.replaceChildren(top,strip,(r.assumptions||'')+(change?' Cell '+change.cell+' · '+change.beforeCm+' → '+change.afterCm+' cm at '+change.time:'')+(r.nearestInlet?' · '+r.nearestInlet.id+' · '+r.nearestInlet.metres+' m from '+r.distanceFrom:''));
+
  }
  function evidence(){
   const a=scene.archives();
@@ -86,7 +88,7 @@ async function mount(){
   // A shortcut to the official settings form. Never read or copy the visitor's key.
   const log=journal(engine,stations);
   if(engine.publisherFundedLLM){
-   panel.querySelector('.ai-copy').textContent='Guest AI · Gemini. Public case questions and tool results go to Google through One Drop. 40 requests per IP per hour, 200 per UTC day across five sites. One investigation uses several. No personal details. Your own key goes directly to your provider.';
+   panel.querySelector('.ai-copy').textContent='Guest AI · Gemini. Public case questions and tool results go to Google through One Drop. Trial caps lifted for judging. Google provider limits still apply. One investigation uses several requests. No personal details. Your own key goes directly to your provider.';
   }else if(engine.byokKey&&engine.byokKey!=='demo'){
    panel.querySelector('.ai-copy').textContent='Your saved provider receives your messages and tool results. Archive requests require permission. Do not send personal information.';
   }else if(!engine.byokKey||engine.byokKey==='demo'){
@@ -137,6 +139,13 @@ async function mount(){
    input.scrollIntoView({block:'center'});input.focus({preventScroll:true});
    if(input.value===question)input.setSelectionRange(0,0)
   };
+  function loadDraft(){
+   if(!window.pendingDraft)return;
+   openPanel(true);draft(window.pendingDraft);
+   if(input.value!==window.pendingDraft)hint.textContent='Existing draft kept. Clear it and try again.';
+   window.pendingDraft=null;
+  }
+  addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. In one parallel batch, ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
   input.addEventListener('input',()=>{hint.textContent=input.value.trim()?'Review your draft · Send to start':'Draft only · review before sending'});
@@ -163,10 +172,10 @@ async function mount(){
    if(!log.canRead(key)||!permissions.has(key)||e.origin!==window.localStations[key])return;
    const bridge=[...document.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source&&f.src===e.origin+'/bridge/action-bridge.html');
    if(!bridge||e.ports.length!==1)return;
-   const accepted=scene.receive(key,e.data.payload);
+   const accepted=e.data.payload?.caseId?window.atlas.receive(key,e.data.payload):scene.receive(key,e.data.payload);
    e.ports[0].postMessage(accepted);e.ports[0].close();
    log.step(accepted?'record':'fail',key);
-   if(accepted)note(key,'Read verified · see Records');
+   if(accepted)note(key,e.data.payload?.caseId?'Verified · see city file':'Read verified · see Records');
   });
   addEventListener('drop:withdraw',e=>{
    const key=e.detail;

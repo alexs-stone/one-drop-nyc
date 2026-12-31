@@ -1,4 +1,4 @@
-# One Drop NYC
+# One Drop · New York, Hong Kong and York
 
 [Explore the investigation](https://onedrop-nyc.pages.dev/) · [Sources and licenses](NOTICE.md)
 
@@ -9,6 +9,12 @@ A sensor on Beach 84th Street in Queens recorded 56.01 cm of water on September 
 **Ask AI** lets you draft an investigation, approve each archive request and withdraw a source. Check the time gap against the bay sampling interval before drawing conclusions. Removing a source clears dependent findings and chat history. Previously transmitted messages cannot be recalled. The local simulator keeps its bundled inputs.
 
 **Test a storm** changes the model only. Use the wheel or pinch to move between the district, street, cutaway and four layers. Walk with WASD, hold Shift to run, press F to follow, or tap a destination. Compare numbered model cells separately from the time-stamped sensor sample. In Scene command, run the preset to move the reference storm peak by an hour at 10:54 and inspect 86th Street. Undo restores the prior view.
+
+**Test here** pauses your walk. It uses the nearest mapped inlet and compares two district drainage settings at the same cell and minute, under current weather and a reference storm. Apply the current-weather change, undo it or draft an investigation. On a dry starting scene, a nonzero rain shift with no rain value loads reference rain and the default bay offset unless explicitly overridden. Explicit zero rain stays dry.
+
+**Choose a city** beside the title. In Hong Kong switch to the cutaway and compare a rainfall record with the drainage briefing. In York choose a gate position, then read the river levels and the inquiry. These two illustrated cases use paired archives and do not run the Queens simulation. The visitor can ask a new question in every city.
+
+**Add an archive** in Network discovers a compatible public data source, then asks before reading a comparison value. Try the [archive kit](archive-kit/README.md). This extension cannot execute a third-party agent.
 
 ## Local build
 

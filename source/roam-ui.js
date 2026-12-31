@@ -77,6 +77,7 @@ export function walkControls({destination,steer,stop,follow}){
    }
    if(map.hidden||!player)return;
    ctx.drawImage(background,0,0,map.width/2,map.height/2);
+   for(const point of Object.values(D.inlets)){ctx.beginPath();ctx.arc(...pos(...point),2.5,0,Math.PI*2);ctx.fillStyle="#ac5025";ctx.fill()}
    const [x,y]=pos(player.x,player.y);
    if(routing){
      ctx.beginPath();ctx.moveTo(x,y);path(player.steps,ctx);

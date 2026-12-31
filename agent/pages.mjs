@@ -5,7 +5,7 @@ export async function pages(id,{reader,sites},root='sites'){
  const page=await read(home?'One-Drop-Lab.html':'stations/'+id+'.html');
  const record=home?null:JSON.parse(await read(root+'/'+id+'/record.json'));
  const sources=(await Promise.all((home?Object.keys(sites):[id]).map(async k=>{
-  const r=JSON.parse(await read(root+'/'+k+'/record.json'));return [r.url,r.comparisonURL];
+  const r=JSON.parse(await read(root+'/'+k+'/record.json'));return [r.url,r.comparisonURL,...Object.values(r.cases||{}).map(c=>c.url)];
  }))).flat().filter(Boolean);
  const config={investigatorOrigin:reader,localStations:home?sites:{},archiveSources:sources};
  const init='<script>Object.assign(window,'+JSON.stringify(config).replaceAll('<','\\u003c')+')</script>';

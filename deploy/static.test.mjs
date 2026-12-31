@@ -11,7 +11,7 @@ for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
  assert(entry.includes('id="askDrop"')&&entry.includes('/client.js'));
  assert(!entry.includes('localhost:497'));assert(!entry.includes('file:///'));
  assert.equal(manifest.llm_router.publisher_funded,true);
- assert(read(id,'client.js').includes(`${HOURLY_LIMIT} requests per IP per hour, ${DAILY_LIMIT} per UTC day`));
+ assert(read(id,'client.js').includes('Trial caps lifted for judging'));
  assert.equal(manifest.llm_router.base_url,reader+'/v1');
  assert.equal(manifest.llm_router.byok_router,'https://generativelanguage.googleapis.com/v1beta/openai');
  assert.equal(manifest.peer_policy.mode,'closed');
@@ -28,7 +28,7 @@ for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
  }
  if(home){
   assert(!/data:(font\/woff2|image\/webp);base64/.test(entry));
-  assert.equal([...entry.matchAll(/assets\/[a-z0-9]{20}\.(woff2|webp)/g)].length,7);
+  assert.equal([...entry.matchAll(/assets\/[a-z0-9]{20}\.(woff2|webp)/g)].length,11);
   assert.deepEqual(json('_routes.json').include,['/v1/chat/completions']);
  }else{
   const embed=read(id,'embed.html');

@@ -32,7 +32,7 @@ function modelRequest(data) {
   const { messages, tools } = data;
   if (!Array.isArray(messages) || messages.length < 2 || messages.length > 64 ||
       messages[0]?.role !== 'system' || typeof messages[0].content !== 'string' ||
-      !/You (guide One Drop’s New York flood investigation|are the (City Records|Water|Atmosphere|Infrastructure) archivist)\./.test(messages[0].content) ||
+      !/You (guide One Drop’s New York flood investigation|guide three historical flood investigations|are the (City Records|Water|Atmosphere|Infrastructure) archivist)\./.test(messages[0].content) ||
       !messages.some(m => m?.role === 'user')) return null;
 
   const clean = [];
@@ -96,8 +96,8 @@ export async function gateway(req, secret, take, send, quotaMode = 'limited') {
   try { payload = modelRequest(await readRequest(req)); } catch { payload = null; }
   if (!payload) return reply(400, 'Unsupported or oversized request. Start a new chat with a shorter question.');
   try {
-    if (quotaMode !== 'limited') return reply(503, unavailable);
-    {
+    if (!['limited','judging'].includes(quotaMode)) return reply(503, unavailable);
+    if (quotaMode === 'limited') {
       const ip = req.headers.get('CF-Connecting-IP');
       if (!ip) return reply(503, unavailable);
       const quota = await take(await clientId(ip, secret));

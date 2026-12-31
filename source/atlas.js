@@ -1,0 +1,91 @@
+import cases from './cases.json';
+import {mountPeer} from './peer.mjs';
+const $=id=>document.getElementById(id);
+const cities={
+ hk:{title:'Can a working drain overflow?',date:'7–8 SEP 2023 · HKT',image:'hk',label:'Hong Kong',choices:['Street view','Below ground'],metric:'158.1 mm',unit:'One hour · Observatory HQ',intro:'Where does the water go when rain arrives faster than it can leave?',states:['Runoff gathers at the kerb. Look below the grate before blaming a blockage.','Water can pool even with a clear inlet when inflow exceeds discharge. This cutaway illustrates one possible path.'],question:'Investigate Hong Kong on 7–8 Sep 2023. Ask Atmosphere and Infrastructure together for Hong Kong caseId hk. What can the rain record and the official briefing establish about blockage at a single grate?'},
+ york:{title:'Would you open the barrier?',date:'26 DEC 2015 · GMT',image:'yk',label:'York',choices:['Keep closed','Open gate'],metric:'8 of 8',unit:'Pumps running · 18:00 GMT',intro:'The Foss is rising. Water has entered the pumping station. At 18:30, which risk would you take?',states:['Closing keeps the Ouse out, but without pumping the Foss could be trapped.','Opening gives the Foss a route out as levels converge, but lets the Ouse back in if it rises higher.'],question:'Investigate York on 26 Dec 2015. Ask Water and City Records together for York caseId york. Compare the river levels, what operators did and the modelled alternative. Which result is hypothetical?'}
+};
+export function mountAtlas(pause){
+ let city='ny',view=0,choice=null;
+ const records=new Map(),active=new Map(),box=$('atlas');
+ const draft=q=>{window.pendingDraft=q;window.dispatchEvent(new Event('drop:draft'))};
+ function receive(k,p){
+  const c=p?.caseId,v=cases[c]?.[k];
+  if(c!==city||!v||!p.record||!Object.keys(v).every(a=>p.record[a]===v[a]))return false;
+  records.set(k,c);renderRecords();return true;
+ }
+ function clear(k){
+  active.get(k)?.abort();active.delete(k);records.delete(k);renderRecords()
+ }
+ async function read(k){
+  if(active.has(k)||records.has(k))return;
+  if(!window.localStations){records.set(k,city);renderRecords();return}
+  const ctrl=new AbortController(),c=city;
+  active.set(k,ctrl);renderRecords();
+  try{
+   const r=await fetch(window.localStations[k]+'/cases.json',{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(12000)])});
+   if(!r.ok)throw Error();
+   const data=await r.json();
+   if(!ctrl.signal.aborted&&!receive(k,{caseId:c,record:data[c]}))throw Error();
+  }catch{if(!ctrl.signal.aborted)$('caseStatus').textContent='Record unavailable or changed. Retry or follow the source link.'}
+  finally{if(active.get(k)===ctrl){active.delete(k);renderRecords()}}
+ }
+ function renderRecords(){
+  if(city==='ny')return;
+  const keys=Object.keys(cases[city]);
+  $('caseRecords').replaceChildren(...keys.map(k=>{
+   const v=cases[city][k],ok=records.get(k)===city,pending=active.has(k);
+   const row=document.createElement('div'),b=document.createElement('button'),a=document.createElement('a');
+   b.textContent=(ok?'Remove ':pending?'Cancel ':window.localStations?'Read ':'Show saved ')+({rain:'Atmosphere',drain:'Infrastructure',street:'City Records',bay:'Water'}[k]);
+   b.dataset.archive=k;b.onclick=()=>{if(ok||pending){clear(k);window.dropScene?.remove(k)}else read(k)};
+   a.href=v.url;a.target='_blank';a.rel='noreferrer';a.textContent=v.source+' ↗';row.append(b,a);
+   if(ok){const p=document.createElement('p');p.textContent=v.text+' '+v.limit;row.append(p)}
+   return row;
+  }));
+  const n=keys.filter(k=>records.get(k)===city).length;
+  $('caseCount').textContent=n+'/2 · '+(window.localStations?'Archive reads':'Saved extracts');
+  $('caseFinding').textContent=n<2?'':city==='hk'?'Both records fit an overload explanation. To test a specific blockage we would still need a local inspection and time-matched flows.':
+  (choice===null?'Compare both choices. ':choice?'Your choice matches the recorded decision. ':'Your choice differs from the recorded decision. ')+'Only one path happened. The other comes from the inquiry model.';
+ }
+ function draw(){
+  const m=cities[city];$('caseImage').src=window.CASE_PLATES[m.image+view];$('caseImage').alt=m.label+' · illustrated '+m.choices[view];
+  $('trade').textContent=city==='york'&&choice===null?'Choose a response, then read the inquiry.':m.states[view];
+  [...$('choices').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===choice)));
+  renderRecords()
+ }
+ function switchCity(){
+  $('caseStatus')?.replaceChildren();pause();if(!$('investigator')?.hidden)$('closeAsk')?.click();
+  for(const k of [...active.keys()])clear(k);
+  city=$('city').value;view=0;choice=city==='hk'?0:null;
+  document.body.classList.toggle('away',city!=='ny');box.hidden=city==='ny';
+  window.pendingDraft=null;
+  if(!box.hidden){
+   const m=cities[city];
+   box.innerHTML='<figure><img id="caseImage"><figcaption>'+m.label+' · Illustrated reconstruction · No simulated depths</figcaption></figure><article><small>'+m.date+'</small><h2>'+m.title+'</h2><strong>'+m.metric+'</strong><small>'+m.unit+'</small><p>'+m.intro+'</p><div id="choices"></div><p id="trade" aria-live="polite"></p><small id="caseCount"></small><div id="caseRecords"></div><p id="caseStatus" role="status"></p><p id="caseFinding"></p><button id="caseAsk">Ask both archives ↗</button></article>';
+   $('caseAsk').hidden=!window.localStations;$('caseAsk').onclick=()=>draft(m.question);
+   m.choices.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{view=choice=i;draw()};$('choices').append(b)});
+   draw();
+  }
+  window.dispatchEvent(new Event('resize'));window.scrollTo(0,0);$('city').focus({preventScroll:true});
+ }
+ $('city').onchange=switchCity;
+ $('brand').addEventListener('click',e=>{if(city!=='ny'){e.stopImmediatePropagation();$('city').value='ny';switchCity()}},true);
+ $('here').hidden=!window.localStations;
+ const field=document.createElement('dialog');field.id='field';field.setAttribute('aria-labelledby','fieldTitle');document.body.append(field);
+ $('here').onclick=()=>{
+  pause();const scene=window.dropScene,p=scene.read(),drain=p.settings.drain===30?65:30;
+  const here=scene.compare({drain}),base=scene.compare({reference:true}),storm=scene.compare({reference:true,drain});
+  field.innerHTML='<form method="dialog"><button aria-label="Dismiss">✕</button></form><small>MODEL CELL '+p.cell+' · '+p.time+' EDT</small><h2 id="fieldTitle">'+p.street+'</h2><p>Nearest mapped inlet · <b>'+p.nearestInlet.id+'</b> · '+p.nearestInlet.metres+' m from '+p.distanceFrom+'</p><p>Change district drainage to '+drain+'% at this same cell and minute.</p><table><thead><tr><th>Scenario</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Current · '+p.settings.drain+'%</td><td>'+p.depthCm+' cm</td><td>'+here.depthCm+' cm</td></tr><tr><td>Storm · 65%</td><td>'+base.depthCm+' cm</td><td>'+storm.depthCm+' cm</td></tr></tbody></table><p>Storm assumes 85 mm/h peak rain and a +25 cm bay offset. Neither test measures blockage or an individual pipe.</p><div><button id="applyField">Apply current test</button><button id="askField">Ask AI to investigate ↗</button></div><p id="fieldReceipt" role="status"></p>';
+  field.showModal();
+  $('applyField').onclick=()=>{
+   const b=$('applyField');
+   if(b.dataset.applied){scene.undo();field.close();return}
+   const result=scene.set({drain});
+   $('fieldReceipt').textContent='Applied at '+result.time+' · '+p.depthCm+' → '+result.depthCm+' cm. Weather unchanged.';
+   $('askField').hidden=true;b.dataset.applied='yes';b.textContent='Undo';
+  };
+  $('askField').onclick=()=>{field.close();draft('Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+(p.settings.drain===30?65:30)+'% at the same cell and minute, keeping weather unchanged. Report selectedChange before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.')}};
+ addEventListener('drop:withdraw',e=>clear(e.detail));
+ window.atlas={receive,get city(){return city},snapshot:()=>({ok:true,city,choice:cities[city]?.choices[choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
+ mountPeer()
+}

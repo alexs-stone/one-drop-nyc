@@ -4,7 +4,7 @@
   "compatibility_date": "2026-06-01",
   "workers_dev": false,
   "preview_urls": false,
-  "vars": { "GUEST_QUOTA": "limited", "HOURLY_LIMIT":"40", "DAILY_LIMIT":"200" },
+  "vars": { "GUEST_QUOTA": "judging", "HOURLY_LIMIT":"40", "DAILY_LIMIT":"200" },
   "observability": { "enabled": false },
   "durable_objects": { "bindings": [{ "name": "BUDGET", "class_name": "GuestBudget" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GuestBudget"] }]

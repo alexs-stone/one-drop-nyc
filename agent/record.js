@@ -1,5 +1,11 @@
 const slot=t=>t.split(':').reduce((a,n)=>60*a+Number(n),0);
 export function readRecord(record,args={}){
+ if(Object.hasOwn(args,'caseId')){
+  const c=args.caseId;
+  return Object.keys(args).length===1&&['hk','york'].includes(c)&&record.cases?.[c]
+   ?{ok:true,caseId:c,archive:record.name,...record.cases[c]}
+   :{ok:false,reason:'No matching city record. Request only caseId.'};
+ }
  const {time}=args;
  if(Object.keys(args).some(k=>k!=='time'&&k!=='compare')||('compare' in args&&typeof args.compare!=='boolean')||(time!==undefined&&(typeof time!=='string'||!/^\d{2}:[0-5]\d$/.test(time)||time<'08:30'||time>'13:30')))
   return {ok:false,reason:'Use HH:MM in the case window from 08:30 through 13:30 EDT.'};
@@ -25,7 +31,7 @@ export function readRecord(record,args={}){
 export function registerRecord(registry,reader){
  registry.register({name:'read_record',description:'Look up this public archive, units, provenance, sampled peak and limits. Optionally ask for the nearest sample to a local HH:MM. Daily flags and inventories have no subdaily data.',
   effect:'read',...(reader?{availability:'bridge',callerOrigins:[reader]}:{}),
-  inputSchema:{type:'object',properties:{compare:{type:'boolean',description:'Include 29 Sep 2023 comparison when requested.'},time:{type:'string',description:'Optional HH:MM local time, 08:30 to 13:30.'}},additionalProperties:false},
+  inputSchema:{type:'object',properties:{caseId:{type:'string',enum:['hk','york'],description:'Use alone for Hong Kong (hk) or York (york).'},compare:{type:'boolean',description:'Include 29 Sep 2023 comparison when requested.'},time:{type:'string',description:'Optional HH:MM local time, 08:30 to 13:30.'}},additionalProperties:false},
   async execute(args){
    let r;
    try{r=await fetch(new URL('./record.json',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(12000)})}
@@ -40,7 +46,7 @@ export function registerRecord(registry,reader){
      const done=ok=>{clearTimeout(limit);channel.port1.close();resolve(ok)};
      const limit=setTimeout(()=>done(false),2500);
      channel.port1.onmessage=e=>done(e.data===true);
-     parent.postMessage({type:'drop:archive',key:record.key,payload:args.compare?record.payload:{...record.payload,comparison:undefined}},reader,[channel.port2]);
+     parent.postMessage({type:'drop:archive',key:record.key,payload:args.caseId?{caseId:args.caseId,record:record.cases[args.caseId]}:args.compare?record.payload:{...record.payload,comparison:undefined}},reader,[channel.port2]);
     });
     if(!accepted)return {ok:false,reason:'The investigation did not accept this record.'};
    }

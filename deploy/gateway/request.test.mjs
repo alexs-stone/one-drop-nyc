@@ -99,3 +99,10 @@ test('no quota bypass through client or server fields', async () => {
  assert.equal((await gateway(make({...sample,GUEST_QUOTA:'off'}),secret,denied,sse)).status,429);
  assert.equal((await gateway(make(),secret,allowed,sse,'off')).status,503);
 });
+
+test('judging mode lifts only the local budget, with explicit server configuration',async()=>{
+ const reject=()=>{throw Error('unexpected budget lookup')};
+ assert.equal((await gateway(make(),secret,reject,sse,'judging')).status,200);
+ assert.equal((await gateway(make(),'',reject,sse,'judging')).status,503);
+ assert.equal((await gateway(make({...sample,model:'invalid'}),secret,reject,sse,'judging')).status,400);
+});

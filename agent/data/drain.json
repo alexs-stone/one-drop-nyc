@@ -7,6 +7,14 @@
   "detail": "These inventory IDs locate inlets in the selected district. Records may postdate the event. Connections, blockage and historical capacity are unknown.",
   "url": "https://data.cityofnewyork.us/resource/2w2g-fk3i.json?%24select=unitid%2Clatitude%2Clongitude&%24where=within_circle%28the_geom%2C40.59136%2C-73.80996%2C500%29&%24limit=2000",
   "color": "#9f4b30",
+  "cases": {
+    "hk": {
+      "source": "Government briefing · 8 Sep",
+      "url": "https://www.info.gov.hk/gia/general/202309/08/P2023090800724.htm",
+      "text": "Drainage officials said the system operated to its design standards during exceptional rain. Emergency teams attended more than 60 flooding cases.",
+      "limit": "This system-wide statement neither confirms nor excludes a blockage at one grate."
+    }
+  },
   "payload": {
     "ids": [
       "CB405780",

@@ -58,9 +58,12 @@ def write_stations():
     if key=='bay':value+=' · 05:36–11:30 morning window'
    comparison='<details><summary>29 Sep 2023 · Storm comparison</summary><p>'+escape(value)+'</p><a href="'+escape(storm['url'])+'" target="_blank" rel="noreferrer">Comparison source ↗</a></details>'
   fields=dict(key=key,name=name,place=loc,by=by,unit=unit,detail=detail,url=read('map-input/records.json')['queries'][src],color=color)
+  cases={c:v[key] for c,v in read('cases.json').items() if key in v}
+  for c,v in cases.items():
+   comparison+='<details><summary>'+('Hong Kong · 2023' if c=='hk' else 'York · 2015')+'</summary><p>'+escape(v['text']+' '+v['limit'])+'</p><a href="'+escape(v['url'])+'" target="_blank" rel="noreferrer">'+escape(v['source'])+' ↗</a></details>'
   data=root.parent/'agent/data'
   data.mkdir(parents=True,exist_ok=True)
-  (data/(key+'.json')).write_text(json.dumps(dict(**fields,payload=payload,comparisonURL=storm['url'] if storm else None),indent=2,ensure_ascii=False)+'\n')
+  (data/(key+'.json')).write_text(json.dumps(dict(**fields,cases=cases,payload=payload,comparisonURL=storm['url'] if storm else None),indent=2,ensure_ascii=False)+'\n')
   page=tpl.replace('@comparison@',comparison).replace('@payload@',json.dumps(payload,separators=(',',':')).replace('<',r'\u003c'))
   for k,value in fields.items():page=page.replace('@'+k+'@',escape(value))
   (out/(key+'.html')).write_text(page)

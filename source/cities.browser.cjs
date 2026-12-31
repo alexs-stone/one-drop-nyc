@@ -1,0 +1,53 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+const live=process.argv.includes('--live');
+const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:49731';
+(async()=>{
+ const b=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--enable-unsafe-swiftshader','--renderer-process-limit=1']});
+ try{
+ const p=await b.newPage({viewport:{width:1400,height:930},reducedMotion:'reduce'});
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(15000);
+ const shot=async name=>p.screenshot({path:'screens/'+(live?'public-':'')+name+'.png'});
+ if(!live)await p.route('https://onedrop-street.pages.dev/**',r=>r.fulfill({path:'archive-kit/'+new URL(r.request().url()).pathname.slice(1),headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json'}));
+ await p.goto(root);await p.waitForFunction(()=>window.dropScene);await p.waitForTimeout(750);await shot('ny');
+ const before=await p.evaluate(()=>window.dropScene.read());assert(before.nearestInlet.id.startsWith('CB'));
+ await p.click('#here');await shot('field');
+ await p.click('#applyField');assert.equal((await p.evaluate(()=>window.dropScene.read())).settings.drain,30);
+ await p.click('#applyField');assert.equal((await p.evaluate(()=>window.dropScene.read())).settings.drain,before.settings.drain);
+ const run=await p.evaluate(()=>window.dropScene.set({shift:60,site:'86th',time:'10:54'}));
+ assert.equal(run.depthCm,1.3);assert.match(run.assumptions,/rain/);
+ await p.evaluate(()=>window.dropScene.undo());
+ const local=await p.evaluate(()=>window.dropScene.set({drain:30}));
+ assert.equal(local.selectedChange.beforeCm,before.depthCm);assert.equal(local.cell,before.cell);assert.equal(local.time,before.time);
+ await shot('counterfactual');await p.evaluate(()=>window.dropScene.undo());
+ if(!live){
+  let pending;
+  await p.route('**/cases.json',async route=>{pending=route});
+  await p.selectOption('#city','hk');await p.click('[data-archive=rain]');
+  await p.waitForFunction(()=>document.querySelector('[data-archive=rain]').textContent.startsWith('Cancel'));
+  await p.click('[data-archive=rain]');await pending?.continue().catch(()=>{});
+  await p.unroute('**/cases.json');assert.deepEqual(await p.evaluate(()=>window.atlas.snapshot().read),[]);
+  await p.selectOption('#city','ny')
+ }
+ await p.click('#links');await p.click('#extra summary');await p.click('#discover');await p.click('#peerRead');
+ await p.waitForFunction(()=>document.querySelector('#peerStatus').textContent.includes('Matches'));
+ await p.click('#forget');assert.equal(await p.innerText('#peerStatus'),'');await p.click('#netClose');
+ for(const w of [1400,390,320]){
+  await p.setViewportSize({width:w,height:w===1400?930:820});
+  for(const city of ['ny','hk','york']){
+   await p.selectOption('#city',city);await p.waitForTimeout(200);
+   if(city!=='ny'){
+    await p.click('#choices button:last-child');
+    await p.waitForFunction(()=>document.querySelector('#caseImage').naturalWidth>0);
+    for(const k of await p.locator('#caseRecords button').all())await k.click();
+    await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('2/2'));
+    assert((await p.innerText('#caseFinding')).length>40);
+    await shot(city+w);await p.locator('#caseRecords button').first().click();await p.locator('#caseRecords button').last().click();
+    assert.equal(await p.innerText('#caseFinding'),'');
+   }else await shot(city+w);
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+ }
+ await p.selectOption('#city','ny');const back=await p.evaluate(()=>window.dropScene.read());assert.deepEqual(back.settings,before.settings);assert.equal(back.cell,before.cell);
+ assert.deepEqual(errors,[]);console.log('PASS three cities, peer discovery, withdrawal, same-cell comparison and restoration',local.selectedChange)
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

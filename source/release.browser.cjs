@@ -38,6 +38,7 @@ async function test(browser,mode){
  const {checkAnswer,lacksBayFacts}=await import('./four-evidence.mjs');
  const p=await browser.newPage({...(live&&process.env.OD_VIDEO?{recordVideo:{dir:process.env.OD_VIDEO,size:{width:1400,height:930}}}:{}),viewport:{width:1400,height:930},serviceWorkers:'block',reducedMotion:'reduce'});
  const row={mode,decisions:[],errors:[],calls:[],reads:[],answers:[],overlap:0};output.runs.push(row);
+ const pair={hk:['rain','drain'],york:['bay','street']}[mode];
  const grants=new Set(),clock=()=>Date.now()-start;
  let start=Date.now(),busy=0,turn=0,seq=0,peers=0;
  const scope=mode==='manual'?new Set(Object.keys(sites)):grants;
@@ -61,9 +62,9 @@ async function test(browser,mode){
   }
   if(tools.includes('website_read_record')){
    if(!results.length){
-    peers++;if(peers===((mode==='deny'||mode==='storm')?3:mode==='mixed'?1:4))release();
+    peers++;if(peers===(pair?2:(mode==='deny'||mode==='storm')?3:mode==='mixed'?1:4))release();
     if(!replay)await Promise.race([barrier,pause(3500)]);
-    return packet(null,[['website_read_record',mode==='storm'?{compare:true}:{}]]);
+    return packet(null,[['website_read_record',pair?{caseId:mode}:mode==='storm'?{compare:true}:{}]]);
    }
    const value=JSON.parse(results.at(-1).content);
    return packet(value.result?.ok?value.result.archive+' verified.':'No valid evidence.');
@@ -72,7 +73,7 @@ async function test(browser,mode){
   if(mode==='forecast')return packet('Only historical evidence is available.');
   if(mode==='mixed'&&!results.length)return packet(null,[['website_set_scene',{time:'10:54',rain:85,tide:25,shift:60,site:'86th',view:'slice'}]]);
   if(!results.some(m=>Object.values(names).includes(m.name))){
-   const ids=mode==='mixed'?['street']:mode==='storm'?['street','bay','rain']:Object.keys(names);
+   const ids=pair|| (mode==='mixed'?['street']:mode==='storm'?['street','bay','rain']:Object.keys(names));
    const batch=ids.map(id=>[names[id],{request:'Check the '+id+' record.'}]);
    if(mode==='serial')batch.unshift(['website_read_scene',{}]);
    return packet(null,batch);
@@ -199,7 +200,7 @@ async function test(browser,mode){
      const el=p.locator('.ns-action-window:has([data-d="open"])').first();
      const host=(await el.locator('.ns-consent-sub').innerText()).split(' ').pop();
      const id=hosts[host];
-     assert(turn===1&&['full','storm'].includes(mode)&&id&&sites[id]&&grants.has(id)&&!windows.has(id));
+     assert(turn===1&&['full','storm','hk','york'].includes(mode)&&id&&sites[id]&&grants.has(id)&&!windows.has(id));
      windows.add(id);
      (row.actionWindows??=[]).push({id,ms:clock()});
      await el.locator('[data-d="open"]').click();
@@ -226,6 +227,19 @@ async function test(browser,mode){
    return answer;
   }
   const question={mixed:'10:54 rain 85 tide 25 雨峰推迟60分钟，切到86街剖面。另向 City Records 查84街采样峰值。',forecast:'明天这里会淹吗，哪个雨水口堵住了？'};
+  if(pair){
+   await p.click('#closeAsk');await p.selectOption('#city',mode);
+   await p.click('#choices button:last-child');await p.click('#caseAsk');
+   const q=await p.inputValue('#ns-input');assert(q.includes('caseId '+mode));
+   const text=await send(q);
+   row.active=await p.evaluate(()=>window.atlas.snapshot().read.sort());
+   assert.deepEqual(row.active,[...pair].sort());
+   assert.equal(await p.textContent('#siteCount'),'0/4');
+   assert.deepEqual(new Set(row.reads.map(r=>r.id)),new Set(pair));
+   if(live)assert(mode==='hk'?/158[.]1/.test(text):/18:45|6:45/.test(text));
+   await p.click('#permissions button');assert.equal(await p.evaluate(()=>window.atlas.snapshot().read.length),1);
+   row.passed=true;return;
+  }
   const text=await send(question[mode]);
   const expected={full:4,serial:4,parallel:4,deny:3,outage:3,slow:4,timeout:3,mixed:1,forecast:0,storm:3}[mode];
   row.answered=await p.locator('#turnProgress [data-state="answer"]').count();
@@ -285,6 +299,6 @@ async function test(browser,mode){
 }
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
- try{for(const mode of replay?['serial','parallel']:published?['manual','full','storm']:['manual','full','deny','outage','slow','timeout','mixed','forecast','storm','withdraw','links'])await test(browser,mode)}
+ try{for(const mode of replay?['serial','parallel']:published?['manual','full','storm','hk','york']:['hk','york','manual','full','deny','outage','slow','timeout','mixed','forecast','storm','withdraw','links'])await test(browser,mode)}
  finally{await browser.close();fs.writeFileSync(process.env.RELEASE_REPORT||path.join(__dirname,'../conformance/'+(replay?'timing-replay':live?'public-guest':publicScripted?'public-scripted-model':'static-scripted')+'.json'),JSON.stringify(output,null,2)+'\n')}
 })().catch(e=>{console.error(e.message,e.stack?.split('\n').slice(-3));process.exitCode=1});

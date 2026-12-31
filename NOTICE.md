@@ -8,3 +8,7 @@ The root MIT license covers original One Drop code. Third-party software and pub
 - [NYC Open Data](https://opendata.cityofnewyork.us/) building footprints, street geometry, shoreline, sidewalks and DEP inlet inventory. [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) terrain. Source queries and dates are retained in source/map-input and agent/data.
 
 This educational case uses illustrative buildings, drainage connections and characters. Do not use the model for warnings, navigation or engineering decisions.
+
+## Illustrated cases
+
+The four illustrations in source/plates are original renderings. The historical summaries draw on the [Hong Kong Observatory September 2023 report](https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm), the [8 September government briefing](https://www.info.gov.hk/gia/general/202309/08/P2023090800724.htm) and the UK Environment Agency [Foss Barrier investigation](https://www.gov.uk/government/publications/foss-barrier-investigation-report), especially §3.2.2.1, figure 6 and appendix B. These illustrations are schematic and provide no operational advice.

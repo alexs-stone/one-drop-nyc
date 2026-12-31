@@ -1,3 +1,6 @@
+import {mountAtlas} from './atlas.js';
+import {normalizeExperiment,nearestInlet} from './experiment.mjs';
+const inlets=Object.entries(D.inlets).map(([id,[x,y]])=>({id,x,y}));
 import {band} from './travel.mjs';
 import {initNetwork} from './network.js';
 import {createAmbience} from './ambient.js';
@@ -113,7 +116,10 @@ function details(key){
  if(key?.startsWith('layer')){
    let j=Number(key.at(-1));text=head+'<h3>'+layers[j]+'</h3><p>'+['Rain follows a two-hour pulse. Vary peak intensity and timing to move it relative to the bay high.','Street depth uses local storage plus exchange across adjacent road segments.','The cut pipe illustrates the selected street cell. Its flow responds to drain capacity, water depth and bay pressure. Its position and size are illustrative.','The selected road elevation comes from USGS 3DEP. The layered soil and rock are illustrative.'][j]+'</p>';
  }
+ const object=key?.startsWith('CB')?'2w2g-fk3i':D.lots.some(l=>l.id===key)?'5zhs-2jue':null;
+ if(object)text+='<p><a target="_blank" rel="noreferrer" href="https://data.cityofnewyork.us/d/'+object+'">NYC inventory ↗</a></p><button id="objectRead">Read inlet inventory ↗</button>';
  info(text);observed();
+ if(object)$('objectRead').onclick=()=>{close();$('links').click();const b=$('allow-drain');if(!network.snapshot().active.includes('drain'))b.click()};
 }
 function close(){selectedKey='';$('info').hidden=true}
 function observed(){
@@ -309,7 +315,7 @@ document.addEventListener('click',e=>{
  if(layer!=null){s.flags[layer]=!s.flags[layer];sync();update()}
  if(k){if(k.startsWith('site'))location(+k.at(-1),true);else details(k)}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(viewer.halt?.())return;if(selectedKey)close();else if(lab.classList.contains('adjusting'))$('drawer').click();else change('district')}});
+document.addEventListener('keydown',e=>{if(!document.querySelector('#field[open]')&&!document.body.classList.contains('away')&&e.key==='Escape'){if(viewer.halt?.())return;if(selectedKey)close();else if(lab.classList.contains('adjusting'))$('drawer').click();else change('district')}});
 
 // Both official website actions and the local command bar go through the live scene.
 import {edit,comparison,stations as ids} from './scenario.mjs';
@@ -318,29 +324,32 @@ if(window.localStations){
  const history=[];
  const project=p=>Object.keys(base).every(k=>p.params[k]===base[k])?baseline:solve({...M,...p.params});
  function describe(p,data){
-  const i=M.sites.indexOf(p.cell);
+  const i=M.sites.indexOf(p.cell),point=p.roam?.cell===p.cell?p.roam:M.nodes[p.cell];
   return {ok:true,kind:'Simulated scenario only. No measured street depths in this output.',time:fmt(p.minute),zone:'EDT',date:'2024-09-20',
     view:p.zoom!=null?band(p.zoom):p.mode,walker:p.roam?.cell===p.cell?{x:p.roam.x,y:p.roam.y,units:'local metres'}:null,rendering:still?'still fallback':'3D',site:i<0?null:ids[i],street:labels[M.nodes[p.cell].road],cell:p.cell+1,
+    nearestInlet:nearestInlet(point.x,point.y,inlets),distanceFrom:point===p.roam?'walker':'cell centre',inletLimit:'Mapped points only. Drain capacity is district-wide. No verified connections.',
     depthCm:+(data[p.minute].depth[p.cell]*100).toFixed(1),settings:p.params,referenceSettings:{...base},
     comparison:'beforeCm is the reference at this same minute, afterCm is the scenario, deltaCm = after minus before, largest by absolute change.',
     ...comparison(M.sites,names,baseline,data,p.minute),archives:{...window.localStations},canUndo:!!history.length};
  }
- function apply(p,data){
+ function apply(p,data,extra={}){
   stop();factorKey=null;without=null;frames=data;active=data===baseline?'both':'';
   s.params={...p.params};s.minute=p.minute;setNode(p.cell);sync();change(p.mode==='block'?'district':p.mode,p.mode==='block'?4:p.zoom);viewer.restore?.(p.roam,p.cell);
-  const result=describe(p,data);
+  const result={...describe(p,data),...extra};
   window.dispatchEvent(new CustomEvent('drop:scene',{detail:result}));
   return result
  }
  function run(args,commit,remember=true){
-  const prior=capture(),plan=edit(args,prior,base,M.sites);
+  const prior=capture(),resolved=normalizeExperiment(args||{},prior.params,base),plan=edit(resolved.args,prior,base,M.sites);
   if(!plan.ok)return plan;
   if(args.view!=null)delete plan.next.zoom;
   if(prior.cell!==plan.next.cell)plan.next.roam=null;
   const data=project(plan.next);
-  if(!commit)return {...describe(plan.next,data),previewOnly:true};
+  const {cell,minute}=plan.next;
+  const extra={assumptions:resolved.note,selectedChange:{cell:cell+1,time:fmt(minute),beforeCm:+(project(prior)[minute].depth[cell]*100).toFixed(1),afterCm:+(data[minute].depth[cell]*100).toFixed(1)}};
+  if(!commit)return {...describe(plan.next,data),...extra,previewOnly:true};
   if(remember){history.push(prior);if(history.length>16)history.shift()}
-  return apply(plan.next,data)
+  return apply(plan.next,data,extra)
  }
  window.dropScene=Object.freeze({
   read(){const p=capture();return describe(p,queue?project(p):frames)},
@@ -358,3 +367,4 @@ if(window.localStations){
   receive:network.receive,remove:network.remove,archives:network.snapshot,connectAll:network.connectAll
  });
 }
+mountAtlas(()=>{stop();viewer.halt?.();network.hide();close()});

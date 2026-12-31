@@ -11,7 +11,7 @@ const stage=mkdtempSync('build/release-');
 const read=p=>readFileSync(p,'utf8');
 const code=['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs'];
 function headers(home,network){
- const discover=['agent-manifest.json',network+'.network.json','links.json','agent-mcp.json','.well-known/*','bridge/agent-manifest.json','bridge/bridge-actions.js'];
+ const discover=['cases.json','comparison.json','agent-manifest.json',network+'.network.json','links.json','agent-mcp.json','.well-known/*','bridge/agent-manifest.json','bridge/bridge-actions.js'];
  const rules=['/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff',
   ...discover.map(p=>'/'+p+'\n  Access-Control-Allow-Origin: *\n  Cache-Control: no-cache'),
   '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
@@ -51,6 +51,8 @@ for(const [id,origin] of Object.entries(origins)){
   cpSync('Field-Atlas.html',out+'Field-Atlas.html');
  }else{
   for(const f of ['record.json','site-actions.js'])cpSync(root+f,out+f);
+  write('cases.json',JSON.stringify(JSON.parse(read(root+'record.json')).cases));
+  if(id==='street')for(const f of ['.well-known/one-drop.json','comparison.json'])cpSync('archive-kit/'+f,out+f);
   cpSync('agent/record.js',out+'record.js');
  }
  let {index,embed}=await pages(id,env,'build/https');

@@ -7,6 +7,14 @@
   "detail": "The T flag means trace precipitation on the local calendar day. The airport did not measure the weather at the street corner.",
   "url": "https://www.ncei.noaa.gov/access/services/data/v1?dataset=daily-summaries&stations=USW00094789&startDate=2024-09-20&endDate=2024-09-21&dataTypes=PRCP&units=metric&includeStationName=true&includeAttributes=true&format=json",
   "color": "#866134",
+  "cases": {
+    "hk": {
+      "source": "Hong Kong Observatory",
+      "url": "https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm",
+      "text": "158.1 mm in one hour at Observatory headquarters, 23:00 to midnight HKT on 7 Sep 2023. The two-hour accumulation reached 201.0 mm.",
+      "limit": "A point rainfall total cannot establish street depth or rainfall at a specific drain."
+    }
+  },
   "payload": {
     "trace": true,
     "comparison": {
