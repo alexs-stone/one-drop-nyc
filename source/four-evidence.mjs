@@ -24,10 +24,19 @@ export function checkAnswer(answer){
   interval:/(?:6|六)-?(?:min|分钟)/i.test(s),
   rain:/JFK|肯尼迪/i.test(s)&&/微量|痕量|微降水|trace/i.test(s),
   inlets:/(?:10|十)(?:mapped|stormwater|catchbasin|个|处|座|只|条|雨水|进水|排水|口|处进水|inlet)/i.test(s),
-  gap:/(?:76秒|1分(?:钟)?16秒|76s)/i.test(s),
-  limitation:/cannot|doesnot|donot|insufficient|noproof|notprove|不能|无法|不可|不足|不等于|不代表|不能够|不能说明|证据有限|未能|并非|并不|不能证明|不支持|无从|没有证据|不能据此|不构成/i.test(s)
+  gap:gapPattern.test(s),
+  limitation:limitation(s)
  }
 }
+// A wording check for a short answer, not a semantic verification of causality.
+const gapPattern=/(?<!\d)(?:76秒|1分(?:钟)?16秒|76s|1min(?:ute)?16s)/i;
+function limitation(s){
+ const denial=/(?:cannot|can't|can’t|doesnot|doesn['’]t|donot|didnot|insufficientto|unableto|wouldnot|willnot|notableto|notpossibleto)(?:alone|byitself|initself|directly|definitively|independently|reliably|conclusively|onitsown)?(?:prove|establish|confirm|infer|attribute|demonstrate|show|determine|identify|verify|indicate|pinpoint|conclude)|(?:noproof|noevidence|notproof|notestablished|unproven|doesnotimply|doesnotmean)/i;
+ const chinese=/(?:不能|无法|不可|不足以|不等于|不代表|未能|并非|并不|不支持|无从|没有证据|不构成|不能够)(?:据此|直接|单独|由此|仅凭此|充分)?(?:说明|表明|证明|认定|确定|确认|断定|判断|推断|推导|导致|归因|因果|倒灌|回流|堵塞)/;
+ const subject=/caus|backflow|block|route|flow|pipe|travel|drain|tide|timing|clog|因果|原因|倒灌|回流|堵塞|管道|水流|路径|流向/i;
+ return s.split(/[.!?。！？;；]/).some(clause=>subject.test(clause)&&(denial.test(clause)||chinese.test(clause)));
+}
 export function lacksBayFacts(answer){
- return !/(1\.57886|1\.58(?!\d)|10:30|76秒|1分(?:钟)?16秒|76s|1min16s)/i.test(clean(answer))
+ const s=clean(answer);
+ return !gapPattern.test(s)&&!/(?:1\.57(?:886|89|9)|1\.58|10:30)/i.test(s);
 }

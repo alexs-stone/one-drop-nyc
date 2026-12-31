@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -23,6 +24,18 @@ for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
  for(const path of ['/bridge/action-bridge','/bridge/action-bridge.html']){
   const rule=head.split('\n\n').find(s=>s.startsWith(path+'\n'));
   assert(rule.includes('</bridge/agent-manifest.json>; rel=preload; as=fetch; crossorigin=anonymous'));
+  if(!home){
+   const html=read(id,'bridge/action-bridge.html');
+   const runtime=read(id,'runtime/action-bridge.js');
+   assert(html.includes('<script type="module">'+runtime+'</script>'));
+   assert(!html.includes('record.json'));
+   assert(rule.includes("'sha256-"+createHash('sha256').update(runtime).digest('base64')+"'"));
+   assert(!rule.includes('unsafe-inline'));
+   assert(rule.includes('private, max-age=60, must-revalidate'));
+   assert(head.includes('/record.json\n  Cache-Control: no-store'));
+   assert(!read(id,'bridge/bridge-actions.js').includes('../record.js'));
+   assert(read(id,'bridge/bridge-actions.js').includes('/record.json'));
+  }
   assert(rule.includes('frame-ancestors '+(home?"'none'":reader)+';'));
   for(const [,asset] of rule.matchAll(/<\/(.*?)>; rel=modulepreload/g))assert(read(id,asset).length);
  }

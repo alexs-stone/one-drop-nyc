@@ -226,7 +226,7 @@ async function test(browser,mode){
    if(req.method()!=='GET')throw Error('Unexpected operation');
    if(id!=='lab'){
     if(!scope.has(id))throw Error('Unapproved contact '+id);
-    if(delayedBridge&&id==='drain'&&u.pathname==='/runtime/action-bridge.js'&&++bridgeLoads===2){
+    if(delayedBridge&&id==='drain'&&u.pathname==='/bridge/action-bridge.html'&&++bridgeLoads===2){
      // Reproduce a slow second handshake. The first frame advertised the catalog.
      await pause(11000);
      return r.abort().catch(()=>{});
@@ -367,7 +367,7 @@ async function test(browser,mode){
   if(pair){
    await p.click('#closeAsk');await p.selectOption('#city',mode);
    await p.click('#choices button:last-child');await p.click('#caseAsk');
-   const q=await p.inputValue('#ns-input');assert(q.includes('caseId '+mode));
+   const q=await p.inputValue('#ns-input');assert(q.includes(mode==='hk'?'Hong Kong':'York')&&!q.includes('caseId'));
    const text=await send(q);
    row.active=await p.evaluate(()=>window.atlas.snapshot().read.sort());
    if(delayedBridge){
@@ -460,6 +460,8 @@ async function test(browser,mode){
    // differ across sites. Four independent answers and citations are required.
    assert.deepEqual(new Set(row.answers[0].links.filter(s=>Object.values(sites).includes(s.slice(0,-1)))),new Set(Object.values(sites).map(s=>s+'/')));
    if(live)row.facts=checkAnswer(text);
+   const {bridgeTiming}=await import('./bridge-timing.mjs');
+   row.bridgeTiming=bridgeTiming(row);
    const {timings:measure}=await import('./timing.mjs');
    try{row.timing=measure(row)}catch(error){
     if(!published)throw error;
@@ -483,9 +485,62 @@ async function test(browser,mode){
   row.passed=true;
  }finally{await p.close();console.log(mode,row.passed?'PASS':'FAIL',row.overlap,'overlapping,',row.answered,'answers',row.errors)}
 }
+async function firstVisit(browser){
+ for(const [width,height] of [[1400,900],[768,1024],[390,844],[320,670]]){
+  const row={mode:'entry',width,height,errors:[],peers:[]};output.runs.push(row);
+  const p=await browser.newPage({viewport:{width,height},isMobile:width<600,hasTouch:width<600,reducedMotion:'reduce',serviceWorkers:'block'});
+  try{
+   p.setDefaultTimeout(8000);
+   p.on('pageerror',e=>row.errors.push(e.message));
+   await p.route('**/*',route=>{
+    const req=route.request(),url=new URL(req.url()),id=hosts[url.host];
+    if(!id||req.method()!=='GET'){row.errors.push('unexpected request');return route.abort()}
+    if(id!=='lab')row.peers.push(id);
+    return staticFile(route,id,url);
+   });
+   const visible=async selector=>{
+    const rect=await p.locator(selector).evaluate(el=>{
+     const {x,y,width,height,bottom,right}=el.getBoundingClientRect();
+     const hit=document.elementFromPoint(x+width/2,y+height/2);
+     return {y:Math.round(y),visible:width>0&&height>0&&x>=0&&y>=0&&bottom<=innerHeight&&right<=innerWidth&&el.contains(hit)};
+    });
+    assert(rect.visible,width+' · obscured '+selector+' at '+rect.y);return rect.y;
+   };
+   const capture=async stage=>{
+    if(process.env.ENTRY_SHOTS)await p.screenshot({path:path.join(process.env.ENTRY_SHOTS,'after'+width+'-'+stage+'.png')});
+   };
+   await p.goto(lab+'/');
+   await p.waitForSelector('#leadAI');await p.evaluate(()=>document.fonts.ready);
+   for(const q of ['#caseLead span','#leadAI','#investigate','#here'])await visible(q);
+   await capture('entry');
+   await p.click('#leadAI');await visible('#draftPreview');await visible('#ns-send');
+   assert.match(await p.inputValue('#ns-input'),/Beach 84th/);
+   await capture('draft');await p.fill('#ns-input','My own question');
+   await p.click('#closeAsk');await p.click('#leadAI');
+   assert.equal(await p.inputValue('#ns-input'),'My own question');
+   await p.fill('#ns-input','');await p.click('#closeAsk');
+   assert.deepEqual(row.peers,[]);
+   await p.click('#investigate');
+   await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');
+   row.findingY=await visible('#decision');await visible('#askEvidence');
+   assert.match(await p.textContent('#finding'),/1 min 16 s/);await capture('facts');
+   await p.click('#netClose');await p.click('#askDrop');
+   row.inputY=await visible('#ns-input');await visible('#ns-send');await capture('ask');
+   await p.click('#closeAsk');await p.click('#links');await p.click('#askEvidence');
+   assert.match(await p.inputValue('#ns-input'),/sampling interval/);
+   await visible('#ns-input');assert(await p.isHidden('#network'));
+   assert.equal(await p.evaluate(()=>window.dropAiPermCount()),0);
+   await p.click('#closeAsk');await p.click('#links');await p.click('#allow-bay');
+   assert(await p.isHidden('#askEvidence'));assert(!/apart/.test(await p.textContent('#finding')));
+   assert.deepEqual(row.peers.sort(),Object.keys(sites).sort());assert.deepEqual(row.errors,[]);
+   row.passed=true;console.log(width,'PASS finding/input',row.findingY,row.inputY);
+  }finally{await p.close()}
+ }
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
  try{
+  if(process.argv.includes('--entry-only')){assert(!published&&!replay);await firstVisit(browser);return}
   if(bridgeTest){await test(browser,'hk');return}
   if(speedOnly){await test(browser,'full');return}
   if(!live&&!replay&&!process.argv.includes('--city-only'))await slowManualAndTrial(browser);

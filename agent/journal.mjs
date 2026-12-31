@@ -28,7 +28,7 @@ export function journal(engine,stations){
    if(current.rows[id]?.state!=='answer'||present.has(url+'/'))continue;
    const a=document.createElement('a');a.href=url+'/';a.rel='noopener noreferrer';a.target='_blank';a.textContent=labels[id];refs.append(a);
   }
-  if(refs.childElementCount){refs.prepend('Verified archives · ');last.append(refs)}
+  if(refs.childElementCount){refs.prepend('Archives that replied · ');last.append(refs)}
 
  }
  new MutationObserver(citations).observe(document.getElementById('ns-newchat'),{attributes:true,attributeFilter:['disabled']});

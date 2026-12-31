@@ -8,7 +8,8 @@
  <span class="zoomHint"><svg viewBox="0 0 18 24" width="15" height="20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="2" y="1.5" width="14" height="21" rx="7"/><path d="M9 6v5" stroke-linecap="round"/></svg><span>Scroll in for layers</span><span>Pinch to zoom</span></span>
 </div>
 <div class="actions"><button id="links" aria-controls="network" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></svg>Network <b id="siteCount">0/4</b></button><button id="audio" aria-label="Enable ambient sound" title="Enable ambient sound" aria-pressed="false"></button><button id="sources" aria-label="Field notes" title="Field notes"><i data-i="book"></i> <span>Field notes</span></button></div></header>
-<section id="atlas" hidden></section><section id="caseLead"><div><strong>Why did Beach 84th flood?</strong> <span>56.01 cm at one street sensor · Trace rain at JFK · 4 public archives</span></div><button id="here" hidden>Test here</button><button id="investigate">Read 4 archives ↗</button></section>
+<section id="atlas" hidden></section><section id="caseLead"><div><strong>Why did Beach 84th flood?</strong> <span>Street peak 56.01 cm · Only a trace of rain at JFK</span></div>
+<div class="caseActions"><button id="leadAI" aria-controls="investigator" hidden>Ask AI about it</button><button id="investigate" aria-controls="network">Read 4 · no AI</button><button id="here" hidden>Test here</button></div></section>
 <main>
 <aside id="labpanel">
  <div class="heading"><span class="cap"><i></i>What if · model only</span><button id="reset">Reset</button></div>
@@ -65,17 +66,20 @@
  <input type="range" id="seek" min="0" max="300" value="140" step="1" aria-label="Scenario minute"></div>
  <div class="ticks"><span>08:30</span><span>09:30</span><span>10:30</span><span>11:30</span><span>12:30</span><span>13:30</span></div>
  </div>
- <div id="sample"><span class="cap">Observed · 84th St</span><strong id="observed"></strong><span id="at"></span></div>
+ <div id="sample"><span class="cap">Sample · 84th St</span><strong id="observed"></strong><span id="at"></span></div>
 </footer>
 </div>
 <section id="network" aria-label="Investigation network" hidden>
 <div class="pair"><span class="cap" id="netMode"></span><button id="netClose" aria-label="Close network"><i data-i="close"></i></button></div>
-<h3>Trace the evidence</h3><p id="netExplain"></p>
+<h3>What the records tell us</h3>
+<section id="decision"><div aria-live="polite"><h4 id="finding"></h4><p id="verdict"></p></div>
+<button id="askEvidence" hidden>Ask AI why timing matters ↗</button></section>
+<p id="readScope">Reading records here gives AI no access. You choose which sites AI may ask when you send a question.</p>
 <div class="pair netCtas"><button id="connectAll">Connect all</button><button id="removeAll">Remove all</button></div>
 <div id="linkList"></div>
-<section id="decision" aria-live="polite"><h4 id="finding"></h4><p id="verdict"></p></section>
+<details><summary>How access and removal work</summary><p id="netExplain"></p></details>
 <details id="stormCompare" hidden><summary>Compare the September 2023 storm</summary><p id="stormText"></p></details>
-<div id="linkedPlots" hidden><span id="netTime"></span><div id="net-street"></div><div id="net-bay"></div><small>Separate scales · 08:30–13:30 EDT</small><button id="toPeak">View simulation at street peak ↗</button></div>
+<div id="linkedPlots" hidden><span id="netTime"></span><div id="net-street"></div><div id="net-bay"></div><small>Street depth (cm) and bay elevation (m NAVD88) use different scales. Compare times only · 08:30–13:30 EDT</small><button id="toPeak">View simulation at street peak ↗</button></div>
 <details id="extra"><summary>Add an archive · data only</summary><p>Use a public HTTPS origin. Discovery requests its public manifest. Approve separately to read a 2023 Beach 84th peak. No chat or credentials shared.</p><input id="peerUrl" aria-label="Archive origin" type="url" placeholder="https://onedrop-street.pages.dev"><button id="discover">Discover</button><button id="peerRead" hidden>Allow read</button><button id="forget" hidden>Remove</button><p id="peerStatus" role="status"></p></details><details><summary>Exchange log</summary><pre id="linkTrace"></pre><button id="exportLog">Save log ↓</button></details>
 </section>
 <!--STATIONS--><script>window.PLATES=@STILLS@;

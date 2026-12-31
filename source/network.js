@@ -40,6 +40,7 @@ export function initNetwork({closeNotes,explore}){
  let cursor=144;
  const url=k=>live?window.localStations[k]+'/':'stations/'+k+'.html';
  const coords=key=>live?url(key):embedded?'Embedded HTML':url(key);
+ el('readScope').hidden=!live;
  el('netMode').textContent=preview?'Preview · archives disabled':live?(secure?'5 HTTPS sites':'5 local origins'):embedded?'Offline · embedded pages':'Offline · local HTML pages';
  el('netExplain').textContent='Read the 20 Sep 2024 case from four '+(live?(secure?'independent HTTPS archives.':'loopback sites.'):'saved pages.')+(live?' Connect reads the public archives without AI. AI requests have their own permission cards in Ask. Remove clears this New York record and its AI access. Remove all clears every city and the added archive. The simulator keeps its bundled inputs.':' Each gets only the case ID and requested field. No account, slider settings or live AI. Removal clears this comparison. The separate simulator keeps its bundled data.');
  for(const key of keys){
@@ -138,6 +139,7 @@ export function initNetwork({closeNotes,explore}){
    if(bm!=null)el('bayMark').style.left=bm/3+'%';
    if(preview){el('connectAll').disabled=true;for(const k of keys)el('allow-'+k).disabled=true;el('netExplain').textContent='Open the published investigation to connect the archives.'}
    const finding=summary(connected);
+   el('askEvidence').hidden=!(live&&connected.street&&connected.bay);
    el('stormCompare').hidden=!finding.comparison;el('stormText').textContent=finding.comparison||'';
    el('finding').textContent=finding.heading;el('verdict').textContent=finding.detail;
    el('linkedPlots').hidden=!connected.street&&!connected.bay;
@@ -157,7 +159,7 @@ export function initNetwork({closeNotes,explore}){
  function show(open){
    if(open)closeNotes();
    panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
-   if(open){render();el('netClose').focus({preventScroll:true})}
+   if(open){panel.scrollTop=0;render();el('netClose').focus({preventScroll:true})}
  }
  toggle.onclick=()=>show(panel.hidden);
  el('netClose').onclick=()=>{show(false);toggle.focus()};

@@ -4,7 +4,9 @@ const by=id=>document.getElementById(id);
 const scene=window.dropScene,panel=by('investigator'),opener=by('askDrop');
 function openPanel(open){
  panel.hidden=!open;opener.setAttribute('aria-expanded',String(open));
- if(open){scene?.pause();if(scene)refresh();by('closeAsk').focus({preventScroll:true})}else opener.focus({preventScroll:true});
+ if(open){
+  if(scene&&!by('network').hidden)by('netClose').click();
+  panel.scrollTop=0;scene?.pause();if(scene)refresh();by('closeAsk').focus({preventScroll:true})}else opener.focus({preventScroll:true});
 }
 opener.onclick=()=>openPanel(panel.hidden);
 by('closeAsk').onclick=()=>openPanel(false);
@@ -88,7 +90,7 @@ async function mount(){
   // A shortcut to the official settings form. Never read or copy the visitor's key.
   const log=journal(engine,stations);
   if(engine.publisherFundedLLM){
-   panel.querySelector('.ai-copy').textContent='Guest AI · Gemini. Public case questions and tool results go to Google through One Drop. Trial caps lifted for judging. Google provider limits still apply. One investigation uses several requests. No personal details. Your own key goes directly to your provider.';
+   panel.querySelector('.ai-copy').textContent='Guest AI · Google Gemini receives questions and tool results via One Drop. No personal details. Trial caps lifted for judging. Provider limits apply. Your key goes directly to your provider.';
   }else if(engine.byokKey&&engine.byokKey!=='demo'){
    panel.querySelector('.ai-copy').textContent='Your saved provider receives your messages and tool results. Archive requests require permission. Do not send personal information.';
   }else if(!engine.byokKey||engine.byokKey==='demo'){
@@ -118,11 +120,15 @@ async function mount(){
    }
   }catch{}
   if(!scene)return;
+  const chat=by('agent-app').querySelector('[data-ns-slot="chat"]');
+  chat.after(by('sceneTools'));
+  const app=by('agent-app');
+  app.append(app.querySelector('[data-ns-slot="header"]'));
   const prompts=document.createElement('div');
   prompts.id='investigateFour';
   const starter=document.createElement('button');
   starter.id='jointQuestion';
-  starter.textContent='Ask all 4 archives';
+  starter.textContent='Draft a 4-site question';
   const hint=document.createElement('span');
   hint.textContent='Draft only · review before sending';
   const compare=document.createElement('button');
@@ -133,8 +139,22 @@ async function mount(){
   cityNotice.id='cityNotice';cityNotice.setAttribute('role','status');
   by('agent-app').before(cityNotice);
   by('agent-app').querySelector('[data-ns-slot="chat"]').before(prompts);
-  const question='Investigate Queens on 20 Sep 2024. Ask City Records, Water, Atmosphere and Infrastructure together in one parallel batch. Archives only. In English, cite each archive and report the sampled 84th St peak and time, bay peak with datum, time and sampling interval, daily JFK precipitation and inlet count. How many seconds apart were the peaks? Can this prove a specific backflow route or blockage?';
+  const question='Why did Beach 84th flood on 20 Sep 2024? Ask City Records, Water, Atmosphere and Infrastructure. Cite both timed peaks, datum, sampling interval, JFK rain and inlet count. How many seconds apart? Does this prove backflow?';
+  by('leadAI').hidden=false;
+  by('leadAI').onclick=()=>{openPanel(true);draft(question)};
+  by('askEvidence').onclick=()=>{openPanel(true);draft('Compare the street and bay peak times in Queens on 20 Sep 2024 using City Records and Water. Why does the sampling interval matter? Can we tell whether water flowed back into the street?')};
   const input=by('ns-input');
+  const review=document.createElement('div');
+  review.id='draftPreview';review.hidden=true;
+  input.placeholder='Ask a question…';
+  input.setAttribute('aria-label','Your question');
+  input.parentElement.before(review);
+  function previewDraft(){
+   const value=input.value.trim();
+   review.hidden=value.length<42;
+   review.textContent=review.hidden?'':value;
+   hint.textContent=value?'Edit below · Send to start':'Draft only · review before sending';
+  }
   const drafts=new Map();
   const newChat=by('ns-newchat'),send=by('ns-send');
   let city=window.atlas.city,activeTurnStale=false;
@@ -147,7 +167,7 @@ async function mount(){
    panel.querySelector('.ask-title h2').textContent=label+' · Investigation';
    const intro=by('ns-msgs').firstElementChild;
    if(intro)intro.textContent={
-    ny:'Ask about the Queens flood, compare two events or try a change in the street model.',
+    ny:'Ask your own question or edit a draft. Press Send, then choose which archives can answer. Reading the records yourself gives AI no access.',
     hk:'Ask about Hong Kong in September 2023. Compare rainfall with the drainage briefing.',
     york:'Ask about York in December 2015. Compare the actual gate decision with the modelled alternative.'
    }[city];
@@ -157,7 +177,8 @@ async function mount(){
    if(!input.value.trim()){
     setInput(question);
    }
-   input.scrollIntoView({block:'center'});input.focus({preventScroll:true});
+   if(!activeTurnStale)cityNotice.textContent=input.value!==question?'Your draft was kept. Clear it to use the suggestion.':'';
+   input.scrollIntoView({block:'nearest'});input.focus({preventScroll:true});
    if(input.value===question)input.setSelectionRange(0,0)
   };
   function loadDraft(){
@@ -168,8 +189,8 @@ async function mount(){
   }
   addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
-  compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. In one parallel batch, ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
-  input.addEventListener('input',()=>{if(!activeTurnStale)cityNotice.textContent='';hint.textContent=input.value.trim()?'Review your draft · Send to start':'Draft only · review before sending'});
+  compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
+  input.addEventListener('input',()=>{if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
   const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
   window.dropHasAiPerm=k=>permissions.has(k);
   window.dropAiPermCount=()=>permissions.size;
@@ -235,6 +256,7 @@ async function mount(){
   addEventListener('drop:evidence',recovery);
   addEventListener('drop:network-sync',recovery);
   new MutationObserver(()=>{
+   previewDraft();
    if(activeTurnStale&&!newChat.disabled)resetConversation();
    recovery();
   }).observe(newChat,{attributes:true,attributeFilter:['disabled']});

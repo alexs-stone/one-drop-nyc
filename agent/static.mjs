@@ -10,17 +10,43 @@ const env=await environment(true),{origins,reader,sites}=env;
 const stage=mkdtempSync('build/release-');
 const read=p=>readFileSync(p,'utf8');
 const code=['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs'];
-function headers(home,network){
+// The two independent, short-lived frames need the same public executable
+// files. Only their static shell, manifest and adapter may be reused briefly.
+// The generated sources and the vendor tree stay unchanged.
+const frameCache='private, max-age=60, must-revalidate';
+function packArchive(out,write){
+ const page=read(out+'bridge/action-bridge.html');
+ const tag='<script type="module" src="../runtime/action-bridge.js"></script>';
+ const runtime=read(out+'runtime/action-bridge.js');
+ if(page.split(tag).length!==2||/<\/script/i.test(runtime))throw Error('Unexpected bridge entry');
+ const manifest=JSON.parse(read(out+'bridge/agent-manifest.json'));
+ if(manifest.actions?.module!=='./bridge-actions.js')throw Error('Unexpected bridge module');
+ const adapter=buildSync({entryPoints:[out+'bridge/bridge-actions.js'],bundle:true,format:'esm',
+  target:'es2022',write:false,minify:true}).outputFiles[0].text;
+ write('bridge/bridge-actions.js',adapter);
+ const preload='<link rel="modulepreload" href="./bridge-actions.js"><link rel="preload" href="./agent-manifest.json" as="fetch" crossorigin="anonymous">';
+ // The script is the exact official bundle, authorized by its content hash.
+ // Never insert user data, answers or record payloads in the frame.
+ write('bridge/action-bridge.html',page.replace(tag,()=>preload+'<script type="module">'+runtime+'</script>'));
+ return createHash('sha256').update(runtime).digest('base64');
+}
+function headers(home,network,frameHash){
  const discover=['cases.json','comparison.json','agent-manifest.json',network+'.network.json','links.json','agent-mcp.json','.well-known/*','bridge/agent-manifest.json','bridge/bridge-actions.js'];
  const rules=['/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff',
-  ...discover.map(p=>'/'+p+'\n  Access-Control-Allow-Origin: *\n  Cache-Control: no-cache'),
+  ...discover.map(p=>'/'+p+'\n  Access-Control-Allow-Origin: *\n  Cache-Control: '+(!home&&p.startsWith('bridge/')?frameCache:'no-cache')),
+  '/record.json\n  Cache-Control: no-store',
   '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
   '/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src \'none\'; script-src blob:; connect-src \'none\'; worker-src \'none\''];
  const root="frame-ancestors 'none'; base-uri 'none'; object-src 'none'; frame-src "+(home?Object.values(sites).join(' '):"'none'");
  for(const p of ['/','/index','/index.html',...(home?['/Field-Atlas','/Field-Atlas.html']:[])])rules.push(p+'\n  Content-Security-Policy: '+root);
  if(!home)for(const p of ['/embed','/embed.html'])rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors "+reader+"; base-uri 'none'; form-action 'none'");
- const modules=['runtime/action-bridge',...home?[]:['bridge/bridge-actions','record']];
- for(const p of ['/bridge/action-bridge','/bridge/action-bridge.html'])rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors "+(home?"'none'":reader)+"; base-uri 'none'; form-action 'none'\n  Link: "+modules.map(m=>'</'+m+'.js>; rel=modulepreload').join(', ')+', </bridge/agent-manifest.json>; rel=preload; as=fetch; crossorigin=anonymous');
+ const scripts=home?"'self'":"'self' 'sha256-"+frameHash+"'";
+ const bridgeModule=home?'/runtime/action-bridge.js':'/bridge/bridge-actions.js';
+ for(const p of ['/bridge/action-bridge','/bridge/action-bridge.html']){
+  rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src "+scripts+"; connect-src 'self'; frame-ancestors "+(home?"'none'":reader)+"; base-uri 'none'; form-action 'none'"+
+   (home?'':'\n  Cache-Control: '+frameCache)+
+   '\n  Link: <'+bridgeModule+'>; rel=modulepreload, </bridge/agent-manifest.json>; rel=preload; as=fetch; crossorigin=anonymous');
+ }
  const all=rules.join('\n\n')+'\n';
  if(all.split('\n').some(l=>l.length>2000))throw Error('Header line too long');
  return all;
@@ -113,7 +139,7 @@ for(const [id,origin] of Object.entries(origins)){
  }
  write('index.html',index);
  write('404.html','<!doctype html><title>Not found</title><a href="/">One Drop</a>');
- write('_headers',headers(home,network));
+ write('_headers',headers(home,network,home?null:packArchive(out,write)));
  if(home&&manifest.llm_router.publisher_funded)write('_routes.json',JSON.stringify({version:1,include:['/v1/chat/completions'],exclude:[]}));
  for(const name of readdirSync(out,{recursive:true,withFileTypes:true})){
   if(name.isSymbolicLink())throw Error('Symlink in release tree');

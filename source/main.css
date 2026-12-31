@@ -462,3 +462,26 @@ h2,h3{font:37px/1.03 var(--serif);letter-spacing:-1.7px;margin:9px 0 3px}
 #recordFallback:not(:empty){display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;padding:10px 12px;background:#fff1da;color:#694117;border-radius:10px;font:12px/1.45 Geist,system-ui}
 #recordFallback span{flex-basis:100%}
 #investigator #recordFallback button{min-height:34px;padding:6px 12px;background:#125951;color:#fff;border-radius:18px;font-size:12px}
+
+/* Keep the question, evidence and both choices together at narrow widths. */
+#caseLead span{display:block;margin:3px 0 0;font-size:13px}
+.caseActions{display:flex;align-items:center;gap:7px}
+#caseLead .caseActions button,#askEvidence{min-height:38px;white-space:nowrap;font-size:13px;padding:0 14px}
+#caseLead #investigate{color:#f3fff8;background:transparent;border:1px solid #add4c9}
+#leadAI{color:#133c36;background:#ffdfae}
+#leadAI:hover{background:#ffedcc}
+#caseLead #investigate:hover{background:#266563}
+#askEvidence{background:#135d55;color:white}
+#network #verdict{margin:7px 0;font-size:13px}
+#network #readScope{margin:8px 0}
+#network #decision{margin-top:11px}
+@media(max-width:760px){
+ #caseLead{align-items:flex-start;flex-direction:column;gap:7px}
+ #caseLead strong{font-size:20px}
+ #caseLead span{font-size:12px}
+ .caseActions{width:100%;gap:5px}
+ #caseLead .caseActions button{flex:1;padding:0 6px;min-height:36px;font-size:12px}
+}
+@media(max-width:370px){
+ #caseLead span,#caseLead .caseActions button{font-size:11px}
+}

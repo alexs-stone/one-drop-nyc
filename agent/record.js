@@ -36,7 +36,7 @@ export function registerRecord(registry,reader){
    // One read per grant. Allow slow mobile links to finish without issuing
    // a second request or substituting a bundled value for missing evidence.
    let r;
-   try{r=await fetch(new URL('./record.json',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(20000)})}
+   try{r=await fetch(new URL('/record.json',import.meta.url),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(20000)})}
    catch{return {ok:false,reason:'Record timed out or disconnected.'}}
    if(!r.ok)return {ok:false,reason:'Record unavailable.'};
    let record;

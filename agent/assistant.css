@@ -97,3 +97,8 @@
 #investigator #turnProgress .receiptLine{font-size:12px;margin:2px 0 0;line-height:1.4;color:#18463e;font-variant-numeric:tabular-nums}
 #turnProgress[open]>div>div{padding-block:6px}
 #turnProgress [data-state=record] span,#turnProgress [data-state=answer] span{color:#106955}
+#agent-app [data-ns-slot=header] .ns-header{flex-wrap:wrap}
+#draftPreview{padding:10px 12px;overflow:auto;overflow-wrap:anywhere;max-height:54%;background:#e5f1e9;border-top:1px solid #c1d9cb;color:#163f37;font-size:13px;line-height:1.4;white-space:pre-wrap}
+#draftPreview::before{content:"Your draft · ";color:#145749;font-weight:650}
+#agent-app .ns-chat:has(#draftPreview:not([hidden])) #ns-msgs:has(>.ns-msg.bot:only-child:not(.ns-consent)){display:none}
+#agent-app #ns-msgs:has(>.ns-msg.bot:only-child:not(.ns-consent))+#draftPreview{flex:1;max-height:none}

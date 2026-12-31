@@ -9,14 +9,14 @@ On September 20, 2024, the highest sample on Beach 84th Street came just 76 seco
 ## Try the investigation
 
 1. **Start at your feet.** Walk with WASD or tap a destination in Queens. Choose **Test here** and **Ask AI to investigate**. Edit the draft or ask your own question, then press **Send**. This task asks the investigator to change the simulated drainage setting at your cell and minute, then consult Infrastructure and Atmosphere. Inspect the requests, compare the result with the model reference and try **Undo**. Depth depends on location and can stay unchanged.
-2. **Start a separate four-source inquiry.** Reload for a clean session. Choose **Ask AI → Ask all 4 archives → Send**. Review the requests to City Records, Water, Atmosphere and Infrastructure. A one-time approval covers one request. **Always allow** can authorize later requests to that site in this session. Check the four cited answers against the sampling intervals and locations.
+2. **Start a separate four-source inquiry.** Reload for a clean session. Choose **Ask AI about it** beside the flood question. Read or edit the draft, then press **Send**. Review the requests to City Records, Water, Atmosphere and Infrastructure. A one-time approval covers one request. **Always allow** can authorize later requests to that site in this session. Check the four cited answers against the sampling intervals and locations.
 3. **Remove one source.** Choose **Withdraw Bay** after the answer. Ask “Request Water again, only Water. Can you establish the exact gap between the peaks?” Decline access. The comparison and prior chat clear. Previously transmitted data cannot be recalled.
 
 Guest AI needs no key on the public site. Questions and tool results go to Google Gemini. Use public case information only. Responses and waiting times vary.
 
 ## Explore further
 
-- **Read without AI.** Choose **Read 4 archives ↗**, then expand the September 29, 2023 comparison. JFK recorded 204.5 mm that day and the sampled street maximum was 42.29 cm. An airport reading does not establish rainfall on this street. Direct reads grant no AI permissions.
+- **Read without AI.** Choose **Read 4 · no AI**, then expand the September 29, 2023 comparison. JFK recorded 204.5 mm that day and the sampled street maximum was 42.29 cm. An airport reading does not establish rainfall on this street. Direct reads grant no AI permissions.
 - **Examine the model.** The wheel or pinch takes you from the district down to the street, cutaway and layers. Shift runs, F toggles follow. Under **Ask AI → Scene command**, run `10:54 rain 85 tide 25 shift +60 86th cutaway`. Moving the rain peak one hour later changes the simulated Beach 86th Street depth at 10:54 from 37.0 to 1.3 cm versus the reference storm. This local command works without a model request. The main graph shows a simulation, the Inwood gauge marker uses measurements.
 - **Change city.** In Hong Kong, choose **Below ground**. In York, choose a gate position. Read each pair manually or use **Ask both archives**. Each city keeps its own unsent draft and evidence. Switching clears AI permissions and chat. A late reply is discarded before the next question can be sent. Remove one record in its case or use **Network → Remove all** in New York to clear records across cities. Retry a failed read independently.
 - **Extend the comparison.** Under **Network → Add an archive**, try the [archive kit](archive-kit/README.md). With permission the site reads a fixed sensor value from a compatible JSON file. It runs no third-party code.
@@ -25,7 +25,7 @@ Guest AI needs no key on the public site. Questions and tool results go to Googl
 
 On a slow connection, the records panel shows which requests are still waiting. Cancel an individual read or choose **Retry missing** when the other requests finish. A manual retry keeps the records that already arrived. Individual record reads have a 20-second limit. A full AI investigation can take longer.
 
-With **Ask AI**, each approved archive shows a short verified reading while the other agents finish. These readings belong to the current question. A declined or unavailable archive contributes no preview. The final answer replaces the waiting state. Expand the archive count to inspect each reply.
+With **Ask AI**, each approved archive shows a short reading from its public record while the other agents finish. These readings belong to the current question. A declined or unavailable archive contributes no preview. The final answer replaces the waiting state. Expand the archive count to inspect each reply.
 
 If an approved source fails to return a record, choose **Read** next to its name to open the evidence directly. This only reads the missing file. It does not grant new AI access, contact the model or change its earlier answer. A declined source has no recovery shortcut.
 
@@ -49,6 +49,10 @@ Run `npm run release` to build five production trees under `dist/` (this does no
 After the release build, run `node source/release.browser.cjs` with Playwright Chromium installed or `CHROME_BIN` pointing to Chromium. The default suite serves the compiled files in an isolated browser and simulates model calls. Use `--city-only` to check draft and evidence isolation, or `--trial-only` for cancellation, selective retry and the frame counter. The separate `--live` mode uses the public model and records both functional results and the stricter four-request overlap target.
 
 Run `node source/release.browser.cjs --speed-only` to exercise the compiled investigation with a scripted model and a 350 ms delay on each archive configuration file. Add `--phone` for a 390 × 844 viewport. This verifies that the three files per site start together after consent, each is fetched once, all four readings are visible during synthesis and withdrawal clears the conversation. Set `RELEASE_REPORT` to save the trace at a chosen path. Timings start at the first model request and include consent. Scripted runs do not measure hosted model performance.
+
+Run `node source/release.browser.cjs --entry-only` to check first visits at four viewport sizes. It verifies the choice between reading and asking, an editable draft, the visible input and the absence of automatic grants.
+
+Run `node source/bridge-cache.browser.cjs` to exercise the official action client across two loopback origins with ordinary browser caching and a simulated 100 ms delay per response. The archive bridge reuses its static code for up to 60 seconds. Every read fetches a fresh record, uses a separate frame and requires a new receipt. This test does not measure model latency or invoke a model.
 
 Run `node source/release.browser.cjs --bridge-test` to delay the Hong Kong infrastructure bridge beyond its connection deadline. The test checks that the visitor can recover just that missing record without changing the agent reply count.
 
