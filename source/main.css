@@ -451,3 +451,10 @@ h2,h3{font:37px/1.03 var(--serif);letter-spacing:-1.7px;margin:9px 0 3px}
 #applyField{background:#10494a;color:white}
 #askField{color:var(--sea)}
 #fieldReceipt:empty{display:none}
+#investigator #cityNotice:empty{display:none}
+#investigator #cityNotice{padding:9px 12px;background:#e0f0eb;font-size:13px;line-height:1.4;color:#10494a}
+#investigator.leaving-case :is(#ns-msgs,#turnProgress,.ns-status,[data-ns-slot=agents]){display:none!important}
+#investigator.leaving-case [data-ns-slot=chat]{height:auto}
+#frameTrial{position:fixed;z-index:32;bottom:max(6px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--sea);color:white;font:12px var(--mono);white-space:nowrap;border:1px solid white;border-radius:18px;padding:6px 12px}
+#frameTrial:disabled{pointer-events:none;opacity:1}
+.away #frameTrial{display:none}

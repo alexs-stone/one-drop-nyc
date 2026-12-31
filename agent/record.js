@@ -33,8 +33,10 @@ export function registerRecord(registry,reader){
   effect:'read',...(reader?{availability:'bridge',callerOrigins:[reader]}:{}),
   inputSchema:{type:'object',properties:{caseId:{type:'string',enum:['hk','york'],description:'Use alone for Hong Kong (hk) or York (york).'},compare:{type:'boolean',description:'Include 29 Sep 2023 comparison when requested.'},time:{type:'string',description:'Optional HH:MM local time, 08:30 to 13:30.'}},additionalProperties:false},
   async execute(args){
+   // One read per grant. Allow slow mobile links to finish without issuing
+   // a second request or substituting a bundled value for missing evidence.
    let r;
-   try{r=await fetch(new URL('./record.json',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(12000)})}
+   try{r=await fetch(new URL('./record.json',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(20000)})}
    catch{return {ok:false,reason:'Record timed out or disconnected.'}}
    if(!r.ok)return {ok:false,reason:'Record unavailable.'};
    let record;

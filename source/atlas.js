@@ -7,37 +7,52 @@ const cities={
 };
 export function mountAtlas(pause){
  let city='ny',view=0,choice=null,cityGen=0;
- const records=new Map(),active=new Map(),box=$('atlas');
+ const records=new Map(),active=new Map(),errors=new Map(),box=$('atlas');
+ const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
  const draft=q=>{window.pendingDraft=q;window.dispatchEvent(new Event('drop:draft'))};
  function receive(k,p){
   const c=p?.caseId,v=cases[c]?.[k];
   if(c!==city||!v||!p.record||!Object.keys(v).every(a=>p.record[a]===v[a]))return false;
-  records.set(k,c);renderRecords();return true;
+  // An AI receipt may arrive while a manual read of this source is pending.
+  active.get(k)?.abort();active.delete(k);
+  records.set(k,c);errors.delete(k);sync();renderRecords();return true;
+ }
+ function remove(k){
+  if(!cases[city]?.[k])return;
+  clear(k);
+  window.dispatchEvent(new CustomEvent('drop:case-remove',{detail:{key:k,city}}))
  }
  function clear(k){
-  active.get(k)?.abort();active.delete(k);records.delete(k);renderRecords()
+  active.get(k)?.abort();active.delete(k);records.delete(k);errors.delete(k);sync();renderRecords()
  }
  async function read(k){
   if(active.has(k)||records.has(k))return;
-  if(!window.localStations){records.set(k,city);renderRecords();return}
+  if(!window.localStations){records.set(k,city);errors.delete(k);sync();renderRecords();return}
   const ctrl=new AbortController(),c=city;
-  active.set(k,ctrl);renderRecords();
+  active.set(k,ctrl);sync();renderRecords();
   try{
-   const r=await fetch(window.localStations[k]+'/cases.json',{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(12000)])});
+   const r=await fetch(window.localStations[k]+'/cases.json',{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(20000)])});
    if(!r.ok)throw Error();
    const data=await r.json();
    if(!ctrl.signal.aborted&&!receive(k,{caseId:c,record:data[c]}))throw Error();
-  }catch{if(!ctrl.signal.aborted)$('caseStatus').textContent='Record unavailable or changed. Retry or follow the source link.'}
-  finally{if(active.get(k)===ctrl){active.delete(k);renderRecords()}}
+  }catch{if(!ctrl.signal.aborted){errors.set(k,c);sync()}}
+  finally{if(active.get(k)===ctrl){active.delete(k);sync();renderRecords()}}
  }
  function renderRecords(){
   if(city==='ny')return;
   const keys=Object.keys(cases[city]);
+  const labels={rain:'Atmosphere',drain:'Infrastructure',street:'City Records',bay:'Water'};
+  const waiting=keys.filter(k=>active.has(k)).map(k=>labels[k]);
+  const failed=keys.filter(k=>errors.get(k)===city&&!active.has(k)).map(k=>labels[k]);
+  $('caseStatus').textContent=[
+   failed.length?failed.join(' and ')+' · Record unavailable or changed. Retry or follow the source link.':'',
+   waiting.length?'Reading '+waiting.join(' and ')+'… Cancel any time.':''
+  ].filter(Boolean).join(' ');
   $('caseRecords').replaceChildren(...keys.map(k=>{
    const v=cases[city][k],ok=records.get(k)===city,pending=active.has(k);
    const row=document.createElement('div'),b=document.createElement('button'),a=document.createElement('a');
-   b.textContent=(ok?'Remove ':pending?'Cancel ':window.localStations?'Read ':'Show saved ')+({rain:'Atmosphere',drain:'Infrastructure',street:'City Records',bay:'Water'}[k]);
-   b.dataset.archive=k;b.onclick=()=>{if(ok||pending){clear(k);window.dropScene?.remove(k)}else read(k)};
+   b.textContent=(pending?'Cancel ':ok?'Remove ':errors.has(k)?'Retry ':window.localStations?'Read ':'Show saved ')+labels[k];
+   b.dataset.archive=k;b.onclick=()=>{if(pending)clear(k);else if(ok)remove(k);else read(k)};
    a.href=v.url;a.target='_blank';a.rel='noreferrer';a.textContent=v.source+' ↗';row.append(b,a);
    if(ok){const p=document.createElement('p');p.textContent=v.text+' '+v.limit;row.append(p)}
    return row;
@@ -54,7 +69,8 @@ export function mountAtlas(pause){
   renderRecords()
  }
  function switchCity(){
-  $('caseStatus')?.replaceChildren();pause();if(!$('investigator')?.hidden)$('closeAsk')?.click();
+  if(city===$('city').value)return;
+  pause();if(!$('investigator')?.hidden)$('closeAsk')?.click();
   for(const k of [...active.keys()])clear(k);
   city=$('city').value;cityGen+=1;view=0;choice=city==='hk'?0:null;
   window.dispatchEvent(new CustomEvent('drop:city',{detail:{city,gen:cityGen}}));
@@ -91,7 +107,6 @@ export function mountAtlas(pause){
   $('askField').onclick=()=>{field.close();draft(dry
    ?'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Load the reference storm (rain 85, tide 25) and set district drain capacity to '+drain+'% at the same cell and minute. Report depth before and after versus the 65% storm reference. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.'
    :'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+drain+'% at the same cell and minute, keeping weather unchanged. Report selectedChange before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.')}};
- addEventListener('drop:withdraw',e=>clear(e.detail));
- window.atlas={receive,get city(){return city},snapshot:()=>({ok:true,city,choice:cities[city]?.choices[choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
+ window.atlas={receive,remove,clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},snapshot:()=>({ok:true,city,choice:cities[city]?.choices[choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
  mountPeer()
 }

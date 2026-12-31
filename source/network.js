@@ -41,7 +41,7 @@ export function initNetwork({closeNotes,explore}){
  const url=k=>live?window.localStations[k]+'/':'stations/'+k+'.html';
  const coords=key=>live?url(key):embedded?'Embedded HTML':url(key);
  el('netMode').textContent=preview?'Preview · archives disabled':live?(secure?'5 HTTPS sites':'5 local origins'):embedded?'Offline · embedded pages':'Offline · local HTML pages';
- el('netExplain').textContent='Read the 20 Sep 2024 case from four '+(live?(secure?'independent HTTPS archives.':'loopback sites.'):'saved pages.')+(live?' Connect reads the public archives without AI. AI requests have their own permission cards in Ask. Remove clears evidence here and withdraws any AI permission for that site. The simulator keeps its bundled inputs.':' Each gets only the case ID and requested field. No account, slider settings or live AI. Removal clears this comparison. The separate simulator keeps its bundled data.');
+ el('netExplain').textContent='Read the 20 Sep 2024 case from four '+(live?(secure?'independent HTTPS archives.':'loopback sites.'):'saved pages.')+(live?' Connect reads the public archives without AI. AI requests have their own permission cards in Ask. Remove clears this New York record and its AI access. Remove all clears every city and the added archive. The simulator keeps its bundled inputs.':' Each gets only the case ID and requested field. No account, slider settings or live AI. Removal clears this comparison. The separate simulator keeps its bundled data.');
  for(const key of keys){
   const row=document.createElement('section');
   row.className='linkRow';
@@ -59,11 +59,12 @@ export function initNetwork({closeNotes,explore}){
  }
  function disconnect(k){
   const p=pending[k];
-  if(p){clearTimeout(p.timeout);p.port.close();p.frame.remove();delete pending[k]}
+  if(p){clearTimeout(p.timeout);clearTimeout(p.wait);p.port.close();p.frame.remove();delete pending[k]}
  }
- function remove(key){
+ function remove(key,allCities=false){
    disconnect(key);delete connected[key];delete error[key];log(key,'Removed');render();
-   if(live) window.dispatchEvent(new CustomEvent('drop:withdraw',{detail:key}))
+   if(allCities)window.atlas?.clearArchive(key);
+   if(live)window.dispatchEvent(new CustomEvent('drop:withdraw',{detail:key}))
  }
  function connect(key){
    if(preview||connected[key]||pending[key])return;
@@ -76,7 +77,11 @@ export function initNetwork({closeNotes,explore}){
     if(pending[key]!==job)return;
     disconnect(key);error[key]=true;log(key,'No valid response');render();
    };
-   job.timeout=setTimeout(fail,secure?12000:3800);
+   if(secure){
+     frame.fetchPriority='high';
+     job.wait=setTimeout(()=>{if(pending[key]===job){job.slow=true;render()}},6000);
+   }
+   job.timeout=setTimeout(fail,secure?20000:3800);
    port.onmessage=({data})=>{
     if(pending[key]!==job)return;
     const value=data?.key===key&&data.scope===scope&&validate(key,data.payload);
@@ -110,18 +115,20 @@ export function initNetwork({closeNotes,explore}){
  }
  function render(){
    const n=Object.keys(connected).length;
-   const hasExtra=Boolean(window.dropExtraActive?.());
+   const hasExtra=Boolean(window.dropExtraActive?.())||keys.some(k=>window.atlas?.hasRecord?.(k));
    const hasAiPerm=(window.dropAiPermCount?.()??0)>0;
    el('siteCount').textContent=n+'/4';
    toggle.classList.toggle('linked',n>0);
-   el('connectAll').disabled=n===4||Object.keys(pending).length>0;
-   el('removeAll').disabled=n===0&&!Object.keys(pending).length&&!hasExtra&&!hasAiPerm;
+   const busy=Object.keys(pending).length;
+   el('connectAll').textContent=busy?'Reading '+n+'/4':n===4?'All connected':Object.keys(error).length?'Retry missing':'Connect all';
+   el('connectAll').disabled=n===4||busy>0;
+   el('removeAll').disabled=n===0&&!Object.keys(pending).length&&!hasExtra&&!hasAiPerm&&!Object.keys(error).length;
    for(const key of keys){
     const x=connected[key],btn=el('allow-'+key);
     btn.textContent=x?'Remove':pending[key]?'Cancel':error[key]?'Retry':'Connect';
     btn.setAttribute('aria-label',btn.textContent+' '+spec[key][0]);
     btn.setAttribute('aria-pressed',String(!!x));
-    el('result-'+key).textContent=error[key]?'Unavailable · no data used':pending[key]?'Requesting…':!x?spec[key][1]:
+    el('result-'+key).textContent=error[key]?'Unavailable · no data used':pending[key]?.slow?'Still waiting · cancel any time':pending[key]?'Requesting…':!x?spec[key][1]:
      key==='street'?'Peak '+x.peakCm.toFixed(2)+' cm · '+x.time:
      key==='bay'?'High '+x.highM.toFixed(2)+' m NAVD88 · '+x.time:
      key==='rain'?'JFK · trace precipitation':'Mapped · '+x.inlets+' inlets';
@@ -155,7 +162,7 @@ export function initNetwork({closeNotes,explore}){
  toggle.onclick=()=>show(panel.hidden);
  el('netClose').onclick=()=>{show(false);toggle.focus()};
  el('connectAll').onclick=()=>keys.forEach(connect);
- el('removeAll').onclick=()=>keys.forEach(k=>{if(pending[k]||connected[k]||error[k]||window.dropHasAiPerm?.(k))remove(k)});
+ el('removeAll').onclick=()=>keys.forEach(k=>{if(pending[k]||connected[k]||error[k]||window.dropHasAiPerm?.(k)||window.atlas?.hasRecord?.(k))remove(k,true)});
  addEventListener('drop:network-sync',render);
  el('toPeak').onclick=()=>{if(!connected.street)return;const t=Math.round(seconds(connected.street.time)/60);show(false);explore(t)};
  el('exportLog').onclick=()=>{

@@ -57,7 +57,7 @@ if(scene){
   if(a.active.includes('drain'))samples.push('DEP · 10 mapped inlets');
   by('liveSamples').textContent=(samples.length?'Archive · nearest samples and fixed records\n':'')+samples.join('\n');
   by('caseLimit').textContent=a.detail+(a.failed.length?' Unavailable · '+a.failed.map(id=>recordNames[id]).join(', '):'');
-  by('readAll').textContent=a.pending.length?'Reading…':a.active.length===4?'4 of 4 records':'Read 4 sites · no AI';
+  by('readAll').textContent=a.pending.length?'Reading '+a.active.length+'/4…':a.active.length===4?'4 of 4 records':a.failed.length?'Retry missing · no AI':'Read 4 sites · no AI';
   by('readAll').disabled=!!a.pending.length||a.active.length===4
  }
  refresh=()=>{if(!result.hidden)report(scene.read());evidence()};
@@ -128,13 +128,34 @@ async function mount(){
   const compare=document.createElement('button');
   compare.id='stormQuestion';compare.textContent='Compare 2023';
   prompts.append(starter,compare,hint);
+  // This notice must stay visible when the New York shortcuts are hidden.
+  const cityNotice=document.createElement('p');
+  cityNotice.id='cityNotice';cityNotice.setAttribute('role','status');
+  by('agent-app').before(cityNotice);
   by('agent-app').querySelector('[data-ns-slot="chat"]').before(prompts);
   const question='Investigate Queens on 20 Sep 2024. Ask City Records, Water, Atmosphere and Infrastructure together in one parallel batch. Archives only. In English, cite each archive and report the sampled 84th St peak and time, bay peak with datum, time and sampling interval, daily JFK precipitation and inlet count. How many seconds apart were the peaks? Can this prove a specific backflow route or blockage?';
   const input=by('ns-input');
+  const drafts=new Map();
+  const newChat=by('ns-newchat'),send=by('ns-send');
+  let city=window.atlas.city,activeTurnStale=false;
+  const setInput=text=>{
+   input.value=text;
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  function describeCity(){
+   const label=by('city').selectedOptions[0].textContent;
+   panel.querySelector('.ask-title h2').textContent=label+' · Investigation';
+   const intro=by('ns-msgs').firstElementChild;
+   if(intro)intro.textContent={
+    ny:'Ask about the Queens flood, compare two events or try a change in the street model.',
+    hk:'Ask about Hong Kong in September 2023. Compare rainfall with the drainage briefing.',
+    york:'Ask about York in December 2015. Compare the actual gate decision with the modelled alternative.'
+   }[city];
+  }
+  describeCity();
   const draft=question=>{
    if(!input.value.trim()){
-    input.value=question;
-    input.dispatchEvent(new Event('input',{bubbles:true}));
+    setInput(question);
    }
    input.scrollIntoView({block:'center'});input.focus({preventScroll:true});
    if(input.value===question)input.setSelectionRange(0,0)
@@ -142,27 +163,48 @@ async function mount(){
   function loadDraft(){
    if(!window.pendingDraft)return;
    openPanel(true);draft(window.pendingDraft);
-   if(input.value!==window.pendingDraft)hint.textContent='Existing draft kept. Clear it and try again.';
+   if(!activeTurnStale)cityNotice.textContent=input.value!==window.pendingDraft?'Your draft was kept. Clear it to use the suggested question.':'';
    window.pendingDraft=null;
   }
   addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. In one parallel batch, ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
-  input.addEventListener('input',()=>{hint.textContent=input.value.trim()?'Review your draft · Send to start':'Draft only · review before sending'});
+  input.addEventListener('input',()=>{if(!activeTurnStale)cityNotice.textContent='';hint.textContent=input.value.trim()?'Review your draft · Send to start':'Draft only · review before sending'});
   const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
   window.dropHasAiPerm=k=>permissions.has(k);
   window.dropAiPermCount=()=>permissions.size;
-  let activeTurnCity=null,activeTurnStale=false;
+  // The official runtime appends history before it finishes painting a turn.
+  // Discard that history *after* the UI goes idle, before accepting more input.
   window.dropTurnCityStale=()=>activeTurnStale;
-  engine.trace.addEventListener('event',({detail:e})=>{
-   if(e.kind==='run'&&e.phase==='start'){activeTurnCity=window.atlas?.city||'ny';activeTurnStale=false}
-   if(e.kind==='run'&&e.phase==='end'){activeTurnCity=null;activeTurnStale=false}
-  });
-  addEventListener('drop:city',e=>{
-   if(by('ns-newchat')?.disabled&&activeTurnCity&&e.detail?.city!==activeTurnCity){
+  function resetConversation(){
+   engine.consent.clear();
+   permissions.clear();render();syncPerms();
+   by('audit').textContent='';
+   if(newChat.disabled){
     activeTurnStale=true;
-    for(const b of panel.querySelectorAll('.ns-consent [data-d="decline"]'))b.click();
+    panel.classList.add('leaving-case');
+    cityNotice.textContent='Finishing the previous request. Its answer will be discarded. You can edit your next question now.';
+    send.disabled=true;
+    for(const b of panel.querySelectorAll('.ns-consent [data-d="decline"],.ns-action-window [data-d="cancel"]'))b.click();
+    return;
    }
+   newChat.click();
+   if(activeTurnStale)send.disabled=false;
+   activeTurnStale=false;
+   panel.classList.remove('leaving-case');
+   cityNotice.textContent='';
+  }
+  new MutationObserver(()=>{
+   if(activeTurnStale&&!newChat.disabled)resetConversation();
+  }).observe(newChat,{attributes:true,attributeFilter:['disabled']});
+  input.addEventListener('keydown',e=>{
+   if(activeTurnStale&&e.key==='Enter'){e.preventDefault();e.stopImmediatePropagation()}
+  },true);
+  addEventListener('drop:city',e=>{
+   if(city===e.detail.city)return;
+   drafts.set(city,input.value);
+   city=e.detail.city;
+   describeCity();resetConversation();setInput(drafts.get(city)||'');
   });
   const ask=engine.onConsent;
   engine.onConsent=async info=>{
@@ -192,21 +234,30 @@ async function mount(){
    }
    const bridge=[...document.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source&&f.src===e.origin+'/bridge/action-bridge.html');
    if(!bridge||e.ports.length!==1)return;
-   const accepted=e.data.payload?.caseId?window.atlas.receive(key,e.data.payload):scene.receive(key,e.data.payload);
+   const receipt=e.data.payload;
+   const accepted=!!receipt&&(city==='ny'?!receipt.caseId&&scene.receive(key,receipt):
+    receipt.caseId===city&&window.atlas.receive(key,receipt));
    e.ports[0].postMessage(accepted);e.ports[0].close();
    log.step(accepted?'record':'fail',key);
    if(accepted)note(key,e.data.payload?.caseId?'Verified · see city file':'Read verified · see Records');
   });
-  addEventListener('drop:withdraw',e=>{
-   const key=e.detail;
+  addEventListener('drop:case-remove',e=>{
+   if(e.detail.city===city)withdraw(e.detail.key);
+  });
+  addEventListener('drop:withdraw',e=>withdraw(e.detail));
+  function withdraw(key){
    if(!permissions.delete(key))return;
    log.step('withdraw',key);
    engine.consent.delete(new URL(window.localStations[key]).host);render();syncPerms();
    // A pending tool or model reply may still include the old record. Tear down the
    // page if a turn is in flight. At rest, clear conversational memory in place.
-   if(by('ns-newchat').disabled){location.reload();return}
+   if(newChat.disabled){
+    if(city==='ny')location.reload();
+    else resetConversation();
+    return;
+   }
    by('ns-newchat').click();note(key,'Withdrawn · chat cleared. Prior requests cannot be recalled.');
-  });
+  }
  }catch(error){
   status.textContent='Assistant unavailable. The data and scene controls still work.';
   console.error('Assistant startup failed',error);

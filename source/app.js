@@ -366,7 +366,7 @@ if(window.localStations){
   undo(){if(!history.length)return {ok:false,reason:'There is no assistant or command change to undo.'};
    const p=history.pop();return apply(p,project(p))},
   pause(){stop();viewer.halt?.();network.hide();close()},
-  receive:network.receive,remove:network.remove,archives:network.snapshot,connectAll:network.connectAll
+  receive:network.receive,remove:key=>window.atlas.city==='ny'?network.remove(key):window.atlas.remove(key),archives:network.snapshot,connectAll:network.connectAll
  });
 }
 mountAtlas(()=>{stop();viewer.halt?.();network.hide();close()});

@@ -1,3 +1,4 @@
+import {frameTrial} from './frame-trial.mjs';
 import {inletView} from './inlet-view.js';
 import {cast} from './cast.js';
 import {diorama} from './life.js';
@@ -410,6 +411,7 @@ export function start({pick,layout,staticMode,arrive,focusSite,visit}){
    if(street<1||changing)blend.draw(renderer,changing?detailWeight:1-street);
 
  }
+ const countFrame=frameTrial();
  function tick(now){
    requestAnimationFrame(tick);
    if(!current||document.hidden)return;
@@ -438,6 +440,7 @@ export function start({pick,layout,staticMode,arrive,focusSite,visit}){
    if(dirty)render();
    animElapsed+=dt;
    old=now;draw(animElapsed+.75,motion);
+   if(frame)countFrame?.();
  }
  function orbit(dx,dy){
    yaw-=dx*.0065;pitch=clamp(pitch+dy*.004,-.65,.68);dirty=true;

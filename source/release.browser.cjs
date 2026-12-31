@@ -33,6 +33,98 @@ async function staticFile(route,id,url){
  if(!fs.existsSync(target))return route.fulfill({status:404});
  return route.fulfill({path:target,headers,contentType:types[path.extname(file).slice(1)]});
 }
+// These UI checks make no live model requests, including on the published site.
+async function slowManualAndTrial(browser){
+ const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ const row={mode:'manual-retry-and-trial',errors:[],reads:{}};output.runs.push(row);
+ const release=Promise.withResolvers();
+ p.on('pageerror',e=>row.errors.push(e.message));
+ await p.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url()),id=hosts[url.host];
+  if(!id||origins[id]!==url.origin||req.method()!=='GET')return route.abort();
+  if(url.pathname==='/embed.html'){
+   row.reads[id]=(row.reads[id]||0)+1;
+   if(id==='rain'&&row.reads[id]===1)return route.abort();
+   if(id==='bay'&&row.reads[id]===1)await release.promise;
+  }
+  return published?route.continue():staticFile(route,id,url);
+ });
+ try{
+  await p.goto(lab+'/?trial=1');const meter=p.locator('#frameTrial');await meter.waitFor();
+  await meter.click();await p.selectOption('#city','hk');assert(!await meter.isVisible());
+  await p.selectOption('#city','ny');assert.match(await meter.innerText(),/Interrupted/);
+  await meter.click();await p.keyboard.down('d');
+  await p.waitForFunction(()=>document.getElementById('frameTrial').innerText.includes('frames'),null,{timeout:16000});
+  await p.keyboard.up('d');assert.match(await meter.innerText(),/FPS · [1-9]\d* frames/);
+  assert.deepEqual(row.reads,{});
+  await p.setViewportSize({width:1400,height:930});await p.click('#investigate');
+  await p.locator('#result-bay').filter({hasText:'Still waiting'}).waitFor();
+  await p.click('#allow-bay');release.resolve();
+  assert.equal(await p.innerText('#allow-bay'),'Connect');
+  await p.waitForFunction(()=>document.getElementById('connectAll').textContent==='Retry missing');
+  await p.click('#connectAll');
+  await p.waitForFunction(()=>document.getElementById('siteCount').textContent==='4/4');
+  assert.deepEqual(row.reads,{bay:2,rain:2,drain:1,street:1});
+  assert.deepEqual(row.errors,[]);row.passed=true;
+  console.log('PASS opt-in frame meter in mobile emulation, interrupted case, slow read, cancellation, retry only missing records');
+ }finally{release.resolve();await p.close()}
+}
+async function switchCases(browser){
+ const p=await browser.newPage({viewport:{width:1400,height:930},reducedMotion:'reduce',serviceWorkers:'block'});
+ const row={mode:'city-isolation',errors:[],calls:[]};output.runs.push(row);
+ const failures=new Set(['rain','drain']);
+ const pending=Promise.withResolvers(),resume=Promise.withResolvers();
+ p.setDefaultTimeout(published?45000:12000);
+ p.on('pageerror',e=>row.errors.push(e.message));
+ await p.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url()),id=hosts[url.host];
+  if(!id||origins[id]!==url.origin)return route.abort();
+  if(req.method()==='POST'&&url.href===lab+'/v1/chat/completions'){
+   const first=!row.calls.length;
+   row.calls.push(JSON.stringify(req.postDataJSON().messages));
+   if(first){pending.resolve();await resume.promise}
+   const parts=[{delta:{content:first?'Late HK response':'York reply'},finish_reason:null},{delta:{},finish_reason:'stop'}];
+   return route.fulfill({contentType:'text/event-stream',body:parts.map(item=>'data: '+JSON.stringify({choices:[{index:0,...item}]})+'\n\n').join('')+'data: [DONE]\n\n'});
+  }
+  if(req.method()!=='GET')return route.abort();
+  if(url.pathname==='/cases.json'&&failures.delete(id))return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}});
+  return published?route.continue():staticFile(route,id,url);
+ });
+ const city=c=>p.selectOption('#city',c),click=x=>p.click('#'+x);
+ const input=p.locator('#ns-input'),rain=p.locator('[data-archive=rain]'),drain=p.locator('[data-archive=drain]');
+ try{
+  await p.goto(lab+'/');await input.waitFor({state:'attached'});assert.equal(await p.locator('#frameTrial').count(),0);
+  await click('investigate');await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');await click('netClose');
+  await city('hk');await click('caseAsk');assert.match(await input.inputValue(),/Hong Kong/);
+  await input.fill('My Hong Kong question');await click('closeAsk');
+  await city('york');await click('caseAsk');assert.match(await input.inputValue(),/York/);await click('closeAsk');
+  await city('hk');await click('caseAsk');assert.equal(await input.inputValue(),'My Hong Kong question');
+  assert(await p.isVisible('#cityNotice'));await click('closeAsk');
+  await rain.click();await drain.click();
+  await p.waitForFunction(()=>document.querySelector('#caseStatus').textContent.includes('Atmosphere and Infrastructure'));
+  await rain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('1/2'));
+  assert.match(await p.textContent('#caseStatus'),/^Infrastructure/);
+  await drain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('2/2'));
+  assert.equal(await p.textContent('#caseStatus'),'');
+  await rain.click();await city('ny');assert.equal(await p.textContent('#siteCount'),'4/4');
+  await click('links');await click('removeAll');await click('netClose');
+  await city('hk');assert.match(await p.textContent('#caseCount'),/^0\/2/);
+  await rain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('1/2'));
+  await city('ny');await click('links');assert(await p.isEnabled('#removeAll'));
+  await click('removeAll');await click('netClose');await city('hk');assert.match(await p.textContent('#caseCount'),/^0\/2/);
+  await click('caseAsk');await click('ns-send');await p.waitForFunction(()=>document.querySelector('#ns-newchat').disabled);
+  await Promise.race([pending.promise,pause(3000)]);assert.equal(row.calls.length,1);
+  await click('closeAsk');await city('york');await click('caseAsk');
+  assert(await p.isDisabled('#ns-send'));assert(!await p.isVisible('#ns-msgs'));assert.match(await input.inputValue(),/York/);
+  await input.press('Enter');assert.match(await input.inputValue(),/York/);
+  resume.resolve();await p.waitForSelector('#ns-send:enabled');
+  assert.doesNotMatch(await p.innerText('#ns-msgs'),/Hong Kong|Late HK/);
+  await click('ns-send');await p.getByText('York reply',{exact:true}).waitFor();
+  assert.equal(row.calls.length,2);assert.doesNotMatch(row.calls[1],/My Hong Kong question|Late HK response/);
+  assert.deepEqual(row.errors,[]);row.calls=row.calls.length;row.passed=true;
+  console.log('city-isolation PASS · drafts, delayed reply, outgoing history, local removal, global removal, independent errors');
+ }finally{resume.resolve();await p.close()}
+}
 async function test(browser,mode){
  const {gateway}=await import('../deploy/gateway/request.mjs');
  const {checkAnswer,lacksBayFacts}=await import('./four-evidence.mjs');
@@ -115,9 +207,9 @@ async function test(browser,mode){
     if(!scope.has(id))throw Error('Unapproved contact '+id);
     if(u.pathname==='/record.json'){
      row.reads.push({id,ms:clock()});
-     if(mode==='slow'&&id==='bay')await pause(7200);
+     if(mode==='slow'&&id==='bay')await pause(12500);
      if(mode==='timeout'&&id==='bay'){
-      await pause(13700);return r.abort().catch(()=>{});
+      await pause(22500);return r.abort().catch(()=>{});
      }
      if(mode==='outage'&&id==='bay')return r.fulfill({status:503,body:'Unavailable'});
     }
@@ -193,7 +285,7 @@ async function test(browser,mode){
    if(!turn)start=Date.now();turn++;const before=row.calls.length;
    await p.click('#ns-send');
    const cards=p.locator('.ns-consent').filter({has:p.locator('[data-d=allow]')});
-   const limit=clock()+((published||replay)?115000:20500);
+   const limit=clock()+((published||replay)?115000:30000);
    while(clock()<limit){
     if(row.errors.length)throw Error(row.errors.join(', '));
     if(published&&await p.locator('.ns-action-window [data-d="open"]').count()){
@@ -263,8 +355,8 @@ async function test(browser,mode){
   }
   if(mode==='slow'||mode==='timeout'){
    row.waitedMs=row.answers[0].ms-row.reads.find(r=>r.id==='bay').ms;
-   if(mode==='slow')assert(row.waitedMs>=7000&&row.active.includes('bay'));
-   else assert(row.waitedMs>=11700&&row.waitedMs<13700,'Timed out before the simulated disconnect');
+   if(mode==='slow')assert(row.waitedMs>=12300&&row.active.includes('bay'));
+   else assert(row.waitedMs>=19700&&row.waitedMs<22500,'Timed out before the simulated disconnect');
   }
   if(mode==='forecast'){assert.equal(row.decisions.length,0);assert.equal(row.calls.length,1)}
   if(mode==='mixed'){const state=await p.evaluate(()=>window.dropScene.read());assert.equal(state.depthCm,1.3);assert.equal(state.view,'slice')}
@@ -299,6 +391,11 @@ async function test(browser,mode){
 }
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
- try{for(const mode of replay?['serial','parallel']:published?['manual','full','storm','hk','york']:['hk','york','manual','full','deny','outage','slow','timeout','mixed','forecast','storm','withdraw','links'])await test(browser,mode)}
+ try{
+  if(!live&&!replay&&!process.argv.includes('--city-only'))await slowManualAndTrial(browser);
+  if(process.argv.includes('--trial-only'))return;
+  if(!live&&!replay)await switchCases(browser);
+  if(process.argv.includes('--city-only'))return;
+  for(const mode of replay?['serial','parallel']:published?['manual','full','storm','hk','york']:['hk','york','manual','full','deny','outage','slow','timeout','mixed','forecast','storm','withdraw','links'])await test(browser,mode)}
  finally{await browser.close();fs.writeFileSync(process.env.RELEASE_REPORT||path.join(__dirname,'../conformance/'+(replay?'timing-replay':live?'public-guest':publicScripted?'public-scripted-model':'static-scripted')+'.json'),JSON.stringify(output,null,2)+'\n')}
 })().catch(e=>{console.error(e.message,e.stack?.split('\n').slice(-3));process.exitCode=1});
