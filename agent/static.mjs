@@ -42,7 +42,17 @@ for(const [id,origin] of Object.entries(origins)){
  }
  // Preserve official source modules for inspection and alternate runners.
  for(const entry of ['index','action-bridge']){
-  buildSync({entryPoints:['agent/vendor/runtime/'+entry+'.js'],outfile:out+'runtime/'+entry+'.js',
+  const discovery=home&&entry==='index';
+  const config=discovery?{
+   stdin:{contents:"export * from './agent/vendor/runtime/index.js';export {wireDiscovery} from './agent/discovery-entry.mjs';",resolveDir:process.cwd()},
+   inject:['agent/discovery-entry.mjs'],
+   define:{ONE_DROP_DISCOVERY_SITES:JSON.stringify(JSON.stringify(Object.entries(sites).map(([id,origin])=>{
+    const network=JSON.parse(read('build/https/'+id+'/agent-manifest.json')).networks[0];
+    if(network.hocon!=='./'+network.name+'.network.json'||!/^\w+$/.test(network.name))throw Error('Unexpected archive configuration');
+    return {id,origin,name:network.name};
+   })))}
+  }:{entryPoints:['agent/vendor/runtime/'+entry+'.js']};
+  buildSync({...config,outfile:out+'runtime/'+entry+'.js',
    bundle:true,format:'esm',target:'es2022',minify:true,external:['./generated/agent-runner.bundle.js','./langchain-runner.mjs']});
  }
  if(home){

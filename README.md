@@ -25,6 +25,8 @@ Guest AI needs no key on the public site. Questions and tool results go to Googl
 
 On a slow connection, the records panel shows which requests are still waiting. Cancel an individual read or choose **Retry missing** when the other requests finish. A manual retry keeps the records that already arrived. Individual record reads have a 20-second limit. A full AI investigation can take longer.
 
+With **Ask AI**, each approved archive shows a short verified reading while the other agents finish. These readings belong to the current question. A declined or unavailable archive contributes no preview. The final answer replaces the waiting state. Expand the archive count to inspect each reply.
+
 For a device trial, open [the frame counter](https://onedrop-nyc.pages.dev/?trial=1) and tap **Measure FPS** while walking for ten seconds in Queens. It counts scene draws on this device and sends no measurements. Switching cases or hiding the page interrupts the trial.
 
 ## Local build
@@ -43,6 +45,8 @@ Visit `http://127.0.0.1:49731/` with ports `49731–49735` available. The local 
 Run `npm run release` to build five production trees under `dist/` (this does not deploy them). The public guest router uses a private Cloudflare service binding; this repository contains no provider credentials.
 
 After the release build, run `node source/release.browser.cjs` with Playwright Chromium installed or `CHROME_BIN` pointing to Chromium. The default suite serves the compiled files in an isolated browser and simulates model calls. Use `--city-only` to check draft and evidence isolation, or `--trial-only` for cancellation, selective retry and the frame counter. The separate `--live` mode uses the public model and records both functional results and the stricter four-request overlap target.
+
+Run `node source/release.browser.cjs --speed-only` to exercise the compiled investigation with a scripted model and a 350 ms delay on each archive configuration file. Add `--phone` for a 390 × 844 viewport. This verifies that the three files per site start together after consent, each is fetched once, all four readings are visible during synthesis and withdrawal clears the conversation. Set `RELEASE_REPORT` to save the trace at a chosen path. Timings start at the first model request and include consent. Scripted runs do not measure hosted model performance.
 
 ## Adapting the investigation
 

@@ -94,3 +94,6 @@
 #agent-app.ns-composed-app [data-ns-slot="chat"]{height:clamp(250px,calc(100dvh - 425px),560px)}
 #investigator #ns-msgs{min-height:110px}
 @media(max-width:660px){#investigator .ask-title{padding:3px 0}#investigator #sceneTools button{min-height:32px}}
+#investigator #turnProgress .receiptLine{font-size:12px;margin:2px 0 0;line-height:1.4;color:#18463e;font-variant-numeric:tabular-nums}
+#turnProgress[open]>div>div{padding-block:6px}
+#turnProgress [data-state=record] span,#turnProgress [data-state=answer] span{color:#106955}

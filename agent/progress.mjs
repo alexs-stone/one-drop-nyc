@@ -73,3 +73,24 @@ export function advance(previous, event) {
     count: current.count + Number(type === 'answer') - Number(state === 'answer'),
   };
 }
+
+// Short, literal extracts for the waiting state. Call only after the parent
+// has validated the bridge, current case, grant and archive payload.
+export function receiptLine(id, receipt) {
+  if (!receipt || !ids.has(id)) return '';
+  if (receipt.caseId) {
+    const text = receipt.record?.text;
+    return typeof text === 'string' ? text.split(/(?<=\.)\s+/)[0] : '';
+  }
+  if (id === 'rain') return receipt.trace === true
+    ? 'JFK daily · 2024 trace' + (receipt.comparison ? ' · 2023 ' + receipt.comparison.mm + ' mm' : '')
+    : '';
+  if (id === 'drain') return Array.isArray(receipt.ids)
+    ? receipt.ids.length + ' mapped inlets · condition unknown' : '';
+  if (!receipt.points?.length) return '';
+  const [time, value] = receipt.points.reduce((a, b) => a[1] >= b[1] ? a : b);
+  const unit = id === 'bay' ? ' m NAVD88' : ' cm';
+  const prior = receipt.comparison;
+  return '2024 sample max · ' + value + unit + ' · ' + time + ' EDT' +
+    (prior ? ' / 2023 · ' + prior.value + unit + ' · ' + prior.at : '');
+}

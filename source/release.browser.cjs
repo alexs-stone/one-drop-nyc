@@ -7,6 +7,9 @@ const live=process.argv.includes('--live');
 const replay=process.argv.includes('--timing');
 const publicScripted=process.argv.includes('--public-scripted');
 const published=live||publicScripted;
+const speedOnly=process.argv.includes('--speed-only');
+assert(!speedOnly||(!published&&!replay),'--speed-only is an isolated offline check');
+const configuration=/^\/(agent-manifest|links|[a-z_]+\.network)\.json$/;
 assert(Number(live)+Number(replay)+Number(publicScripted)<=1);
 const delays=replay?require('../conformance/four-gemini-live.json').attempts[0].requests.map(c=>c.tookMs):[];
 const root=path.resolve(__dirname,'../dist');
@@ -128,7 +131,7 @@ async function switchCases(browser){
 async function test(browser,mode){
  const {gateway}=await import('../deploy/gateway/request.mjs');
  const {checkAnswer,lacksBayFacts}=await import('./four-evidence.mjs');
- const p=await browser.newPage({...(live&&process.env.OD_VIDEO?{recordVideo:{dir:process.env.OD_VIDEO,size:{width:1400,height:930}}}:{}),viewport:{width:1400,height:930},serviceWorkers:'block',reducedMotion:'reduce'});
+ const p=await browser.newPage({...(live&&process.env.OD_VIDEO?{recordVideo:{dir:process.env.OD_VIDEO,size:{width:1400,height:930}}}:{}),viewport:speedOnly&&process.argv.includes('--phone')?{width:390,height:844}:{width:1400,height:930},serviceWorkers:'block',reducedMotion:'reduce'});
  const row={mode,decisions:[],errors:[],calls:[],reads:[],answers:[],overlap:0};output.runs.push(row);
  const pair={hk:['rain','drain'],york:['bay','street']}[mode];
  const grants=new Set(),clock=()=>Date.now()-start;
@@ -170,6 +173,20 @@ async function test(browser,mode){
    if(mode==='serial')batch.unshift(['website_read_scene',{}]);
    return packet(null,batch);
   }
+  // Hold the final synthesis while checking what a visitor can already read.
+  if(!replay&&mode==='full'){
+   const preview=await p.locator('#turnProgress .receiptLine').allTextContents();
+   assert.equal(preview.length,4);
+   for(const token of ['56.01 cm','10:28:44','NAVD88','JFK','10 mapped inlets'])assert(preview.join(' ').includes(token),token);
+   const visible=await p.locator('#turnProgress .receiptLine').evaluateAll(lines=>lines.every(line=>{
+    const rect=line.getBoundingClientRect();
+    return rect.height>0&&[rect.top+2,rect.bottom-2].every(y=>line.contains(document.elementFromPoint(rect.left+8,y)));
+   }));
+   row.previewVisible=visible;
+   if(process.env.OD_PREVIEW_SHOT)await p.screenshot({path:process.env.OD_PREVIEW_SHOT});
+   assert(visible,'Waiting for synthesis should show all verified records in the viewport');
+  }
+  if(['deny','timeout','outage'].includes(mode))assert.equal(await p.locator('#turnProgress [data-archive=bay] .receiptLine').count(),0);
   return packet(Object.keys(names).filter(id=>id!=='bay'&&id!=='drain').map(id=>'Source（'+sites[id]+'/）').join(' ')+' https://unlisted.example/ [Other](https://unlisted.example/)');
  }
  const windows=new Set();
@@ -205,6 +222,7 @@ async function test(browser,mode){
    if(req.method()!=='GET')throw Error('Unexpected operation');
    if(id!=='lab'){
     if(!scope.has(id))throw Error('Unapproved contact '+id);
+    if(mode==='full'&&!published&&configuration.test(u.pathname))await pause(350);
     if(u.pathname==='/record.json'){
      row.reads.push({id,ms:clock()});
      if(mode==='slow'&&id==='bay')await pause(12500);
@@ -218,7 +236,7 @@ async function test(browser,mode){
    return staticFile(r,id,u);
   }catch(e){row.errors.push(e.message.slice(0,100));return r.abort().catch(()=>{})}
  });
- if(published){
+ if(published||mode==='full'){
   const track=new Map();
   p.context().on('request',req=>{const u=new URL(req.url());if(!sites[hosts[u.host]]||req.method()!=='GET')return;
    const rowEntry={id:hosts[u.host],file:u.pathname,at:clock()};
@@ -282,6 +300,21 @@ async function test(browser,mode){
   }
   async function send(q){
    if(q)await p.fill('#ns-input',q);else await p.click(mode==='storm'?'#stormQuestion':'#jointQuestion');
+   if(!turn&&mode==='full'){
+    // Observe the actual waiting panel rather than treating a completed GET
+    // as proof that its evidence has been validated or is on screen.
+    await p.evaluate(()=>{
+     const progress=document.querySelector('#turnProgress');
+     const seen=window.__releaseReceipts={};
+     const observer=new MutationObserver(()=>{
+      for(const line of progress.querySelectorAll('.receiptLine')){
+       const box=line.getBoundingClientRect(),id=line.parentElement.dataset.archive;
+       if(box.height&&line.contains(document.elementFromPoint(box.left+8,box.top+4)))seen[id]??=Date.now();
+      }
+     });
+     observer.observe(progress,{subtree:true,childList:true});
+    });
+   }
    if(!turn)start=Date.now();turn++;const before=row.calls.length;
    await p.click('#ns-send');
    const cards=p.locator('.ns-consent').filter({has:p.locator('[data-d=allow]')});
@@ -366,11 +399,29 @@ async function test(browser,mode){
   }
   if(mode==='full'){
    assert.equal(new Set(row.reads.map(x=>x.id)).size,4);
+   const seen=await p.evaluate(()=>window.__releaseReceipts);
+   row.visibleReceiptMs=Object.fromEntries(Object.entries(seen).map(([id,t])=>[id,t-start-row.calls[0].ms]));
+   if(!published)assert.deepEqual(Object.keys(seen).sort(),Object.keys(sites).sort());
+   assert.equal(await p.locator('#turnProgress .receiptLine').count(),0);
+   if(!published){
+    for(const id of Object.keys(sites)){
+     const files=row.resources.filter(r=>r.id===id&&configuration.test(r.file));
+     assert.equal(files.length,3);
+     assert.equal(new Set(files.map(r=>r.file)).size,3);
+     assert(files.every(r=>r.status===200&&r.at>=row.decisions.find(d=>d.id===id).ms));
+     assert(Math.max(...files.map(f=>f.at))<Math.min(...files.map(f=>f.end)),id+' config was serialized');
+    }
+   }
    if(!published)assert.equal(row.overlap,4);
    // The public path records achieved overlap separately. Response times
    // differ across sites. Four independent answers and citations are required.
    assert.deepEqual(new Set(row.answers[0].links.filter(s=>Object.values(sites).includes(s.slice(0,-1)))),new Set(Object.values(sites).map(s=>s+'/')));
    if(live)row.facts=checkAnswer(text);
+   const {timings:measure}=await import('./timing.mjs');
+   try{row.timing=measure(row)}catch(error){
+    if(!published)throw error;
+    row.timingUnavailable=error.message;
+   }
    await p.locator('#turnProgress summary').click();
    await p.locator('#turnProgress').evaluate(el=>el.scrollIntoView({block:'center'}));
    await p.screenshot({path:path.join(__dirname,'../screens/'+(live?'live':publicScripted?'public-fixture':'scripted')+'-progress.png')});
@@ -392,6 +443,7 @@ async function test(browser,mode){
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
  try{
+  if(speedOnly){await test(browser,'full');return}
   if(!live&&!replay&&!process.argv.includes('--city-only'))await slowManualAndTrial(browser);
   if(process.argv.includes('--trial-only'))return;
   if(!live&&!replay)await switchCases(browser);

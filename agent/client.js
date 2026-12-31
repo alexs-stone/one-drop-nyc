@@ -77,7 +77,7 @@ if(scene){
 async function mount(){
  const status=by('assistStatus');
  try{
-  const {boot}=await import('./runtime/index.js');
+  const {boot,wireDiscovery}=await import('./runtime/index.js');
   const {engine}=await boot('#agent-app',{originUrl:location.origin,sandboxWorkerUrl:new URL('/runtime/sandbox-worker.js',location.href).href});
   // Mark the actual controls once the runtime has mounted. The local command is separate.
   for(const [id,role] of [['ns-input','input'],['ns-send','send'],['ns-key','key'],['ns-apply','key-save']]){
@@ -176,6 +176,7 @@ async function mount(){
   // The official runtime appends history before it finishes painting a turn.
   // Discard that history *after* the UI goes idle, before accepting more input.
   window.dropTurnCityStale=()=>activeTurnStale;
+  wireDiscovery?.(engine,id=>!activeTurnStale&&permissions.has(id)&&log.canRead(id));
   function resetConversation(){
    engine.consent.clear();
    permissions.clear();render();syncPerms();
@@ -238,7 +239,7 @@ async function mount(){
    const accepted=!!receipt&&(city==='ny'?!receipt.caseId&&scene.receive(key,receipt):
     receipt.caseId===city&&window.atlas.receive(key,receipt));
    e.ports[0].postMessage(accepted);e.ports[0].close();
-   log.step(accepted?'record':'fail',key);
+   if(accepted)log.record(key,receipt);else log.step('fail',key);
    if(accepted)note(key,e.data.payload?.caseId?'Verified · see city file':'Read verified · see Records');
   });
   addEventListener('drop:case-remove',e=>{
