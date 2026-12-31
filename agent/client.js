@@ -1,4 +1,5 @@
 import {journal} from './journal.mjs';
+import * as guardrails from './claim-guard.mjs';
 
 const by=id=>document.getElementById(id);
 const scene=window.dropScene,panel=by('investigator'),opener=by('askDrop');
@@ -26,6 +27,7 @@ function render(){
  }));
 }
 let refresh=()=>{};
+// Begin scene-only controls
 if(scene){
  const {parseQuick}=await import('./quick.mjs');
  const result=by('sceneResult');
@@ -101,7 +103,9 @@ async function mount(){
   }
   status.hidden=true;
   // A shortcut to the official settings form. Never read or copy the visitor's key.
-  const log=journal(engine,stations);
+  const log=journal(engine,stations,guardrails);
+  guardrails.reviewAnswers(engine,log?.verifiedRows,()=>scene&&window.atlas.city==='ny'&&
+   ['deny','fail','withdraw'].includes(log.state('bay')));
   if(engine.publisherFundedLLM){
    panel.querySelector('.ai-copy').textContent='Guest AI · Google Gemini receives questions and tool results via One Drop. No personal details. Trial caps lifted for judging. Provider limits apply. Your key goes directly to your provider.';
   }else if(engine.byokKey&&engine.byokKey!=='demo'){
@@ -152,7 +156,7 @@ async function mount(){
   cityNotice.id='cityNotice';cityNotice.setAttribute('role','status');
   by('agent-app').before(cityNotice);
   by('agent-app').querySelector('[data-ns-slot="chat"]').before(prompts);
-  const question='Why did Beach 84th flood on 20 Sep 2024? Ask City Records, Water, Atmosphere and Infrastructure. Cite both timed peaks, datum, sampling interval, JFK rain and inlet count. How many seconds apart? Does this prove backflow?';
+  const question='Could the bay explain the Beach 84th flood on 20 Sep 2024? Ask City Records, Water, Atmosphere and Infrastructure. Cite both peaks, times, gap in seconds, datum, sampling interval, JFK rain and inlet count. What remains unknown?';
   by('leadAI').hidden=false;
   by('leadAI').onclick=()=>{openPanel(true);draft(question)};
   by('askEvidence').onclick=()=>{openPanel(true);draft('Compare the street and bay peak times in Queens on 20 Sep 2024 using City Records and Water. Why does the sampling interval matter? Can we tell whether water flowed back into the street?')};
@@ -282,6 +286,45 @@ async function mount(){
    city=e.detail.city;
    describeCity();resetConversation();setInput(drafts.get(city)||'');
   });
+  // The comparison is earned by this turn's two replies, never by manual reads.
+  const proof=document.createElement('div');
+  proof.id='proofStep';proof.hidden=true;
+  const caption=document.createElement('span'),action=document.createElement('button');
+  action.type='button';action.id='testWithdrawal';action.textContent='Remove Water & clear chat';
+  proof.append(caption,action);prompts.before(proof);
+  let challenge=false;
+  function guide(){
+   proof.hidden=true;caption.textContent='';
+   if(city!=='ny'||activeTurnStale)return;
+   action.hidden=true;
+   if(newChat.disabled){
+    if(by('turnProgress').hidden&&!challenge&&[...by('ns-msgs').querySelectorAll('.ns-msg.user')].at(-1)?.textContent===question){
+     caption.textContent='Case file · FloodNet recorded 56.01 cm at 10:28:44 EDT. Waiting for the requested archives.';
+     proof.hidden=false;
+    }
+    return;
+   }
+   if(log.state('street')==='answer'&&log.state('bay')==='answer'&&permissions.has('bay')){
+    caption.textContent=log.comparison()||'Two records let us compare peak times. What changes if you remove Water?';
+    action.hidden=false;proof.hidden=false;
+   }else if(challenge&&!permissions.has('bay')){
+    caption.textContent=log.state('bay')==='deny'?'Access declined. The bay peak is missing, so the gap cannot be verified.':'Water removed. Send the new question and decline Water to test the evidence gap.';
+    proof.hidden=false;
+   }
+  }
+  action.onclick=()=>{
+   if(newChat.disabled||city!=='ny'||!permissions.has('bay'))return;
+   scene.remove('bay');
+   challenge=true;
+   if(!input.value.trim())draft('Request Water again, only Water. Can you establish the exact gap between the peaks?');
+   else {challenge=false;cityNotice.textContent='Water removed. Your unsent draft has been kept.'}
+   guide();
+  };
+  newChat.addEventListener('click',()=>{challenge=false;guide()});
+  addEventListener('drop:city',()=>{challenge=false;guide()});
+  const monitor=new MutationObserver(guide);
+  monitor.observe(newChat,{attributes:true,attributeFilter:['disabled']});
+  monitor.observe(by('turnProgress'),{attributes:true,attributeFilter:['hidden']});
   const ask=engine.onConsent;
   engine.onConsent=async info=>{
    if(activeTurnStale)return 'decline';
@@ -345,5 +388,5 @@ if(window.investigatorOrigin&&stations.length&&window.investigatorOrigin!==locat
  let started=false;
  const start=()=>{if(!started){started=true;void mount()}};
  opener.addEventListener('click',start);
- (window.requestIdleCallback||setTimeout)(start,{timeout:650});
+ start();
 }else await mount();

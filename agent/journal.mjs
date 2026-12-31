@@ -4,24 +4,41 @@ const ids={city_records:'street',water:'bay',atmosphere:'rain',infrastructure:'d
 const labels={street:'City Records',bay:'Water',rain:'Atmosphere',drain:'Infrastructure'};
 const states={plan:'Queued',ask:'Permission',allow:'Reading…',record:'Summarizing…',answer:'Answered',deny:'Declined',fail:'Unavailable',withdraw:'Withdrawn'};
 
-export function journal(engine,stations){
+export function journal(engine,stations,review){
  const byHost=new Map(stations.map(([id,o])=>[new URL(o).host,id]));
  const messages=document.getElementById('ns-msgs');
- const allow=[...new Set([...stations.flatMap(([,o])=>[o,o+'/']),...window.archiveSources])];
+ // Only standalone record pages receive a site-specific bibliography.
+ const bibliography=window.recordBibliography||[];
  let current;
  const receipts=new Map();
- const verified=new Set(allow.map(s=>new URL(s).href));
+ const peakTimes=new Map();
+ function comparison(){
+  if(!current?.done||!['street','bay'].every(k=>current.rows[k]?.state==='answer'&&peakTimes.has(k)))return '';
+  const seconds=t=>t.split(':').reduce((n,v)=>n*60+Number(v),0);
+  const gap=Math.abs(seconds(peakTimes.get('street'))-seconds(peakTimes.get('bay')));
+  return 'Sample peaks '+gap+' seconds apart. With 6-minute bay sampling, this cannot prove a cause or travel time.';
+ }
+ function verifiedRows(){
+  const lines=Object.entries(current?.rows||{}).filter(([key,row])=>row.state==='answer'&&receipts.has(key))
+   .map(([key])=>labels[key]+' · '+receipts.get(key));
+  if(comparison())lines.unshift(comparison());
+  return lines;
+ }
+ // Only the newest bubble belongs to the completed turn. The origin of a
+ // previous reply must not be promoted to a source for this one.
  function citations(){
   if(document.getElementById('ns-newchat').disabled)return;
-  for(const bubble of messages.querySelectorAll('.ns-msg.bot:not(.ns-consent)')){
-   for(const a of bubble.querySelectorAll('a[href]')){
-    if(!verified.has(a.href))a.replaceWith(document.createTextNode(a.textContent));
-   }
-   linkify(bubble,allow);
+  const last=[...messages.querySelectorAll('.ns-msg.bot:not(.ns-consent):not(.ns-private-note)')].at(-1);
+  if(!last||last===messages.firstElementChild||last.dataset.sourcesChecked)return;
+  last.dataset.sourcesChecked='true';
+  const links=stations.length?stations.filter(([id])=>current?.rows[id]?.state==='answer')
+   .flatMap(([,url])=>[url,url+'/']):bibliography;
+  const verified=new Set(links.map(s=>new URL(s).href));
+  for(const a of last.querySelectorAll('a[href]')){
+   if(!verified.has(a.href))a.replaceWith(document.createTextNode(a.textContent));
   }
+  linkify(last,links);
   if(!current?.done||!current.count)return;
-  const last=[...messages.querySelectorAll('.ns-msg.bot:not(.ns-consent)')].at(-1);
-  if(!last)return;
   const present=new Set([...last.querySelectorAll('a[href]')].map(a=>a.href));
   const refs=document.createElement('div');refs.className='verifiedSources';
   for(const [id,url] of stations){
@@ -65,7 +82,7 @@ export function journal(engine,stations){
    const line=receipts.get(id);
    if(line&&!current.done){
     const preview=document.createElement('p');preview.className='receiptLine';preview.textContent=line;row.append(preview);
-   }else if(summary){const text=document.createElement('p');text.textContent=summary;linkify(text,allow);row.append(text)}
+   }else if(summary){const text=document.createElement('p');text.textContent=summary;const url=window.localStations[id];linkify(text,[url,url+'/']);row.append(text)}
    return row;
   }));
   reveal(rows);
@@ -73,8 +90,8 @@ export function journal(engine,stations){
  const step=(type,id,summary,turn=current?.turn)=>{
   const next=advance(current,{type,id,turn,summary});
   if(next!==current){
-   if(type==='start'||type==='end')receipts.clear();
-   if(type==='withdraw'||type==='fail'||type==='deny')receipts.delete(id);
+   if(type==='start'){receipts.clear();peakTimes.clear()}
+   if(type==='withdraw'||type==='fail'||type==='deny'){receipts.delete(id);peakTimes.delete(id)}
    current=next;render();
   }
  };
@@ -103,16 +120,20 @@ export function journal(engine,stations){
    const id=byHost.get(e.peerOrigin);
    if(spans.get(e.parent)!==id)return;
    const ok=e.status==='ok'&&current.rows[id]?.state==='record'&&e.responsePreview?.trim();
-   step(ok?'answer':'fail',id,e.responsePreview);
+   step(ok?'answer':'fail',id,review?.unsafeClaim(e.responsePreview)?receipts.get(id):review?.cleanAnswer(e.responsePreview||'')??e.responsePreview);
   }
  });
  document.getElementById('ns-newchat').addEventListener('click',()=>{
-  spans.clear();receipts.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
+  spans.clear();receipts.clear();peakTimes.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {step,canRead:id=>canRead(current,id),record(id,payload){
+ return {step,comparison,verifiedRows,state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
   const line=receiptLine(id,payload);
   if(line)receipts.set(id,line);
+  if((id==='street'||id==='bay')&&!payload?.caseId&&payload?.points?.length){
+   const [at]=payload.points.reduce((a,b)=>a[1]>=b[1]?a:b);
+   if(/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(at))peakTimes.set(id,at);
+  }
   step('record',id);
  }};
 }

@@ -38,7 +38,7 @@ function headers(home,network,frameHash){
   '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
   '/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src \'none\'; script-src blob:; connect-src \'none\'; worker-src \'none\''];
  const root="frame-ancestors 'none'; base-uri 'none'; object-src 'none'; frame-src "+(home?Object.values(sites).join(' '):"'none'");
- for(const p of ['/','/index','/index.html',...(home?['/Field-Atlas','/Field-Atlas.html']:[])])rules.push(p+'\n  Content-Security-Policy: '+root);
+ for(const p of ['/','/index','/index.html',...(home?['/Field-Atlas','/Field-Atlas.html','/trial','/trial.html']:[])])rules.push(p+'\n  Content-Security-Policy: '+root);
  if(!home)for(const p of ['/embed','/embed.html'])rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors "+reader+"; base-uri 'none'; form-action 'none'");
  const scripts=home?"'self'":"'self' 'sha256-"+frameHash+"'";
  const bridgeModule=home?'/runtime/action-bridge.js':'/bridge/bridge-actions.js';
@@ -60,9 +60,11 @@ for(const [id,origin] of Object.entries(origins)){
  for(const f of ['agent-manifest.json','agent-mcp.json','links.json',network+'.network.json','.well-known','bridge'])cpSync(root+f,out+f,{recursive:true});
  cpSync('agent/vendor/runtime',out+'runtime',{recursive:true});
  for(const f of code)if(home||f!=='quick.mjs')cpSync('agent/'+f,out+f);
+ cpSync('source/claim-guard.mjs',out+'claim-guard.mjs');
  if(!home){
   const client=read('agent/client.js');
-  write('client.js',client.slice(0,client.indexOf('if(scene){\n const {parseQuick}'))+
+  if(!client.includes('// Begin scene-only controls'))throw Error('Missing scene boundary');
+  write('client.js',client.slice(0,client.indexOf('// Begin scene-only controls'))+
     client.slice(client.indexOf('async function mount()'),client.indexOf('  if(!scene)return;'))+
     client.slice(client.indexOf(' }catch(error){')));
  }
@@ -83,8 +85,8 @@ for(const [id,origin] of Object.entries(origins)){
  }
  if(home){
   for(const f of ['scenario.mjs','delta.mjs'])cpSync('source/'+f,out+f);
-  cpSync('agent/site-actions.js',out+'site-actions.js');
   cpSync('Field-Atlas.html',out+'Field-Atlas.html');
+  cpSync('trial/index.html',out+'trial.html');
  }else{
   for(const f of ['record.json','site-actions.js'])cpSync(root+f,out+f);
   write('cases.json',JSON.stringify(JSON.parse(read(root+'record.json')).cases));
@@ -122,11 +124,29 @@ for(const [id,origin] of Object.entries(origins)){
  }
  // Start the fixed runtime module graph before the WebGL scene and dynamic boot.
  // No archive, third-party source or optional alternate runner is contacted.
- const initial=['client.js','journal.mjs','runtime/index.js','site-actions.js',...home?['quick.mjs','scenario.mjs']:['record.js']];
+ const initial=['client.js','journal.mjs','runtime/index.js','site-actions.js',...home?['quick.mjs','claim-guard.mjs']:['record.js','claim-guard.mjs']];
  const links=initial.map(p=>'<link rel="modulepreload" href="/'+p+'">').join('');
  index=index.replace(/<meta charset=["']?utf-8["']?\s*\/?>/i,tag=>tag+links);
  if(!index.includes(links))throw Error('Missing entry module preloads');
  if(home){
+  // Start only the investigator's own public configuration during HTML parsing.
+  // The runtime consumes each unmodified Response once, in its original order.
+  const kickoff='<script>('+function earlyConfig(origin,files){
+   if(location.origin!==origin)return;
+   const jobs=new Map();
+   for(const file of files){
+    const url=origin+'/'+file;
+    const task=fetch(url,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+     ...(file==='links.json'?{cache:'no-store'}:{})});
+    task.catch(()=>{});
+    jobs.set(url,task);
+   }
+   window.dropBootFiles=jobs;
+  }.toString()+')('+JSON.stringify(reader)+','+JSON.stringify(['agent-manifest.json',network+'.network.json','links.json'])+')</script>';
+  index=index.replace(links,()=>links+kickoff);
+  buildSync({stdin:{contents:read('agent/site-actions.js'),resolveDir:process.cwd()+'/source'},bundle:true,format:'esm',target:'es2022',outfile:out+'site-actions.js'});
+  // These modules are used together. Keep the public source modules as well.
+  buildSync({entryPoints:['agent/journal.mjs'],bundle:true,format:'esm',target:'es2022',outfile:out+'journal.mjs'});
   index=index.replace(/data:(font\/woff2|image\/webp);base64,([a-zA-Z0-9+/=]+)/g,(_,kind,data)=>{
    const bytes=Buffer.from(data,'base64'),name='assets/'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.'+kind.split('/')[1];
    write(name,bytes);return '/'+name;

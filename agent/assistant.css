@@ -102,3 +102,6 @@
 #draftPreview::before{content:"Your draft · ";color:#145749;font-weight:650}
 #agent-app .ns-chat:has(#draftPreview:not([hidden])) #ns-msgs:has(>.ns-msg.bot:only-child:not(.ns-consent)){display:none}
 #agent-app #ns-msgs:has(>.ns-msg.bot:only-child:not(.ns-consent))+#draftPreview{flex:1;max-height:none}
+#proofStep:not([hidden]){display:flex;align-items:center;gap:8px;margin:4px 0 6px;padding:8px 10px;background:#fff2d9;color:#573e20;border-radius:9px;font:12px/1.35 Geist,system-ui}
+#proofStep button{flex:0 0 110px;border-radius:8px;background:#135a51;color:white;padding:7px;line-height:1.25}
+#proofStep button:hover{background:#0c4540}

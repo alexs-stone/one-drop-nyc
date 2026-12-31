@@ -7,7 +7,7 @@ export async function pages(id,{reader,sites},root='sites'){
  const sources=(await Promise.all((home?Object.keys(sites):[id]).map(async k=>{
   const r=JSON.parse(await read(root+'/'+k+'/record.json'));return [r.url,r.comparisonURL,...Object.values(r.cases||{}).map(c=>c.url)];
  }))).flat().filter(Boolean);
- const config={investigatorOrigin:reader,localStations:home?sites:{},archiveSources:sources};
+ const config={investigatorOrigin:reader,localStations:home?sites:{},archiveSources:sources,recordBibliography:home?[]:sources};
  const init='<script>Object.assign(window,'+JSON.stringify(config).replaceAll('<','\\u003c')+')</script>';
  const embed=home?null:page.replace('@reader@',reader);
  const html=home?page.replace('<!--STATIONS-->',()=>init):embed.replace('</head>',()=>init+'</head>');

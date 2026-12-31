@@ -1,3 +1,4 @@
+import {unsafeClaim} from './claim-guard.mjs';
 // A valid read must follow that archive's grant, even when other calls overlap.
 export function complete(sources, events){
  if(!Array.isArray(sources)||!sources.length||!Array.isArray(events))return false;
@@ -25,7 +26,8 @@ export function checkAnswer(answer){
   rain:/JFK|肯尼迪/i.test(s)&&/微量|痕量|微降水|trace/i.test(s),
   inlets:/(?:10|十)(?:mapped|stormwater|catchbasin|个|处|座|只|条|雨水|进水|排水|口|处进水|inlet)/i.test(s),
   gap:gapPattern.test(s),
-  limitation:limitation(s)
+  limitation:limitation(s) && !unsafeClaim(answer),
+  noContradiction:!unsafeClaim(answer)
  }
 }
 // A wording check for a short answer, not a semantic verification of causality.

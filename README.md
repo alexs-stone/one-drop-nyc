@@ -8,9 +8,9 @@ On September 20, 2024, the highest sample on Beach 84th Street came just 76 seco
 
 ## Try the investigation
 
-1. **Start at your feet.** Walk with WASD or tap a destination in Queens. Choose **Test here** and **Ask AI to investigate**. Edit the draft or ask your own question, then press **Send**. This task asks the investigator to change the simulated drainage setting at your cell and minute, then consult Infrastructure and Atmosphere. Inspect the requests, compare the result with the model reference and try **Undo**. Depth depends on location and can stay unchanged.
-2. **Start a separate four-source inquiry.** Reload for a clean session. Choose **Ask AI about it** beside the flood question. Read or edit the draft, then press **Send**. Review the requests to City Records, Water, Atmosphere and Infrastructure. A one-time approval covers one request. **Always allow** can authorize later requests to that site in this session. Check the four cited answers against the sampling intervals and locations.
-3. **Remove one source.** Choose **Withdraw Bay** after the answer. Ask “Request Water again, only Water. Can you establish the exact gap between the peaks?” Decline access. The comparison and prior chat clear. Previously transmitted data cannot be recalled.
+1. **Start at your feet.** Click the sensor reading under the scene to separate the recorded peak, nearest sample and your simulated street depth. Close that note. Walk with WASD or tap a destination in Queens. Choose **Test here** and **Ask AI to investigate**. Edit the draft or ask your own question, then press **Send**. This task asks the investigator to change the simulated drainage setting at your cell and minute, then consult Infrastructure and Atmosphere. Inspect the requests, compare the result with the model reference and try **Undo**. Depth depends on location and can stay unchanged.
+2. **Start a separate four-source inquiry.** Reload for a clean session. Choose **Investigate with AI** beside the flood question. Read or edit the draft, then press **Send**. Review the requests to City Records, Water, Atmosphere and Infrastructure. A one-time approval covers one request. **Always allow** can authorize later requests to that site in this session. Check the four cited answers against the sampling intervals and locations.
+3. **Remove one source.** After the two timed records arrive, choose **Remove Water & clear chat**. This clears the comparison and chat, then offers an editable question about the missing record. Send it and decline the new Water request. Look for the missing evidence in the answer. The separate **Bay ×** button simply removes the source. Previously transmitted data cannot be recalled.
 
 Guest AI needs no key on the public site. Questions and tool results go to Google Gemini. Use public case information only. Responses and waiting times vary.
 
@@ -21,7 +21,17 @@ Guest AI needs no key on the public site. Questions and tool results go to Googl
 - **Change city.** In Hong Kong, choose **Below ground**. In York, choose a gate position. Read each pair manually or use **Ask both archives**. Each city keeps its own unsent draft and evidence. Switching clears AI permissions and chat. A late reply is discarded before the next question can be sent. Remove one record in its case or use **Network → Remove all** in New York to clear records across cities. Retry a failed read independently.
 - **Extend the comparison.** Under **Network → Add an archive**, try the [archive kit](archive-kit/README.md). With permission the site reads a fixed sensor value from a compatible JSON file. It runs no third-party code.
 
+## Reading the evidence
+
+The initial FloodNet clue is already in the case file. Only approved archive receipts count toward a cross-site answer. The peak gap in the chat panel uses the two verified records from the current turn. Removing Water clears that comparison. The local model can still use its separate bundled inputs.
+
+High bay water can suppress gravity drainage. The model has no reverse flow through pipes. Direct coastal exchange is separate. Drain capacity applies across the district and the model has no field calibration. Do not use this illustration to diagnose a blockage or make safety decisions.
+
+One Drop applies an English and Chinese wording check to final chat text before display and updates the corresponding chat history. When it detects a strong unsupported cause, it labels the intervention and shows available receipts. After Water is refused or unavailable in Queens, the answer uses a missing-source notice and only successful current receipts. This is a limited rule-based check. It can miss claims or flag correct language. Check the original records.
+
 ## Test the experience
+
+The [optional first-visit study](https://onedrop-nyc.pages.dev/trial) uses a before/after quiz and self-reported tasks. The form never submits results to a server. Volunteers can keep or manually share their anonymous JSON. Open [trial/analyze.html](trial/analyze.html) locally in a browser to review exported files. Instructions and limitations are in [trial/README.md](trial/README.md).
 
 On a slow connection, the records panel shows which requests are still waiting. Cancel an individual read or choose **Retry missing** when the other requests finish. A manual retry keeps the records that already arrived. Individual record reads have a 20-second limit. A full AI investigation can take longer.
 
@@ -51,6 +61,8 @@ After the release build, run `node source/release.browser.cjs` with Playwright C
 Run `node source/release.browser.cjs --speed-only` to exercise the compiled investigation with a scripted model and a 350 ms delay on each archive configuration file. Add `--phone` for a 390 × 844 viewport. This verifies that the three files per site start together after consent, each is fetched once, all four readings are visible during synthesis and withdrawal clears the conversation. Set `RELEASE_REPORT` to save the trace at a chosen path. Timings start at the first model request and include consent. Scripted runs do not measure hosted model performance.
 
 Run `node source/release.browser.cjs --entry-only` to check first visits at four viewport sizes. It verifies the choice between reading and asking, an editable draft, the visible input and the absence of automatic grants.
+
+Run `node source/trial.browser.cjs` to exercise consent, export and local analysis with synthetic input.
 
 Run `node source/bridge-cache.browser.cjs` to exercise the official action client across two loopback origins with ordinary browser caching and a simulated 100 ms delay per response. The archive bridge reuses its static code for up to 60 seconds. Every read fetches a fresh record, uses a separate frame and requires a new receipt. This test does not measure model latency or invoke a model.
 

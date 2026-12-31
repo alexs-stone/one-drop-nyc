@@ -14,10 +14,12 @@ function asset(id,path){
  if(publicBundle.test(path)||/^bridge\/(?:action-bridge\.html|agent-manifest\.json|bridge-actions\.js)$/.test(path))return root+path;
  if(runtimePath.test(path))return 'agent/vendor/'+path;
  if(['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs'].includes(path))return 'agent/'+path;
+ if(path==='claim-guard.mjs')return 'source/claim-guard.mjs';
  if(id==='lab'){
   if(path==='site-actions.js')return 'agent/'+path;
   if(['scenario.mjs','delta.mjs'].includes(path))return 'source/'+path;
   if(path==='Field-Atlas.html')return path;
+  if(path==='trial'||path==='trial.html')return 'trial/index.html';
  }else{
   if(path==='site-actions.js'||path==='record.json')return root+path;
   if(path==='record.js')return 'agent/record.js';
@@ -57,7 +59,7 @@ export async function serve(){
     const data=isPage?(isEmbed?embed:full):await read(file);
     // Keys and cookies are never logged, stored, forwarded or used by this server.
     const policy=home&&path==="bridge/action-bridge.html"?"frame-ancestors *":home?"frame-ancestors 'none'; frame-src "+Object.values(sites).join(' '):'frame-ancestors '+reader;
-    res.writeHead(200,{'content-type':(isPage?mime.html:mime[path.split('.').at(-1)])+'; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':policy+"; base-uri 'self'; object-src 'none'"});
+    res.writeHead(200,{'content-type':(isPage||path==='trial'?mime.html:mime[path.split('.').at(-1)])+'; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','content-security-policy':policy+"; base-uri 'self'; object-src 'none'"});
     res.end(req.method==='HEAD'?undefined:data);
    }catch(err){end(err.code==='ENOENT'?404:503)}
   });

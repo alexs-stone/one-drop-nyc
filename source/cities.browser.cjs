@@ -9,6 +9,9 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
  const shot=async name=>p.screenshot({path:'screens/'+(live?'public-':'')+name+'.png'});
  if(!live)await p.route('https://onedrop-street.pages.dev/**',r=>r.fulfill({path:'archive-kit/'+new URL(r.request().url()).pathname.slice(1),headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json'}));
  await p.goto(root);await p.waitForFunction(()=>window.dropScene);await p.waitForTimeout(750);await shot('ny');
+ await p.click('#sample');await p.locator('#nearbySample').waitFor();
+ assert.match(await p.innerText('#details'),/56.01 cm.*recorded peak[\s\S]*52.10 cm[\s\S]*0.0 cm.*simulation[\s\S]*no reverse flow/);
+ await p.click('#close');
  const before=await p.evaluate(()=>window.dropScene.read());assert(before.nearestInlet.id.startsWith('CB'));
  await p.click('#here');await shot('field');
  await p.click('#applyField');
@@ -57,7 +60,30 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
  await p.click('#links');await p.click('#extra summary');await p.click('#discover');await p.click('#peerRead');
  await p.waitForFunction(()=>document.querySelector('#peerStatus').textContent.includes('Matches'));
  assert.equal(await p.isDisabled('#removeAll'),false);
- await p.click('#removeAll');assert.equal(await p.innerText('#peerStatus'),'');await p.click('#netClose');
+ await p.click('#removeAll');assert.equal(await p.innerText('#peerStatus'),'');
+ if(!live){
+  const {mkdtemp,rm}=require('node:fs/promises'),path=require('node:path');
+  const {generate}=await import('../archive-kit/generate.mjs');
+  const dir=await mkdtemp(path.join(require('node:os').tmpdir(),'drop-host-')),files=[];
+  try{
+   await generate('archive-kit/synthetic.json',dir+'/host');
+   await p.route('https://separate.example/**',route=>{
+    const req=route.request(),file=new URL(req.url()).pathname;files.push(file);
+    assert.equal(req.method(),'GET');assert(!req.headers().authorization&&!req.headers().cookie);
+    assert(['/.well-known/one-drop.json','/comparison.json'].includes(file));
+    return route.fulfill({path:dir+'/host'+file,headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json'});
+   });
+   await p.fill('#peerUrl','https://separate.example');
+   await p.click('#discover');await p.waitForSelector('#peerRead');
+   assert.deepEqual(files,['/.well-known/one-drop.json']);await p.click('#peerRead');
+   await p.waitForFunction(()=>document.querySelector('#peerStatus').textContent.includes('Conflicts'));
+   assert.match(await p.innerText('#peerStatus'),/39.5 cm.*42.29 cm/);
+   assert.deepEqual(files,['/.well-known/one-drop.json','/comparison.json']);
+   assert.equal(await p.innerText('#siteCount'),'0/4');await p.click('#forget');assert.equal(await p.innerText('#peerStatus'),'');
+   console.log('PASS generated standalone HTTPS fixture, consent before read, disagreement isolated and removable');
+  }finally{await rm(dir,{recursive:true,force:true})}
+ }
+ await p.click('#netClose');
  for(const w of [1400,390,320]){
   await p.setViewportSize({width:w,height:w===1400?930:820});
   for(const city of ['ny','hk','york']){

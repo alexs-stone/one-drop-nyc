@@ -486,3 +486,7 @@ h2,h3{font:37px/1.03 var(--serif);letter-spacing:-1.7px;margin:9px 0 3px}
  #caseLead span,#caseLead .caseActions button{font-size:11px}
 }
 #cellComparison{white-space:pre-line;line-height:1.55;font-variant-numeric:tabular-nums;background:#eef5ec;border-radius:8px;padding:8px 10px;margin:7px 0}
+#kitGuide{display:block;width:fit-content;margin:8px 0;color:var(--teal,#145852);text-decoration:underline}
+@media(max-width:375px){#caseLead .caseActions button{padding-inline:4px;font-size:10.5px}}
+button#sample{border-radius:0;text-align:left;justify-content:start;justify-items:start;padding-right:0}
+button#sample:hover,button#sample:focus-visible{background:#eee9dd}

@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>One Drop · First visit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6ef;color:#153f3b;font:16px/1.5 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:32px 20px}header{display:flex;align-items:center;justify-content:space-between;color:#075a53}header b{font:30px Georgia,serif;letter-spacing:-1px}header span,small{font-size:13px}hr{border:none;border-top:1px solid #bdd2ca;margin:22px 0}h1{font:clamp(34px,6vw,48px)/1.05 Georgia,serif;letter-spacing:-1.3px;margin:34px 0 16px}h2,legend{font-size:17px;font-weight:640}fieldset{margin:22px 0;padding:0;border:0}label{display:flex;align-items:flex-start;gap:10px;padding:10px 13px;margin:6px 0;background:#fff;border:1px solid #d5dfda;border-radius:10px;cursor:pointer}label:has(input:checked){border-color:#05685c;background:#e2f0eb}input{accent-color:#135c53;flex:none;width:17px;height:17px;margin:4px 0}button,a{font:inherit;color:#fff;background:#125e56;padding:10px 19px;border:0;border-radius:22px;cursor:pointer;display:inline-block;text-decoration:none}button:disabled{opacity:.55}button+button{background:transparent;color:#125e56}li{padding:5px 0}small{display:block;color:#426960;margin:14px 0}#notice{color:#934000}footer{color:#507068;font-size:13px}
+</style></head>
+<body><main><header><b>One Drop</b><span id="stage">First visit · 1 / 3</span></header><hr>
+<form id="study" autocomplete="off">
+<section id="intro"><h1>Can you tell what caused a flood?</h1>
+<p>Try the Queens investigation, then check what you learned. Participation is optional. You can stop at any time.</p>
+<p>This form stays on this device. It saves answers, self-reported progress and elapsed seconds only when you download your file. No names, chat text or account details are collected here.</p>
+<small>The separate website contacts its hosts. If you send an AI question, Google Gemini receives it and the tool results. Use only public case information.</small>
+<div id="before"></div><label><input type="checkbox" id="consent" required>I agree to take part and understand how to stop.</label>
+<button id="begin" type="button">Start trial</button></section>
+<section hidden id="tasks"><h1>Investigate Beach 84th.</h1>
+<ol><li>Find the question about the flood. Change the draft in your own words and ask the four archives.</li><li>Compare the street and bay peak times. Decide what the measurements establish.</li><li>Remove the bay source. Ask again and decline the new Water request. What can you still verify?</li></ol>
+<a id="launch" href="/?trial=1" target="_blank" rel="noopener noreferrer">Open investigation ↗</a>
+<small>Return to this tab when done, even if a task was difficult. The timer includes loading, reading and AI waits.</small>
+<button type="button" id="finish">Finish or stop the tasks</button></section>
+<section id="survey" hidden><h1>What did you find?</h1>
+<div id="after"></div><div id="ratings"></div>
+<button id="save" type="submit">Download anonymous JSON</button>
+<small>Only share the file yourself if you choose. Nothing is automatically sent.</small></section>
+<p role="status" id="notice"></p><footer><hr>Closing or reloading clears this form. The file uses a random code to detect repeat imports.</footer>
+</form>
+<script>
+const $=id=>document.getElementById(id);
+const prompts=[
+ ['Does a small gap between two sampled peaks measure how long the water travelled?','Yes','No','Unsure'],
+ ['Could heavy rain at the street be missed by a daily airport reading?','Yes','No','Unsure'],
+ ['After access to the bay is removed, can a new investigation verify the gap using the street archive alone?','Yes','No','Unsure']
+];
+function choice(target,key,[label,...options]){
+ const group=document.createElement('fieldset'),legend=document.createElement('legend');
+ legend.textContent=label;group.append(legend);
+ options.forEach((text,i)=>{
+  const item=document.createElement('label'),button=document.createElement('input');
+  Object.assign(button,{type:'radio',name:key,value:String(i),required:true});item.append(button,text);group.append(item);
+ });
+ $(target).append(group);
+}
+for(const q of ['before','after'])prompts.forEach((p,i)=>choice(q,q+i,p));
+['Edit and send a question','Compare the two records','Remove Water and decline access'].forEach((t,i)=>choice('ratings','tasks'+i,[t,'On my own','With help','Did not complete']));
+const form=$('study');
+let phase=1,start,elapsed,code;
+function show(a,b){$(a).hidden=true;$(b).hidden=false;$('stage').textContent='First visit · '+(++phase)+' / 3';window.scrollTo(0,0)}
+$('begin').onclick=()=>{
+ for(const el of $('intro').querySelectorAll('input'))if(!el.reportValidity())return;
+ code=crypto.randomUUID();show('intro','tasks');
+};
+$('launch').onclick=()=>{start??=performance.now()};
+$('finish').onclick=()=>{
+ elapsed=start===undefined?null:Math.round((performance.now()-start)/1000);show('tasks','survey');
+};
+form.onsubmit=e=>{
+ e.preventDefault();if(phase!==3||!$('consent').checked||!form.reportValidity())return;
+ const answers=prefix=>[0,1,2].map(i=>Number(form.elements[prefix+i].value));
+ const result={version:2,code,elapsed,before:answers('before'),after:answers('after'),tasks:answers('tasks')};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/json'}));
+ const link=document.createElement('a');link.href=url;link.download='one-drop-'+code.slice(0,8)+'.json';link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),5000);
+ $('notice').textContent='Download requested. No results were uploaded.';
+};
+</script></main></body></html>

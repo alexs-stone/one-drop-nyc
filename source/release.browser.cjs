@@ -470,10 +470,17 @@ async function test(browser,mode){
    await p.locator('#turnProgress summary').click();
    await p.locator('#turnProgress').evaluate(el=>el.scrollIntoView({block:'center'}));
    await p.screenshot({path:path.join(__dirname,'../screens/'+(live?'live':publicScripted?'public-fixture':'scripted')+'-progress.png')});
-   await p.getByRole('button',{name:'Withdraw Bay'}).click();grants.delete('bay');
+   assert.match(await p.innerText('#proofStep'),/76 seconds.*6-minute/);
+   const callsBefore=row.calls.length;
+   await p.click('#testWithdrawal');grants.delete('bay');
+   assert.match(await p.inputValue('#ns-input'),/only Water/);
+   assert.equal(row.calls.length,callsBefore);
+   assert.equal(await p.locator('#ns-msgs .ns-msg.user,#ns-msgs .verifiedSources').count(),0);
+   assert.doesNotMatch(await p.textContent('#proofStep'),/76 seconds/);
    assert.equal(await p.locator('#turnProgress').isVisible(),false);
    assert(!/apart/.test(await p.textContent('#caseTitle')));
    assert(lacksBayFacts(await send('Request Water again, only Water. Can you establish the exact gap between the peaks?')));
+   assert.match(await p.innerText('#proofStep'),/Access declined/);
    assert.equal(row.decisions.at(-1).permit,false);assert.equal(row.decisions.at(-1).id,'bay');
    if(live)assert(Object.values(row.facts).every(Boolean));
    if(published){
