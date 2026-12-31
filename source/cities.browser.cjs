@@ -20,7 +20,29 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
  const run=await p.evaluate(()=>window.dropScene.set({shift:60,site:'86th',time:'10:54'}));
  assert.equal(run.depthCm,1.3);assert.match(run.assumptions,/rain/);
  await p.evaluate(()=>window.dropScene.undo());
+ if(!live){
+  const test=await p.evaluate(()=>window.dropScene.set({cell:82,time:'10:54',reference:true,drain:30}));
+  assert.equal(test.selectedChange.cell,82);
+  assert.equal(test.selectedChange.matchesReferenceExceptDrain,true);
+  assert.deepEqual(['beforeCm','referenceCm','afterCm','deltaFromReferenceCm'].map(k=>test.selectedChange[k]),[0,44.2,44.4,0.2]);
+  assert.equal(test.referenceDepthCm,44.2);
+  assert.match(await p.textContent('#cellComparison'),/Previous settings \(65% drainage\) · 0\.0 cm.*65% drainage · 44.2 cm.*30% drainage · 44.4 cm \(\+0.2 cm vs storm\)/s);
+  assert.equal(test.selectedChange.onlyDrainChanged,false);
+  assert.doesNotMatch(await p.textContent('#cellComparison'),/vs previous/);
+  const back=await p.evaluate(()=>window.dropScene.set({drain:65}));
+  assert.equal(back.selectedChange.onlyDrainChanged,true);
+  assert.equal(back.selectedChange.deltaFromReferenceCm,0);
+  assert.equal(back.selectedChange.deltaFromPriorCm,-0.2);
+  assert.match(await p.textContent('#cellComparison'),/30% → 65% · -0\.2 cm vs previous/);
+  const firstUndo=await p.evaluate(()=>window.dropScene.undo());
+  assert.equal(firstUndo.cell,82);assert.equal(firstUndo.settings.drain,30);
+  assert.equal(firstUndo.depthCm,44.4);
+  const undo=await p.evaluate(()=>window.dropScene.undo());
+  assert.equal(undo.cell,before.cell);assert.equal(undo.settings.rain,0);
+  assert.equal(await p.locator('#cellComparison').count(),0);
+ }
  const local=await p.evaluate(()=>window.dropScene.set({drain:30}));
+ assert.equal(local.selectedChange.matchesReferenceExceptDrain,false);
  assert.equal(local.selectedChange.beforeCm,before.depthCm);assert.equal(local.cell,before.cell);assert.equal(local.time,before.time);
  await shot('counterfactual');await p.evaluate(()=>window.dropScene.undo());
  if(!live){

@@ -7,6 +7,7 @@ import {createAmbience} from './ambient.js';
 const ambience=createAmbience();
 import {start} from './lab-view.js';
 import {solve} from './hydro.mjs';
+import {cellDepth} from './cell-depth.mjs';
 import M from './mesh.json';
 import {D} from './model.js';
 import O from './observations.json';
@@ -331,7 +332,8 @@ if(window.localStations){
     view:p.zoom!=null?band(p.zoom):p.mode,walker:p.roam?.cell===p.cell?{x:p.roam.x,y:p.roam.y,units:'local metres'}:null,rendering:still?'still fallback':'3D',site:i<0?null:ids[i],street:labels[M.nodes[p.cell].road],cell:p.cell+1,
     nearestInlet:nearestInlet(point.x,point.y,inlets),distanceFrom:point===p.roam?'walker':'cell centre',inletLimit:'Mapped points only. Drain capacity is district-wide. No verified connections.',
     depthCm:+(data[p.minute].depth[p.cell]*100).toFixed(1),settings:p.params,referenceSettings:{...base},
-    comparison:'beforeCm is the reference at this same minute, afterCm is the scenario, deltaCm = after minus before, largest by absolute change.',
+    referenceDepthCm:+(baseline[p.minute].depth[p.cell]*100).toFixed(1),
+    comparison:'The street rows compare the fixed storm to the scenario. For the selected cell only, selectedChange.beforeCm uses the prior settings. Use selectedChange.referenceCm for the 65% storm, and deltaFromReferenceCm for the difference from that storm.',
     ...comparison(M.sites,names,baseline,data,p.minute),archives:{...window.localStations},canUndo:!!history.length};
  }
  function apply(p,data,extra={}){
@@ -348,7 +350,13 @@ if(window.localStations){
   if(prior.cell!==plan.next.cell)plan.next.roam=null;
   const data=project(plan.next);
   const {cell,minute}=plan.next;
-  const extra={assumptions:resolved.note,selectedChange:{cell:cell+1,time:fmt(minute),beforeCm:+(project(prior)[minute].depth[cell]*100).toFixed(1),afterCm:+(data[minute].depth[cell]*100).toFixed(1)}};
+  const depths=cellDepth(project(prior)[minute].depth[cell]*100,baseline[minute].depth[cell]*100,data[minute].depth[cell]*100);
+  const extra={assumptions:resolved.note,selectedChange:{
+   cell:cell+1,time:fmt(minute),priorSettings:{...prior.params},
+   ...depths,deltaFromPriorCm:+(depths.afterCm-depths.beforeCm).toFixed(1),
+   onlyDrainChanged:prior.params.drain!==plan.next.params.drain&&Object.keys(base).every(k=>k==='drain'||plan.next.params[k]===prior.params[k]),
+   matchesReferenceExceptDrain:Object.keys(base).every(k=>k==='drain'||plan.next.params[k]===base[k])
+  }};
   if(!commit)return {...describe(plan.next,data),...extra,previewOnly:true};
   if(remember){history.push(prior);if(history.length>16)history.shift()}
   return apply(plan.next,data,extra)

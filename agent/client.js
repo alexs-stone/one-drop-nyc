@@ -43,7 +43,20 @@ if(scene){
    block.append(label,v,d);strip.append(block);
   }
   const change=r.selectedChange;
-  result.replaceChildren(top,strip,(r.assumptions||'')+(change?' Cell '+change.cell+' · '+change.beforeCm+' → '+change.afterCm+' cm at '+change.time:'')+(r.nearestInlet?' · '+r.nearestInlet.id+' · '+r.nearestInlet.metres+' m from '+r.distanceFrom:''));
+  result.replaceChildren(top,strip);
+  if(change){
+   const line=document.createElement('div');
+   line.id='cellComparison';
+   const signed=n=>(n>0?'+':'')+n.toFixed(1);
+   const label=change.matchesReferenceExceptDrain?'Storm at '+r.settings.drain+'% drainage':'New scenario';
+   line.textContent='Cell '+change.cell+' at '+change.time+' EDT · model only\n'+
+    'Previous settings ('+change.priorSettings.drain+'% drainage) · '+change.beforeCm.toFixed(1)+' cm\n'+
+    'Storm at 65% drainage · '+change.referenceCm.toFixed(1)+' cm\n'+
+    label+' · '+change.afterCm.toFixed(1)+' cm ('+signed(change.deltaFromReferenceCm)+' cm vs storm)';
+   if(change.onlyDrainChanged)line.textContent+='\nDrainage change '+change.priorSettings.drain+'% → '+r.settings.drain+'% · '+signed(change.deltaFromPriorCm)+' cm vs previous';
+   result.append(line);
+  }
+  result.append((r.assumptions||'')+(r.nearestInlet?' · '+r.nearestInlet.id+' · '+r.nearestInlet.metres+' m from '+r.distanceFrom:''));
 
  }
  function evidence(){
@@ -230,7 +243,7 @@ async function mount(){
     if(!permissions.has(id)||loaded.includes(id))continue;
     if(!fallback.childElementCount){
      const label=document.createElement('span');
-     label.textContent='Missing evidence · read directly without AI. This does not update the AI answer.';
+     label.textContent='A record is missing. Try reading it directly without AI. The original answer stays unchanged.';
      fallback.append(label);
     }
     const button=document.createElement('button');
