@@ -12,7 +12,8 @@ export async function pages(id,{reader,sites},root='sites'){
  const embed=home?null:page.replace('@reader@',reader);
  const html=home?page.replace('<!--STATIONS-->',()=>init):embed.replace('</head>',()=>init+'</head>');
  const shell=(await read('agent/assistant.html')).replace('@title@',home?'Investigation':record.name).replace('@tools@',home?await read('agent/commands.html'):'');
- const index=html.replace('</head>','<link rel="stylesheet" href="/assistant.css"></head>')
+ const stylesheet=home?'<style>'+ (await read('agent/assistant.css')).replace(/<\/style/gi,'<\\/style') +'</style>':'<link rel="stylesheet" href="/assistant.css">';
+ const index=html.replace('</head>',()=>stylesheet+'</head>')
    .replace(home?'<div class="actions">':'<header>',x=>x+'<button id="askDrop" aria-controls="investigator" aria-expanded="false">Ask AI</button>')
    .replace('</body>',()=>shell+'<script type="module" src="/client.js"></script></body>');
  return {index,embed};

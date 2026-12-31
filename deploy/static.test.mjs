@@ -70,3 +70,11 @@ for(const id of Object.keys(origins))test('First load · same-origin module prel
  }
  if(id!=='lab')assert.doesNotMatch(read(id,'embed.html'),/modulepreload|\/client\.js/);
 });
+
+test('The first clue can paint without a chat stylesheet request',()=>{
+ const entry=read('lab','index.html'),css=read('lab','assistant.css');
+ assert(css.trim().length>0);
+ assert(entry.includes('<style>'+css+'</style>'));
+ assert(!entry.includes('href="/assistant.css"'));
+ for(const id of Object.keys(sites))assert(read(id,'index.html').includes('href="/assistant.css"'));
+});
