@@ -195,8 +195,48 @@ async function mount(){
    panel.classList.remove('leaving-case');
    cityNotice.textContent='';
   }
+  // Keep manual recovery separate from chat history and AI permissions.
+  const fallback=document.createElement('div');
+  fallback.id='recordFallback';
+  prompts.before(fallback);
+  function recovery(){
+   fallback.replaceChildren();
+   if(activeTurnStale||newChat.disabled)return;
+   const scope=city;
+   const loaded=city==='ny'?scene.archives().active:window.atlas.snapshot().read;
+   for(const row of panel.querySelectorAll('#turnProgress [data-state=fail]')){
+    const id=row.dataset.archive;
+    if(!permissions.has(id)||loaded.includes(id))continue;
+    if(!fallback.childElementCount){
+     const label=document.createElement('span');
+     label.textContent='Missing evidence · read directly without AI. This does not update the AI answer.';
+     fallback.append(label);
+    }
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent='Read '+row.querySelector('b').textContent+' ↗';
+    button.onclick=()=>{
+     if(scope!==city||newChat.disabled||activeTurnStale||!permissions.has(id)||!button.isConnected)return;
+     openPanel(false);
+     if(city==='ny'){
+      by('links').click();
+      scene.readArchive(id);
+      by('allow-'+id).focus();
+     }else{
+      window.atlas.readArchive(id);
+      by('caseRecords').querySelector('[data-archive="'+id+'"]')?.focus();
+     }
+    };
+    fallback.append(button);
+   }
+  }
+  newChat.addEventListener('click',recovery);
+  addEventListener('drop:city',()=>fallback.replaceChildren());
+  addEventListener('drop:evidence',recovery);
+  addEventListener('drop:network-sync',recovery);
   new MutationObserver(()=>{
    if(activeTurnStale&&!newChat.disabled)resetConversation();
+   recovery();
   }).observe(newChat,{attributes:true,attributeFilter:['disabled']});
   input.addEventListener('keydown',e=>{
    if(activeTurnStale&&e.key==='Enter'){e.preventDefault();e.stopImmediatePropagation()}

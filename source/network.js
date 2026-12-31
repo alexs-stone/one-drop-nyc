@@ -183,7 +183,7 @@ export function initNetwork({closeNotes,explore}){
   }
   return {active:Object.keys(connected),pending:Object.keys(pending),failed:Object.keys(error),readings,...summary(connected)}
  }
- render();return {update,hide:()=>show(false),remove,snapshot,bayPeakMinute,connectAll:()=>keys.forEach(connect),
+ render();return {update,hide:()=>show(false),remove,snapshot,bayPeakMinute,readArchive:key=>{if(keys.includes(key))connect(key)},connectAll:()=>keys.forEach(connect),
   receive(key,payload){
    const value=keys.includes(key)&&validate(key,payload);
    if(!value)return false;

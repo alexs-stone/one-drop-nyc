@@ -27,6 +27,8 @@ On a slow connection, the records panel shows which requests are still waiting. 
 
 With **Ask AI**, each approved archive shows a short verified reading while the other agents finish. These readings belong to the current question. A declined or unavailable archive contributes no preview. The final answer replaces the waiting state. Expand the archive count to inspect each reply.
 
+If an approved source fails to return a record, choose **Read** next to its name to open the evidence directly. This only reads the missing file. It does not grant new AI access, contact the model or change its earlier answer. A declined source has no recovery shortcut.
+
 For a device trial, open [the frame counter](https://onedrop-nyc.pages.dev/?trial=1) and tap **Measure FPS** while walking for ten seconds in Queens. It counts scene draws on this device and sends no measurements. Switching cases or hiding the page interrupts the trial.
 
 ## Local build
@@ -47,6 +49,8 @@ Run `npm run release` to build five production trees under `dist/` (this does no
 After the release build, run `node source/release.browser.cjs` with Playwright Chromium installed or `CHROME_BIN` pointing to Chromium. The default suite serves the compiled files in an isolated browser and simulates model calls. Use `--city-only` to check draft and evidence isolation, or `--trial-only` for cancellation, selective retry and the frame counter. The separate `--live` mode uses the public model and records both functional results and the stricter four-request overlap target.
 
 Run `node source/release.browser.cjs --speed-only` to exercise the compiled investigation with a scripted model and a 350 ms delay on each archive configuration file. Add `--phone` for a 390 × 844 viewport. This verifies that the three files per site start together after consent, each is fetched once, all four readings are visible during synthesis and withdrawal clears the conversation. Set `RELEASE_REPORT` to save the trace at a chosen path. Timings start at the first model request and include consent. Scripted runs do not measure hosted model performance.
+
+Run `node source/release.browser.cjs --bridge-test` to delay the Hong Kong infrastructure bridge beyond its connection deadline. The test checks that the visitor can recover just that missing record without changing the agent reply count.
 
 ## Adapting the investigation
 

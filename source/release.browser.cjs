@@ -7,6 +7,8 @@ const live=process.argv.includes('--live');
 const replay=process.argv.includes('--timing');
 const publicScripted=process.argv.includes('--public-scripted');
 const published=live||publicScripted;
+const bridgeTest=process.argv.includes('--bridge-test');
+assert(!bridgeTest||(!live&&!replay),'The bridge delay test requires a scripted model');
 const speedOnly=process.argv.includes('--speed-only');
 assert(!speedOnly||(!published&&!replay),'--speed-only is an isolated offline check');
 const configuration=/^\/(agent-manifest|links|[a-z_]+\.network)\.json$/;
@@ -133,6 +135,8 @@ async function test(browser,mode){
  const {checkAnswer,lacksBayFacts}=await import('./four-evidence.mjs');
  const p=await browser.newPage({...(live&&process.env.OD_VIDEO?{recordVideo:{dir:process.env.OD_VIDEO,size:{width:1400,height:930}}}:{}),viewport:speedOnly&&process.argv.includes('--phone')?{width:390,height:844}:{width:1400,height:930},serviceWorkers:'block',reducedMotion:'reduce'});
  const row={mode,decisions:[],errors:[],calls:[],reads:[],answers:[],overlap:0};output.runs.push(row);
+ const delayedBridge=bridgeTest&&mode==='hk';
+ let bridgeLoads=0,manualReads=0;
  const pair={hk:['rain','drain'],york:['bay','street']}[mode];
  const grants=new Set(),clock=()=>Date.now()-start;
  let start=Date.now(),busy=0,turn=0,seq=0,peers=0;
@@ -222,6 +226,14 @@ async function test(browser,mode){
    if(req.method()!=='GET')throw Error('Unexpected operation');
    if(id!=='lab'){
     if(!scope.has(id))throw Error('Unapproved contact '+id);
+    if(delayedBridge&&id==='drain'&&u.pathname==='/runtime/action-bridge.js'&&++bridgeLoads===2){
+     // Reproduce a slow second handshake. The first frame advertised the catalog.
+     await pause(11000);
+     return r.abort().catch(()=>{});
+    }
+    if(delayedBridge&&u.pathname==='/cases.json'){
+     assert.equal(id,'drain');manualReads++;
+    }
     if(mode==='full'&&!published&&configuration.test(u.pathname))await pause(350);
     if(u.pathname==='/record.json'){
      row.reads.push({id,ms:clock()});
@@ -358,6 +370,27 @@ async function test(browser,mode){
    const q=await p.inputValue('#ns-input');assert(q.includes('caseId '+mode));
    const text=await send(q);
    row.active=await p.evaluate(()=>window.atlas.snapshot().read.sort());
+   if(delayedBridge){
+    assert.deepEqual(row.active,['rain']);assert.equal(bridgeLoads,2);
+    assert.equal(manualReads,0);
+    const count=row.calls.length,granted=await p.locator('#permissions button').count();
+    const recover=p.locator('#recordFallback button');
+    assert.equal(await recover.count(),1);
+    assert.match(await recover.innerText(),/Infrastructure/);
+    await recover.click();
+    await p.waitForFunction(()=>window.atlas.snapshot().read.length===2);
+    row.recovered=await p.evaluate(()=>window.atlas.snapshot().read.sort());
+    assert.deepEqual(row.recovered,['drain','rain']);
+    assert.equal(manualReads,1);assert.equal(row.calls.length,count);
+    assert.equal(await p.locator('#permissions button').count(),granted);
+    assert.equal(await p.locator('#recordFallback button').count(),0);
+    assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),1);
+    assert.match(await p.innerText('#caseFinding'),/inspection/);
+    await p.selectOption('#city','york');
+    assert.equal(await p.locator('#recordFallback button').count(),0);
+    assert.deepEqual(row.errors,[]);
+    row.passed=true;return;
+   }
    assert.deepEqual(row.active,[...pair].sort());
    assert.equal(await p.textContent('#siteCount'),'0/4');
    assert.deepEqual(new Set(row.reads.map(r=>r.id)),new Set(pair));
@@ -396,6 +429,16 @@ async function test(browser,mode){
   if(mode==='deny'||mode==='outage'||mode==='timeout'){
    assert(!row.active.includes('bay'));assert(!/apart/.test(await p.innerText('#caseTitle')));
    assert.equal(await p.locator('#turnProgress [data-archive=bay]').getAttribute('data-state'),mode==='deny'?'deny':'fail');
+  }
+  if(mode==='deny')assert.equal(await p.locator('#recordFallback button').count(),0);
+  if(mode==='outage'){
+   const before=row.calls.length;
+   await p.locator('#recordFallback button').click();
+   await p.waitForFunction(()=>document.getElementById('siteCount').textContent==='4/4');
+   assert.equal(await p.locator('#recordFallback button').count(),0);
+   assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),3);
+   assert.equal(row.calls.length,before);assert.deepEqual(row.errors,[]);
+   row.recovered=await p.evaluate(()=>window.dropScene.archives().active.sort());
   }
   if(mode==='full'){
    assert.equal(new Set(row.reads.map(x=>x.id)).size,4);
@@ -443,6 +486,7 @@ async function test(browser,mode){
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
  try{
+  if(bridgeTest){await test(browser,'hk');return}
   if(speedOnly){await test(browser,'full');return}
   if(!live&&!replay&&!process.argv.includes('--city-only'))await slowManualAndTrial(browser);
   if(process.argv.includes('--trial-only'))return;
