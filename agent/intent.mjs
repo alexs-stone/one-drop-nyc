@@ -189,6 +189,16 @@ function sampleLine(id,points,t,dir,zh){
  const match=gap(r)?kind+(zh?'，相差 '+gap(r)+' 秒':', '+gap(r)+' seconds away'):(zh?'精确采样':'exact sample');
  return label(id)+' · '+r[0]+' EDT · '+value(id,r[1])+' ('+match+')';
 }
+// The waiting view and the final report share the clock, inclusive bounds
+// and sample selection. Only call this for an explicit single-cutoff lookup.
+export function cutoffSelection(question,points){
+ const q=normalize(question),times=[...q.matchAll(timePattern)];
+ const at=times.length===1&&clock(q,times[0]),dir=direction(q);
+ if(!at||at.t<30600||at.t>48600||!['through','before'].includes(dir)||!validSeries(points))
+  return {points:[],line:unsupported(false)};
+ const eligible=points.filter(([time])=>inWindow(time)&&(dir==='through'?seconds(time)<=at.t:seconds(time)<at.t));
+ return {points:eligible,line:sampleLine('street',eligible,at.t,dir,false)};
+}
 function statisticLines(id,points,stats,zh){
  if(!points.length)return [label(id)+(zh?' · 所选范围没有采样':' · no samples in the requested interval')];
  const min=points.reduce((a,b)=>b[1]<a[1]||b[1]===a[1]&&b[0]<a[0]?b:a);

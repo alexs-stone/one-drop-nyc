@@ -1,8 +1,9 @@
-import {restrictedClock,windowOrder} from './intent.mjs';
-export {guidedRunner} from './guided.mjs';
+import {restrictedClock,windowOrder,cutoffSelection} from './intent.mjs';
+import {explicitLookup} from './guided.mjs';
+export {guidedRunner,explicitLookup} from './guided.mjs';
 import {experimentScope,scopeLimit,timingRisk,requestedTest,runTest,explainTest,auditSamples,wantsAudit,auditPrompt} from './sensitivity.mjs';
 import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';
-import {advance,canRead,receiptLine} from './progress.mjs';
+import {advance,canRead,receiptLine,waitStatus} from './progress.mjs';
 import {linkify} from './linkify.mjs';
 // The answer and chat history keep the entire requested series. Collapse
 // only a paragraph with the exact shape of our own dated receipt list.
@@ -59,11 +60,23 @@ function receiptDesk(box){
  let active={},turn,omitted=false;
  function show(){
   const id=choose.value,rows=active[id]?.points;
-  if(!rows?.length)return;
+  trial.hidden=slider.hidden=!rows?.length;
+  if(!rows?.length){
+   slider.removeAttribute('aria-valuetext');
+   value.textContent=receiptLine(id,active[id]);
+   note.textContent=id==='drain'?'Mapped IDs · '+active[id].ids.join(' · ')+'. A location does not confirm a blockage.':
+    'JFK reports the whole day. A trace at the airport does not rule out rain at this street.';
+   return;
+  }
   const i=Number(slider.value),[at,n]=rows[i];
-  slider.style.setProperty('--fraction',100*i/(rows.length-1)+'%');
+  slider.style.setProperty('--fraction',100*i/Math.max(rows.length-1,1)+'%');
   value.textContent='#'+(i+1)+' / '+rows.length+' · '+at+' EDT · '+(id==='street'?n.toFixed(2)+' cm':n+' m NAVD88');
   slider.setAttribute('aria-valuetext',value.textContent);
+  if(active[id].cutoff){
+   trial.hidden=true;
+   note.textContent='Only readings within the requested cutoff are shown. Exploring them leaves the answer unchanged.';
+   return;
+  }
   trial.textContent=omitted?'Restore reading':'Test without this reading';
   const kept=omitted?rows.filter((_,index)=>index!==i):rows;
   const [time,max]=kept.reduce((a,b)=>a[1]>=b[1]?a:b);
@@ -71,14 +84,17 @@ function receiptDesk(box){
  }
  function reset(){
   const points=active[choose.value].points;
+  if(!points?.length){show();return}
   slider.max=String(points.length-1);
-  slider.value=String(points.reduce((i,p,j)=>points[i][1]>=p[1]?i:j,0));
+  slider.value=String(active[choose.value].cutoff?points.length-1:points.reduce((i,p,j)=>points[i][1]>=p[1]?i:j,0));
   omitted=false;show();
  }
  choose.onchange=reset;slider.oninput=()=>{omitted=false;show()};
  trial.onclick=()=>{omitted=!omitted;show()};
  return (records,currentTurn)=>{
-  const ids=['street','bay'].filter(id=>records[id]?.points?.length>1);
+  const ids=['street','bay'].filter(id=>records[id]?.points?.length>0);
+  if(records.rain?.trace===true)ids.push('rain');
+  if(records.drain?.ids?.length)ids.push('drain');
   if(!ids.length){
    active={};turn=null;desk.hidden=true;desk.open=false;choose.replaceChildren();slider.value=slider.max='0';
    slider.removeAttribute('aria-valuetext');value.textContent=trial.textContent=note.textContent='';return;
@@ -97,7 +113,7 @@ export function journal(engine,stations,local){
  const messages=document.getElementById('ns-msgs');
  // Only standalone record pages receive a site-specific bibliography.
  const bibliography=window.recordBibliography||[];
- let question,current,recommendation,completedAudit,started,firstReceipt;
+ let question,current,recommendation,completedAudit,started,firstReceipt,cutoff;
  function test(args){
   if(experimentScope(question)!=="series"||!current||current.done||window.dropTurnCityStale?.()||window.atlas?.city!=='ny')return null;
   const v=snapshot();
@@ -148,7 +164,8 @@ export function journal(engine,stations,local){
   const v=ledger(current?.rows,records,provisional);
   if(restrictedClock(question)||requestedTest(question)?.samples){
    v.pairs=[];v.comparison=[];v.hypothesis='';
-   v.limits=['Full archive peaks are not a comparison for this selection.'];
+   if(cutoff&&v.records.street)v.observations[0]=cutoff.line;
+   v.limits=[cutoff?'The street reading cannot identify which inlet served that location.':'Full archive peaks are not a comparison for this selection.'];
    return v;
   }
   if(!summaryTurn())return v;
@@ -226,6 +243,57 @@ export function journal(engine,stations,local){
  const panel=document.getElementById('investigator');
  let shown=false,onChange,guided=false;
  const inspect=window.atlas?receiptDesk(box):null;
+ // A stable control outside the rerendered list keeps focus while replies arrive.
+ const recovering=new Set();
+ const wait=document.createElement('section'),clock=document.createElement('time');
+ const phase=document.createElement('strong'),detail=document.createElement('p'),action=document.createElement('button');
+ wait.id='investigationWait';wait.hidden=true;
+ phase.setAttribute('role','status');clock.setAttribute('aria-hidden','true');
+ action.type='button';wait.append(clock,phase,action,detail);
+ const opener=document.getElementById('askDrop');
+ if(inspect)panel.querySelector('.ask-title').append(wait);
+ let timer;
+ const decision=()=>panel.querySelector('.ns-consent [data-d=allow],.ns-action-window [data-d=open]');
+ action.onclick=()=>{
+  const card=decision()?.closest('.ns-consent,.ns-action-window');
+  const desk=document.getElementById('receiptDesk');
+  if(card)card.scrollIntoView({block:'center'});
+  else if(desk&&!desk.hidden){
+   box.open=desk.open=true;
+   desk.querySelector('summary').focus({preventScroll:true});desk.scrollIntoView({block:'center'});
+  }else document.getElementById('closeAsk').click();
+ };
+ function updateWait(){
+  if(!inspect)return;
+  if(!current||current.done||window.dropTurnCityStale?.()){
+   clearInterval(timer);timer=null;wait.hidden=true;
+   if(opener.dataset.pending&&panel.hidden&&current?.done&&current.count&&!window.dropTurnCityStale?.())opener.dataset.ready='true';
+   delete opener.dataset.pending;
+   return;
+  }
+  if(!timer)timer=setInterval(updateWait,1000);
+  const secs=Math.floor((performance.now()-started)/1000);
+  const status=waitStatus(current,[...recovering],secs);
+  const review=!!decision();
+  const label=review?'Review access':status.label;
+  const text=review?'Choose whether to continue with this source.':status.detail;
+  if(phase.textContent!==label)phase.textContent=label;
+  if(detail.textContent!==text)detail.textContent=text;
+  const target=review?'Review':!document.getElementById('receiptDesk').hidden?'Inspect':'Explore map';
+  if(action.textContent!==target)action.textContent=target;
+  clock.textContent=secs+'s';
+  wait.hidden=false;
+  delete opener.dataset.ready;
+  opener.dataset.pending=Object.keys(current.rows).length?current.count+'/'+Object.keys(current.rows).length:'…';
+ }
+ if(inspect){
+  new MutationObserver(()=>{
+   if(current&&!current.done&&panel.hidden&&decision()&&!window.dropTurnCityStale?.())opener.click();
+   updateWait();
+  }).observe(document.getElementById('ns-msgs'),{childList:true,subtree:true});
+  opener.addEventListener('click',()=>{delete opener.dataset.ready});
+  addEventListener('drop:city',()=>{delete opener.dataset.ready;delete opener.dataset.pending;updateWait()});
+ }
  const purposes={street:'Check street depth',bay:'Check bay level',rain:'Check daily rain',drain:'Check inlet locations'};
  const clearDesk=()=>inspect?.({},null);
  if(inspect)addEventListener('drop:city',clearDesk);
@@ -245,9 +313,9 @@ export function journal(engine,stations,local){
   box.hidden=!rows.length;
   const complete=rows.length&&rows.every(([,r])=>['answer','deny','fail','withdraw'].includes(r.state));
   const answered=current?.count||0;
-  title.textContent=!rows.length?'':current.done?answered+' / '+rows.length+' archives answered':
-    complete&&answered?'Writing answer · '+answered+' of '+rows.length+' replies':
-    receipts.size+' / '+rows.length+' records verified · '+answered+' replies';
+  title.textContent=!rows.length?'':current.done?answered+' / '+rows.length+(rows.length===1?' archive answered':' archives answered'):
+    complete&&answered?'Writing answer · '+answered+' of '+rows.length+(rows.length===1?' reply':' replies'):
+    receipts.size+' / '+rows.length+(rows.length===1?' record':' records')+' verified · '+answered+(answered===1?' reply':' replies');
   if(rows.length&&firstReceipt!=null&&receipts.size){
    title.dataset.firstReceiptMs=String(Math.round(firstReceipt));
    if(current.done)title.textContent+=' · first record '+(firstReceipt/1000).toFixed(1)+'s';
@@ -259,7 +327,8 @@ export function journal(engine,stations,local){
   }else delete box.dataset.route;
   list.replaceChildren(...rows.map(([id,{state,summary}])=>{
    const row=document.createElement('div'),label=document.createElement('b'),status=document.createElement('span');
-   label.textContent=labels[id];status.textContent=states[state];row.dataset.state=state;row.dataset.archive=id;
+   label.textContent=labels[id];status.textContent=state==='allow'&&recovering.has(id)?'Reading after retry':states[state];
+   if(recovering.has(id)&&state==='answer')status.textContent+=' · recovered';row.dataset.state=state;row.dataset.archive=id;
    row.append(label,status);
    if(ny){
     const purpose=document.createElement('small');purpose.className='roleHint';purpose.textContent=' · '+purposes[id];
@@ -292,7 +361,9 @@ export function journal(engine,stations,local){
    note.textContent='Preliminary · '+preview.limits[0];
    list.prepend(note);
   }
-  inspect?.(ny&&!summaryTurn()?preview.records:{},current?.turn);
+  const visible=ny&&!summaryTurn()?preview.records:{};
+  inspect?.(cutoff&&visible.street?{...visible,street:cutoff}:visible,current?.turn);
+  updateWait();
   reveal(rows);
   const arrivals=document.getElementById('incoming'),pins=document.getElementById('samplePins');
   if(arrivals&&pins&&window.localStations&&window.atlas){
@@ -304,7 +375,7 @@ export function journal(engine,stations,local){
     arrivals.append(head);
     for(const [id,r] of Object.entries(preview.records)){
      const line=document.createElement('div');
-     line.textContent=labels[id]+' · '+receiptLine(id,r).replace('2024 sample max · ','');
+     line.textContent=id==='street'&&cutoff?cutoff.line:labels[id]+' · '+receiptLine(id,r).replace('2024 sample max · ','');
      arrivals.append(line);
      if(!r.points?.length)continue;
      const [at]=r.points.reduce((a,b)=>a[1]>=b[1]?a:b);
@@ -322,8 +393,9 @@ export function journal(engine,stations,local){
   const next=advance(current,{type,id,turn,summary});
   if(next!==current){
    if(type==='start'||type==='end')previews.clear();
+   if(type==='start'||id==='street'&&['fail','deny','withdraw'].includes(type))cutoff=null;
    if(type!=='allow')previews.delete(id);
-   if(type==='start'){recommendation=completedAudit=null;started=performance.now();firstReceipt=null;receipts.clear();records.clear()}
+   if(type==='start'){recovering.clear();recommendation=completedAudit=null;started=performance.now();firstReceipt=null;receipts.clear();records.clear()}
    if(type==='withdraw'||type==='fail'||type==='deny'){completedAudit=null;receipts.delete(id);records.delete(id)}
    current=next;render();
   }
@@ -361,16 +433,21 @@ export function journal(engine,stations,local){
   }
  });
  document.getElementById('ns-newchat').addEventListener('click',()=>{
-  previews.clear();completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
+  previews.clear();cutoff=null;completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {route(useGuided){guided=useGuided},preview(id,text,turn){
+ return {recover(id,turn){
+   if(current?.turn!==turn||current.done||current.rows[id]?.state!=='allow')return;
+   recovering.add(id);render();
+  },route(useGuided){guided=useGuided},preview(id,text,turn){
   if(current?.turn===turn&&!current.done&&current.rows[id]?.state==='allow'&&!receipts.has(id)){
-   previews.set(id,text);render();
+   if(!explicitLookup(question)){previews.set(id,text);render()}
   }
  },risk:()=>experimentScope(question)==='series'?timingRisk(snapshot().records):'',auditPrompt,step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
   const c=payload.comparison;
-  const line=summaryTurn()?(['street','bay'].includes(id)&&c?
+  const lookup=id==='street'&&explicitLookup(question);
+  if(lookup)cutoff={...cutoffSelection(question,payload.points),cutoff:true};
+  const line=lookup?cutoff.line:summaryTurn()?(['street','bay'].includes(id)&&c?
    labels[id]+' · 29 Sep 2023 · '+c.at+' EDT · '+c.value+(id==='street'?' cm':' m NAVD88'):''):receiptLine(id,payload);
   if(line){receipts.set(id,line);firstReceipt??=performance.now()-started}
   if(line||summaryTurn())records.set(id,payload);
@@ -448,7 +525,7 @@ export function mountLedger(log,anchor,getCity,chat){
   for(const [key,lines] of sections(view))if(lines.length)line(key,lines.join('\n'));
   if(!done&&view.observations.length)line('Local calculation','Preliminary · awaiting archive replies.');
   title.textContent=audit?'Access changed · before and after':
-    now.length?'Evidence · '+view.observations.length+' records · '+(done?'check sources':'live'):'';
+    now.length?'Evidence · '+view.observations.length+(view.observations.length===1?' record · ':' records · ')+(done?'check sources':'live'):'';
   if(audit&&audit.invalid&&!view.pairs.length)title.textContent='Access changed · '+names(audit.lost)+' removed · peak comparison unavailable';
   body.replaceChildren(...content);
  };

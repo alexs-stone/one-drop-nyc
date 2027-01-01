@@ -301,7 +301,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.match(await p.innerText('#investigator'),/one reversible change/);
   assert.equal((await state()).settings.drain,65);
   answer('Rain record reviewed.');
-  if(mode!=='declined'){answer('Inventory reviewed.');answer('The records cannot prove a blockage.')}
+  if(mode!=='declined')answer('Inventory reviewed.');
   await p.click('#ns-send');
   const rain=await card('Atmosphere');
   assert.equal(model.length,n);assert.equal(visits,peerTraffic('drain').length);
@@ -315,7 +315,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await inlet.locator(mode==='declined'?'[data-d=decline]':'[data-d=allow]').click();
   await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
   const text=await bubble.innerText();
-  assert.equal(model.length-n,mode==='declined'?1:3,text);
+  assert.equal(model.length-n,mode==='declined'?1:2,text);
   assert.match(text,/Model only · Cell 82.*10:54/);assert.match(text,/CB405791.*98.2 m/);
   if(mode==='undo-pending'){
    assert.match(text,/Earlier trial/);assert.doesNotMatch(text,/Undo restores/);
@@ -501,6 +501,29 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.equal(await p.textContent('#evidenceFollow'),'');
  await p.click('#ns-newchat');
  const combo='What was the last street reading at or before 10:54 EDT on Beach 84th on 20 Sep 2024 and which inlet IDs are mapped?';
+ {
+  const n=model.length;
+  await p.fill('#ns-input','Ask City Records and Infrastructure. '+combo);
+  assert.match(await p.innerText('#investigator'),/two agents in parallel/);
+  answer('City Records reviewed.');answer('Inventory reviewed.');
+  await p.click('#ns-send');
+  for(const label of ['City Records','Infrastructure']){
+   const consent=await card(label);
+   assert.equal(model.length,n);
+   await consent.locator('[data-d=allow]').click();
+  }
+  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+  const text=await bubble.innerText();
+  assert.match(await p.textContent('#turnProgress [data-archive=street]'),/10:45:31 EDT · 54\.31 cm/);
+  assert.doesNotMatch(await p.textContent('#turnProgress'),/56\.01 cm|10:28:44/);
+  await p.selectOption('#receiptDesk select','street',{force:true});
+  assert.match(await p.textContent('#receiptDesk output'),/10:45:31 EDT · 54\.31 cm/);
+  assert.equal(model.length-n,2,text);
+  assert.match(text,/10:45:31 EDT · 54\.31 cm/);assert.doesNotMatch(text,/08:33:17/);
+  assert.equal(text.match(/CB\d{6}/g)?.length,10);
+  await p.click('#ns-newchat');
+  console.log('PASS explicit lookup from two parallel agent replies');
+ }
  for(const all of [false,true]){
   await p.fill('#ns-input',all?combo.replace('the last street reading','every street reading'):combo);
   const text=await questionFlow([0,3],'Invented reading of 99.99 cm.');

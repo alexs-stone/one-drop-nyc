@@ -177,3 +177,172 @@ test('new frame overlaps planning, without a read until asked, and expires on wi
  assert.equal(connects,3);allowed=false;lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
  assert.equal(closed,3);assert.equal(reads,1);
 });
+
+function recoveryHarness(connect, executeRequest = () => 'ok') {
+  const trace = new EventTarget(), lifecycle = new EventTarget();
+  const frames = [], requests = [], recoveries = [];
+  let execute;
+  class Client {
+    constructor() {
+      this.frame = {closed: false};
+      frames.push(this.frame);
+    }
+    connect(popup, signal) {
+      Object.assign(this.frame, {popup, signal});
+      return connect(this.frame, frames.length);
+    }
+    request(type) {
+      requests.push(type);
+      if (type === 'catalog') return [{name:'read_record', availability:'bridge', effect:'read'}];
+      return executeRequest();
+    }
+    dispose() { this.frame.closed = true; }
+  }
+  const config = {
+    networks: [{name, hocon:'./water.network.json'}],
+    actions: {version:1, bridge:'./bridge/action-bridge.html', agentTools:['read_record']}
+  };
+  const transport = discoveryTransport([{id,name,origin}], async () => Response.json(config), Client);
+  transport.bind({trace, actions:{register(_scope, _definition, invoke) { execute = invoke; }}},
+    () => true, lifecycle, undefined, (...args) => recoveries.push(args));
+  const span = (kind, phase, spanId) => trace.dispatchEvent(new CustomEvent('event', {detail:{
+    kind, phase, id:spanId, url:origin+'/'+name, peerOrigin:new URL(origin).host
+  }}));
+  const start = (turn = 'r1') => {
+    span('run', 'start', turn);
+    span('remote_fetch', 'start', turn+'-discovery');
+    return transport.request(manifest, omit);
+  };
+  return {
+    frames, requests, recoveries, span, start,
+    read: () => execute({}, {requestId:'read'}),
+    withdraw: () => lifecycle.dispatchEvent(new CustomEvent('drop:withdraw', {detail:id}))
+  };
+}
+
+test('catalog recovery spends the site budget until the next run', async () => {
+  const h = recoveryHarness(({popup}, attempt) => {
+    assert.equal(popup, false);
+    if ([1, 3, 4].includes(attempt)) throw Error('iframe unavailable');
+  });
+  await h.start();
+  h.span('remote_fetch', 'end', 'r1-discovery');
+  await assert.rejects(h.read(), /iframe unavailable/);
+  assert.deepEqual(h.recoveries, [[id,'catalog','r1']]);
+  assert.deepEqual(h.requests, ['catalog']);
+  assert.equal(h.frames.length, 3);
+
+  h.span('run', 'end', 'r1');
+  await h.start('r2');
+  h.span('remote_fetch', 'end', 'r2-discovery');
+  assert.equal(await h.read(), 'ok');
+  assert.deepEqual(h.recoveries, [[id,'catalog','r1'], [id,'execute','r2']]);
+  assert.deepEqual(h.requests, ['catalog','execute']);
+  assert(h.frames.every(frame => frame.closed));
+});
+
+test('a failed prepared frame recovers only when asked and a sent execute is never retried', async () => {
+  const h = recoveryHarness((_frame, attempt) => {
+    if (attempt === 2) throw Error('prepared iframe unavailable');
+  }, () => { throw Error('execute response lost'); });
+  await h.start();
+  h.span('remote_fetch', 'end', 'r1-discovery');
+  assert.deepEqual(h.recoveries, []);
+  await assert.rejects(h.read(), /execute response lost/);
+  assert.deepEqual(h.recoveries, [[id,'execute','r1']]);
+  assert.deepEqual(h.requests, ['catalog','execute']);
+  assert.equal(h.frames.length, 3);
+  assert(h.frames.every(frame => frame.closed));
+});
+
+test('withdrawal interrupts the separately signalled manual catalog window', async () => {
+  let opened;
+  const opening = new Promise(resolve => { opened = resolve; });
+  const h = recoveryHarness(({popup}) => {
+    if (!popup) throw Error('iframe unavailable');
+    opened();
+    return new Promise(() => {});
+  });
+  const catalog = h.start();
+  await opening;
+  assert.deepEqual(h.frames.map(frame => frame.popup), [false,false,true]);
+  assert.equal(new Set(h.frames.map(frame => frame.signal)).size, 3);
+  assert.deepEqual(h.recoveries, [[id,'catalog','r1']]);
+  const manual = h.frames[2];
+  assert.equal(manual.signal.aborted, false);
+  h.withdraw();
+  await assert.rejects(catalog, /permission ended/);
+  assert.equal(manual.signal.aborted, true);
+  assert.equal(manual.closed, true);
+  assert.deepEqual(h.requests, []);
+});
+
+test('a new run interrupts a pending execute handshake without recovering it', async () => {
+  const h = recoveryHarness((_frame, attempt) => {
+    if (attempt === 2) return new Promise(() => {});
+  });
+  await h.start();
+  h.span('remote_fetch', 'end', 'r1-discovery');
+  const pending = h.read();
+  h.span('run', 'start', 'r2');
+  await assert.rejects(pending, /permission ended/);
+  assert.deepEqual(h.recoveries, []);
+  assert.deepEqual(h.requests, ['catalog']);
+  assert.equal(h.frames[1].closed, true);
+});
+
+test('slow catalog iframe gets 4.5 seconds and the manual window gets 12 seconds', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  let opened;
+  const opening = new Promise(resolve => { opened = resolve; });
+  const h = recoveryHarness(({popup}, attempt) => {
+    if (attempt === 1) return new Promise(() => {});
+    if (!popup) throw Error('retry unavailable');
+    opened();
+    return new Promise(() => {});
+  });
+  const catalog = h.start();
+  t.mock.timers.tick(4499);
+  assert.equal(h.frames.length, 1);
+  t.mock.timers.tick(1);
+  await opening;
+  const manual = h.frames[2];
+  t.mock.timers.tick(11999);
+  assert.equal(manual.signal.aborted, false);
+  t.mock.timers.tick(1);
+  await assert.rejects(catalog, /manual window timed out/);
+  assert.equal(manual.signal.aborted, true);
+  assert.equal(manual.closed, true);
+  assert.deepEqual(h.requests, []);
+});
+
+test('transient metadata failure recovers only the failed GET once in an active run',async()=>{
+ for(const first of [503,408,'offline',403,404,429]){
+  let attempts=0;
+  const h=harness(true,async url=>{
+   if(url===network&&++attempts===1){
+    if(first==='offline')throw new TypeError('offline');
+    return new Response('unavailable',{status:first});
+   }
+   return new Response(url);
+  });
+  h.span('start',{kind:'run',id:'s0'});h.span('start');
+  const [primary,config,linksFile]=await Promise.all([
+   h.request(manifest,omit),h.request(network,omit),h.request(links,dynamic)]);
+  const transient=[503,408,'offline'].includes(first);
+  assert.equal(primary.status,200);assert.equal(linksFile.status,200);
+  assert.equal(config.status,transient?200:first);
+  assert.equal(attempts,transient?2:1);assert.equal(h.calls.length,2+attempts);
+  assert(h.calls.every(({options})=>options.redirect==='error'&&options.credentials==='omit'));
+  h.span('end');
+ }
+});
+
+test('simultaneous metadata failures share the recovery budget, withdrawal stops all work',async()=>{
+ const h=harness(true,async()=>new Response('unavailable',{status:502}));
+ h.span('start',{kind:'run',id:'s0'});h.span('start');
+ const responses=await Promise.all([h.request(manifest,omit),h.request(network,omit),h.request(links,dynamic)]);
+ assert(responses.every(r=>r.status===502));assert.equal(h.calls.length,4);
+ h.lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
+ assert(h.calls.every(c=>c.options.signal.aborted));
+});

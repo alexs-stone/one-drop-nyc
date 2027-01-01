@@ -148,3 +148,13 @@
 #ns-msgs .sampleHistory{margin:.3rem 0 .6rem;font-size:.92em}
 #ns-msgs .sampleHistory summary{cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #ns-msgs .sampleHistory div{white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.65}
+#investigator .ask-title{flex-wrap:wrap}
+#investigationWait:not([hidden]){display:grid;grid-template-columns:3.3em 1fr auto;gap:2px 6px;align-items:center;flex:1 0 100%;border-top:1px solid #c9dad1;margin-top:5px;padding:5px 0 2px;color:#13534c;font-size:12px}
+#investigationWait time{font-variant-numeric:tabular-nums;text-align:center;background:#e0eee4;padding:4px 0;border-radius:6px}
+#investigator #investigationWait button{padding:5px 9px;background:#135c53;color:white;font-size:12px;border:0;border-radius:18px;min-height:32px}
+#investigator #investigationWait p{grid-column:1/-1;font-size:11px;color:#395f54;line-height:1.35}
+#receiptDesk :is(input,button)[hidden]{display:none}
+#receiptDesk output{margin-top:6px}
+#askDrop[aria-expanded=false]:is([data-pending],[data-ready]){position:relative}
+#askDrop[aria-expanded=false]:is([data-pending],[data-ready])::after{content:attr(data-pending);position:absolute;top:95%;right:5px;padding:3px 7px;background:#fff2d9;border:1px solid #dbc89b;color:#67410b;font:600 11px/1.2 Geist,system-ui;border-radius:12px}
+#askDrop[data-ready]::after{content:"View reply";background:#e3f4e9;color:#14554d;border-color:#adcfbc}

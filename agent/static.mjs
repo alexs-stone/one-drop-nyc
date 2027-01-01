@@ -18,17 +18,33 @@ const frameCache='private, max-age=60, must-revalidate';
 function packArchive(out,write){
  const page=read(out+'bridge/action-bridge.html');
  const tag='<script type="module" src="../runtime/action-bridge.js"></script>';
- const runtime=read(out+'runtime/action-bridge.js');
- if(page.split(tag).length!==2||/<\/script/i.test(runtime))throw Error('Unexpected bridge entry');
  const manifest=JSON.parse(read(out+'bridge/agent-manifest.json'));
- if(manifest.actions?.module!=='./bridge-actions.js')throw Error('Unexpected bridge module');
+ if(manifest.actions?.module!=='./bridge-actions.js'||manifest.actions.version!==1||
+    manifest.actions.modules||manifest.actions.catalog)throw Error('Unexpected bridge module');
  const adapter=buildSync({entryPoints:[out+'bridge/bridge-actions.js'],bundle:true,format:'esm',
   target:'es2022',write:false,minify:true}).outputFiles[0].text;
  write('bridge/bridge-actions.js',adapter);
- const preload='<link rel="modulepreload" href="./bridge-actions.js"><link rel="preload" href="./agent-manifest.json" as="fetch" crossorigin="anonymous">';
- // The script is the exact official bundle, authorized by its content hash.
- // Never insert user data, answers or record payloads in the frame.
- write('bridge/action-bridge.html',page.replace(tag,()=>preload+'<script type="module">'+runtime+'</script>'));
+ // Resolve just the archive's own static manifest and adapter at build time.
+ // Fail closed on SDK drift. Keep the official registry, caller check, scoped
+ // URL validation and message protocol. No record or grant goes in this file.
+ const dir='agent/vendor/runtime/';
+ const source=read(dir+'action-transport.js');
+ const load='await import(sameOriginAsset(scope.base, path))';
+ const config='await fetch(`${base}/agent-manifest.json`)';
+ if(source.split(load).length!==2||source.split(config).length!==2)throw Error('Unexpected SDK loader');
+ const packed=source.replace(load,'embedded(sameOriginAsset(scope.base, path))')
+  .replace(config,()=> 'Response.json('+JSON.stringify(manifest)+')');
+ const contents=`import * as adapter from '${process.cwd()}/${out}bridge/bridge-actions.js';
+ function embedded(url){
+  if(url!==new URL('./bridge-actions.js',location.href).href)throw Error('Unexpected bridge path');
+  return adapter;
+ }
+ ${packed}
+ ${read(dir+'action-bridge.js').replace('import { serveActionBridge } from "./action-transport.js";','')}`;
+ const runtime=buildSync({stdin:{contents,resolveDir:process.cwd()+'/'+dir},bundle:true,
+  format:'esm',target:'es2022',write:false,minify:true}).outputFiles[0].text;
+ if(page.split(tag).length!==2||/<\/script/i.test(runtime))throw Error('Unexpected bridge entry');
+ write('bridge/action-bridge.html',page.replace(tag,()=>'<script type="module">'+runtime+'</script>'));
  return createHash('sha256').update(runtime).digest('base64');
 }
 // The archive publishes one public sample on its existing manifest response.
@@ -53,11 +69,10 @@ function headers(home,network,frameHash,preview){
  for(const p of ['/','/index','/index.html',...(home?['/Field-Atlas','/Field-Atlas.html','/trial','/trial.html']:[])])rules.push(p+'\n  Content-Security-Policy: '+root);
  if(!home)for(const p of ['/embed','/embed.html'])rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors "+reader+"; base-uri 'none'; form-action 'none'");
  const scripts=home?"'self'":"'self' 'sha256-"+frameHash+"'";
- const bridgeModule=home?'/runtime/action-bridge.js':'/bridge/bridge-actions.js';
  for(const p of ['/bridge/action-bridge','/bridge/action-bridge.html']){
   rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src "+scripts+"; connect-src 'self'; frame-ancestors "+(home?"'none'":reader)+"; base-uri 'none'; form-action 'none'"+
-   (home?'':'\n  Cache-Control: '+frameCache)+
-   '\n  Link: <'+bridgeModule+'>; rel=modulepreload, </bridge/agent-manifest.json>; rel=preload; as=fetch; crossorigin=anonymous');
+   (home?'\n  Link: </runtime/action-bridge.js>; rel=modulepreload, </bridge/agent-manifest.json>; rel=preload; as=fetch; crossorigin=anonymous':
+    '\n  Cache-Control: '+frameCache));
  }
  const all=rules.join('\n\n')+'\n';
  if(all.split('\n').some(l=>l.length>2000))throw Error('Header line too long');

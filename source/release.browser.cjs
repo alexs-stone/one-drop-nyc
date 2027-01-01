@@ -130,7 +130,7 @@ async function switchCases(browser){
   console.log('city-isolation PASS · drafts, delayed reply, outgoing history, local removal, global removal, independent errors');
  }finally{resume.resolve();await p.close()}
 }
-async function test(browser,mode){
+async function test(browser,mode,persistent=false){
  const {gateway}=await import('../deploy/gateway/request.mjs');
  const {checkAnswer,lacksBayFacts}=await import('./four-evidence.mjs');
  const p=await browser.newPage({...(live&&process.env.OD_VIDEO?{recordVideo:{dir:process.env.OD_VIDEO,size:{width:1400,height:930}}}:{}),viewport:speedOnly&&process.argv.includes('--phone')?{width:390,height:844}:{width:1400,height:930},serviceWorkers:'block',reducedMotion:'reduce'});
@@ -190,7 +190,17 @@ async function test(browser,mode){
    row.previewVisible=visible;
    if(process.env.OD_PREVIEW_SHOT)await p.screenshot({path:process.env.OD_PREVIEW_SHOT});
    assert(visible,'Waiting for synthesis should show all verified records in the viewport');
-   await p.click('#receiptDesk summary');
+   assert(await p.isVisible('#investigationWait'));
+   assert.match(await p.innerText('#investigationWait time'),/\d+s/);
+   assert.equal(await p.innerText('#investigationWait button'),'Inspect');
+   const count=row.calls.length;
+   await p.click('#investigationWait button');
+   await p.selectOption('#receiptDesk select','rain');
+   assert.match(await p.innerText('#receiptDesk output'),/JFK/);
+   assert(await p.isHidden('#receiptDesk button'));
+   await p.selectOption('#receiptDesk select','drain');
+   assert.equal((await p.innerText('#receiptDesk p')).match(/CB\d{6}/g)?.length,10);
+   assert.equal(row.calls.length,count);
    await p.selectOption('#receiptDesk select','street');
    assert.match(await p.innerText('#receiptDesk output'),/56.01 cm/);
    await p.click('#receiptDesk button');assert.match(await p.innerText('#receiptDesk p'),/54.31 cm/);
@@ -237,9 +247,9 @@ async function test(browser,mode){
    if(req.method()!=='GET')throw Error('Unexpected operation');
    if(id!=='lab'){
     if(!scope.has(id))throw Error('Unapproved contact '+id);
-    if(delayedBridge&&id==='drain'&&u.pathname==='/bridge/action-bridge.html'&&++bridgeLoads===2){
+    if(delayedBridge&&id==='drain'&&u.pathname==='/bridge/action-bridge.html'&&++bridgeLoads>=2&&(persistent||bridgeLoads===2)){
      // Reproduce a slow second handshake. The first frame advertised the catalog.
-     await pause(11000);
+     await pause(15500);
      return r.abort().catch(()=>{});
     }
     if(delayedBridge&&u.pathname==='/cases.json'){
@@ -382,7 +392,18 @@ async function test(browser,mode){
    const text=await send(q);
    row.active=await p.evaluate(()=>window.atlas.snapshot().read.sort());
    if(delayedBridge){
-    assert.deepEqual(row.active,['rain']);assert.equal(bridgeLoads,2);
+    row.recovery=persistent?'manual':'automatic';
+    assert.equal(bridgeLoads,3);
+    assert.equal(await p.isVisible('#investigationWait'),false);
+    if(!persistent){
+     assert.deepEqual(row.active,['drain','rain']);
+     assert.equal(await p.locator('#recordFallback button').count(),0);
+     assert.equal(row.reads.filter(r=>r.id==='drain').length,1);
+     assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),2);
+     assert.match(await p.textContent('#turnProgress [data-archive=drain]'),/recovered/);
+     assert.equal(manualReads,0);row.passed=true;return;
+    }
+    assert.deepEqual(row.active,['rain']);
     assert.equal(manualReads,0);
     const count=row.calls.length,granted=await p.locator('#permissions button').count();
     const recover=p.locator('#recordFallback button');
@@ -571,8 +592,23 @@ async function sampleCheck(browser,mode){
    const r=el.getBoundingClientRect();
    return el.contains(document.elementFromPoint(r.left+8,r.top+4));
   }));
+  if(mode==='accepted'){
+   const control=p.locator('#investigationWait button');
+   assert.equal(await control.innerText(),'Explore map');
+   await control.click();
+   assert(await p.isHidden('#investigator'));
+   assert.equal(await p.getAttribute('#askDrop','data-pending'),'0/4');
+   assert.equal(calls.length,0);
+  }
   resume();
   await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+  if(mode==='accepted'){
+   assert(await p.isHidden('#investigator'));
+   assert.equal(await p.getAttribute('#askDrop','data-ready'),'true');
+   await p.click('#askDrop');
+   assert.equal(await p.getAttribute('#askDrop','data-ready'),null);
+   assert(await p.isHidden('#investigationWait'));
+  }
   assert.equal(await sample.count(),0);
   assert.equal(calls.length,grants.size+1);
   assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),grants.size);
@@ -672,7 +708,7 @@ async function firstVisit(browser){
    return;
   }
   if(process.argv.includes('--entry-only')){assert(!published&&!replay);await firstVisit(browser);return}
-  if(bridgeTest){await test(browser,'hk');return}
+  if(bridgeTest){await test(browser,'hk');await test(browser,'hk',true);return}
   if(speedOnly){await test(browser,'full');return}
   if(!live&&!replay&&!process.argv.includes('--city-only'))await slowManualAndTrial(browser);
   if(process.argv.includes('--trial-only'))return;

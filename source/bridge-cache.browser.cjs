@@ -30,11 +30,19 @@ function asset(id,file){return fs.readFileSync(path.join(root,id,file),'utf8')}
    }
    hits.push(file);
    const content=asset('bay',file).replaceAll(lab,parent);
+   const digest=html=>require('node:crypto').createHash('sha256').update(html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]).digest('base64');
    for(const block of asset('bay','_headers').replaceAll(lab,parent).trim().split('\n\n')){
     const [rule,...lines]=block.split('\n');
     if(rule===file||rule==='/*')for(const line of lines){
      const i=line.indexOf(':');
-     res.setHeader(line.slice(0,i).trim(),line.slice(i+1).trim());
+     let value=line.slice(i+1).trim();
+     if(file.endsWith('.html')&&value.includes('sha256-')){
+      // Verify the shipped hash before replacing the allowlisted host in this fixture.
+      const original=digest(asset('bay',file));
+      assert(value.includes('sha256-'+original));
+      value=value.replace(original,digest(content));
+     }
+     res.setHeader(line.slice(0,i).trim(),value);
     }
    }
    res.setHeader('Content-Type',file.endsWith('html')?'text/html':file.endsWith('json')?'application/json':'text/javascript');
@@ -70,7 +78,7 @@ function asset(id,file){return fs.readFileSync(path.join(root,id,file),'utf8')}
    await p.close();
    assert.equal(hits.filter(f=>f==='/record.json').length,2);
    if(!process.env.BRIDGE_ROOT)for(const f of ['/bridge/action-bridge.html','/bridge/agent-manifest.json','/bridge/bridge-actions.js']){
-    assert.equal(hits.filter(x=>x===f).length,1,f+' did not reuse the static response');
+    assert.equal(hits.filter(x=>x===f).length,f.endsWith('.html')?1:0,f+' unexpected bridge request count');
    }
    results.push({spans,hits:[...hits]});
   }

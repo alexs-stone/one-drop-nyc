@@ -1,4 +1,4 @@
-import {journal,mountLedger,guidedRunner} from './journal.mjs';
+import {journal,mountLedger,guidedRunner,explicitLookup} from './journal.mjs';
 import * as guardrails from './claim-guard.mjs';
 
 const by=id=>document.getElementById(id);
@@ -188,6 +188,10 @@ async function mount(){
     hint.textContent='Apply one reversible change, then ask Rain and Inlets together. Edit for open planning.';
     return;
    }
+   if(city==='ny'&&explicitLookup(value)&&!window.dropPeer?.label()){
+    hint.textContent='City Records + Infrastructure · two agents in parallel, local calculation.';
+    return;
+   }
    hint.textContent=value?(guided&&value===question?'Four reads first · AI compares replies. Edit for open planning.':'Agent picks sources · review before sending'):'Draft only · review before sending';
   }
   const drafts=new Map();
@@ -202,7 +206,8 @@ async function mount(){
    fieldDraft=null;
    if(field&&(sample!==field||field.applied||city!=='ny'||activeTurnStale||engine.agentRunner||window.dropPeer?.label()))
     throw Error('The scene or question changed. Reopen the cell to review a new test.');
-   const usePlan=!!field||guided&&q===question&&city==='ny'&&!engine.agentRunner;
+   const lookup=!field&&city==='ny'&&!engine.agentRunner&&!activeTurnStale&&!window.dropPeer?.label()&&explicitLookup(q);
+   const usePlan=!!field||lookup||guided&&q===question&&city==='ny'&&!engine.agentRunner;
    guided=false;
    log.route(usePlan);
    if(!usePlan){
@@ -211,7 +216,7 @@ async function mount(){
     try{return await runTurn(q,options)}finally{selection.hidden=true}
    }
    const previous=engine.agentRunner;
-   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale&&!options?.signal?.aborted,field);
+   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale&&!options?.signal?.aborted,field,lookup);
    try{
     const result=await runTurn(q,options);
     // Undo and navigation remain available while the archives answer.
@@ -304,7 +309,7 @@ async function mount(){
   wireDiscovery?.(engine,id=>!activeTurnStale&&permissions.has(id)&&log.canRead(id),window,(id,sample,turn)=>{
    if(city==='ny'&&!activeTurnStale&&engine.agentRunner===activePlan&&activePlan&&permissions.has(id))
     log.preview(id,sample,turn);
-  });
+  },(id,stage,turn)=>{if(!activeTurnStale&&permissions.has(id))log.recover(id,turn)});
   function resetConversation(){
    engine.consent.clear();
    permissions.clear();render();syncPerms();

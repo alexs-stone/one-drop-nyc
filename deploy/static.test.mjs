@@ -23,12 +23,17 @@ for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
  assert(head.includes("worker-src 'none'"));assert(head.includes('Referrer-Policy: no-referrer'));
  for(const path of ['/bridge/action-bridge','/bridge/action-bridge.html']){
   const rule=head.split('\n\n').find(s=>s.startsWith(path+'\n'));
-  assert(rule.includes('</bridge/agent-manifest.json>; rel=preload; as=fetch; crossorigin=anonymous'));
+  if(home)assert(rule.includes('</bridge/agent-manifest.json>; rel=preload; as=fetch; crossorigin=anonymous'));
   if(!home){
    const html=read(id,'bridge/action-bridge.html');
-   const runtime=read(id,'runtime/action-bridge.js');
-   assert(html.includes('<script type="module">'+runtime+'</script>'));
-   assert(!html.includes('record.json'));
+   const scripts=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
+   assert.equal(scripts.length,1);
+   const runtime=scripts[0][1];
+   assert(!rule.includes('rel=preload')&&!rule.includes('rel=modulepreload'));
+   assert(runtime.includes('nsdeploy-actions-v1')&&runtime.includes(JSON.stringify(reader)));
+   assert(runtime.includes('/record.json')&&runtime.includes('no-store'));
+   assert(!runtime.includes(JSON.stringify(json('record.json').payload)));
+   assert(!/CB\d{6}|10:28:44|1\.57886|204\.5/.test(runtime));
    assert(rule.includes("'sha256-"+createHash('sha256').update(runtime).digest('base64')+"'"));
    assert(!rule.includes('unsafe-inline'));
    assert(rule.includes('private, max-age=60, must-revalidate'));

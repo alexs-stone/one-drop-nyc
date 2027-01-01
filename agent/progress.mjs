@@ -94,3 +94,33 @@ export function receiptLine(id, receipt) {
   return '2024 sample max · ' + value + unit + ' · ' + time + ' EDT' +
     (prior ? ' / 2023 · ' + prior.value + unit + ' · ' + prior.at : '');
 }
+
+export function waitStatus(current, recovering = [], seconds = 0) {
+  const blank = { label: '', detail: '' };
+  if (!current?.turn || current.done) return blank;
+
+  const rows = Object.entries(current.rows ?? {});
+  if (!rows.length) return { label: 'Planning', detail: 'Choosing sources for this question.' };
+
+  const reconnecting = rows.find(([id, item]) =>
+    item?.state === 'allow' && Array.isArray(recovering) && recovering.includes(id));
+  let status;
+  if (rows.some(([, item]) => ['plan','ask'].includes(item.state))) {
+    status = { label: 'Review access', detail: 'Review each source before it connects.' };
+  } else if (reconnecting) {
+    status = { label: 'Waiting for a record', detail: 'One automatic retry used. Other sources stay available.' };
+  } else if (rows.some(([, item]) => item?.state === 'fail')) {
+    status = { label: 'Archive unavailable', detail: 'Only verified replies can support this answer.' };
+  } else if (rows.some(([, item]) => item?.state === 'record')) {
+    status = { label: 'Record available', detail: 'Review the data while the agents reply.' };
+  } else if (rows.some(([, item]) => item?.state === 'allow')) {
+    status = { label: 'Reading archives', detail: 'Waiting for the approved sources.' };
+  } else if (rows.some(([, item]) => item?.state === 'answer')) {
+    status = { label: 'Finalizing', detail: 'Organizing the final response.' };
+  } else {
+    status = { label: 'Checking access', detail: 'Excluded sources will stay out of the answer.' };
+  }
+
+  if (seconds >= 15) status.detail += ' You can keep exploring.';
+  return status;
+}

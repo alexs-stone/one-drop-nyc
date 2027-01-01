@@ -9,17 +9,67 @@ export function discoveryTransport(sites, send, Bridge) {
   // validated. Overlap its handshake with archive planning, never a data read.
   const prepared=new Map();
   let run;
-  function discard(id){
-    const entry=prepared.get(id);
-    if(entry){prepared.delete(id);entry.client.dispose()}
+  let recovered = new Set();
+
+  function frame(site) {
+    const client = new Bridge(site.origin + '/bridge/action-bridge.html', site.name);
+    const lifetime = new AbortController();
+    return {
+      client,
+      signal: lifetime.signal,
+      close() {
+        if (lifetime.signal.aborted) return;
+        lifetime.abort();
+        client.dispose();
+      }
+    };
   }
-  function prepare(job){
-    const {site,turn,approved}=job;
-    if(!turn||turn!==run||!approved(site.id)||prepared.has(site.id))return;
-    const client=new Bridge(site.origin+'/bridge/action-bridge.html',site.name);
-    const entry={client,turn,ready:client.connect(false)};
-    prepared.set(site.id,entry);
-    entry.ready.catch(()=>{if(prepared.get(site.id)===entry)discard(site.id)});
+
+  async function connect(owner, popup, timeout, afterConnect) {
+    const deadline = new AbortController();
+    const signal = AbortSignal.any([owner.signal, deadline.signal]);
+    const message = popup ? 'Archive manual window timed out.' : 'Archive bridge handshake timed out.';
+    const timer = setTimeout(() => deadline.abort(Error(message)), timeout);
+    let abort;
+    try {
+      signal.throwIfAborted();
+      const interrupted = new Promise((_, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener('abort', abort, {once:true});
+      });
+      const connecting = (async () => {
+        await owner.client.connect(popup, signal);
+        signal.throwIfAborted();
+        return afterConnect?.();
+      })();
+      const result = await Promise.race([interrupted, connecting]);
+      signal.throwIfAborted();
+      return result;
+    } catch (error) {
+      owner.close();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      if (abort) signal.removeEventListener('abort', abort);
+    }
+  }
+
+  function discard(id) {
+    const entry = prepared.get(id);
+    if (!entry) return;
+    prepared.delete(id);
+    entry.owner.close();
+  }
+
+  function prepare(job) {
+    const {site,turn,approved} = job;
+    if (!turn || turn !== run || job.controller.signal.aborted ||
+        !approved(site.id) || prepared.has(site.id)) return;
+    const owner = frame(site);
+    const ready = connect(owner, false, 4500);
+    // Keep a failed handshake available for the reader to recover on demand.
+    ready.catch(() => {});
+    prepared.set(site.id, {owner, turn, ready});
   }
   function stop(job, finished = true) {
     job.controller.abort();
@@ -32,11 +82,13 @@ export function discoveryTransport(sites, send, Bridge) {
     for (const [controller,key] of readers) if (!id || key===id) controller.abort();
     for (const job of active.values()) if (!id || job.site.id === id) stop(job, false);
   }
-  function bind(engine, approved, lifecycle = window, preview) {
+  function bind(engine, approved, lifecycle = window, preview, onRecover) {
     let turn;
     engine.trace.addEventListener('event', ({detail: span}) => {
       if (span.kind === 'run' && (span.phase === 'start' || span.phase === 'end')) {
+        if (span.phase === 'end' && span.id !== run) return;
         run=span.phase==='start'?span.id:null;
+        recovered = new Set();
         for(const key of prepared.keys())discard(key);
         for (const controller of readers.keys()) controller.abort();
         for (const job of active.values()) if (span.phase === 'start' || job.turn === span.id) stop(job, false);
@@ -54,7 +106,7 @@ export function discoveryTransport(sites, send, Bridge) {
           stop(prior, false);
         }
       } else if (span.phase === 'start' && approved(site.id)) {
-        active.set(site.origin, {site, turn, registry:engine.actions, preview, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
+        active.set(site.origin, {site, turn, registry:engine.actions, preview, onRecover, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
       } else if (span.phase === 'end' && prior?.spans.delete(span.id) && !prior.spans.size) {
         stop(prior);
       }
@@ -63,44 +115,104 @@ export function discoveryTransport(sites, send, Bridge) {
       lifecycle.addEventListener(event, cancel);
     }
   }
-  // The SDK's high-level discovery has no cancellation hook. Use its public
-  // client directly for these four read-only bridges. Each call owns a fresh
-  // client and port. A cancelled connection cannot open a fallback window.
-  async function exchange(site, approved, signal, operation, payload) {
-    const entry=operation==='execute'&&prepared.get(site.id);
-    if(entry)prepared.delete(site.id);
-    const client=entry?entry.client:new Bridge(site.origin+'/bridge/action-bridge.html',site.name);
-    const close=()=>client.dispose();
-    const check=()=>{
-      if(signal.aborted||!approved(site.id)||(entry&&entry.turn!==run))throw Error('Archive permission ended.');
+  async function exchange(site, approved, signal, operation, onRecover, payload) {
+    const turn = run;
+    const budget = recovered;
+    const check = () => {
+      if (signal.aborted || budget !== recovered || !approved(site.id))
+        throw Error('Archive permission ended.');
     };
-    signal.addEventListener('abort',close,{once:true});
-    try{
+    check();
+    const entry = operation === 'execute' ? prepared.get(site.id) : null;
+    if (entry && entry.turn !== turn) throw Error('Archive permission ended.');
+    if (entry) prepared.delete(site.id);
+    let owner = entry?.owner ?? frame(site);
+    const close = () => owner.close();
+
+    async function reconnect(popup, timeout, afterConnect) {
       check();
-      try{await (entry?entry.ready:client.connect(false,signal))}
-      catch(error){
-        check();
-        if(operation!=='catalog')throw error;
-        await client.connect(true,signal);
-      }
+      owner = frame(site);
+      return connect(owner, popup, timeout, afterConnect);
+    }
+
+    async function sendRequest() {
       check();
-      const result=await client.request(operation,payload);
+      const result = await owner.client.request(operation, payload);
       check();
       return result;
-    }finally{
-      signal.removeEventListener('abort',close);
+    }
+
+    signal.addEventListener('abort', close, {once:true});
+    try {
+      try {
+        await (entry ? entry.ready : connect(owner, false, 4500));
+      } catch (error) {
+        check();
+        let failed = true;
+        let failure = error;
+        if (turn != null && !budget.has(site.id)) {
+          budget.add(site.id);
+          onRecover?.(site.id, operation, turn);
+          try {
+            await reconnect(false, 10000);
+            failed = false;
+          } catch (retryError) {
+            check();
+            failure = retryError;
+          }
+        }
+        if (failed) {
+          if (operation !== 'catalog') throw failure;
+          return await reconnect(true, 12000, sendRequest);
+        }
+      }
+      return await sendRequest();
+    } catch (error) {
+      check();
+      throw error;
+    } finally {
+      signal.removeEventListener('abort', close);
       close();
     }
   }
-  function reader(site,approved){
+
+  function reader(site, approved, onRecover) {
     return async (args,{requestId,signal,slyData})=>{
       const controller=new AbortController();
       readers.set(controller,site.id);
       try{
         const cancel=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
-        return await exchange(site,approved,cancel,'execute',{name:'read_record',args,requestId,slyData:slyData||{}});
+        return await exchange(site,approved,cancel,'execute',onRecover,{name:'read_record',args,requestId,slyData:slyData||{}});
       }finally{readers.delete(controller)}
     };
+  }
+  // Only restart a failed, anonymous public metadata GET. Never replay
+  // actions, records or provider traffic. Share the single retry with frames.
+  async function metadata(job, url, options) {
+    const budget = recovered;
+    for (let attempt=0; ; attempt++) {
+      const deadline=new AbortController();
+      const timer=setTimeout(()=>deadline.abort(new DOMException('Metadata timeout','TimeoutError')),attempt?10000:5500);
+      const signal=AbortSignal.any([options.signal,deadline.signal]);
+      let response;
+      try {
+        response=await send(url,{...options,priority:'high',signal});
+        if(![408,502,503,504].includes(response.status))return response;
+      } catch (error) {
+        if(options.signal.aborted || !(error instanceof TypeError || error.name==='TimeoutError'))throw error;
+      } finally {clearTimeout(timer)}
+      if(options.signal.aborted || !job.approved(job.site.id) || budget!==recovered)
+        throw Error('Archive permission ended.');
+      if(!job.turn || job.turn!==run || budget.has(job.site.id)){
+        if(response)return response;
+        throw Error('Archive metadata unavailable.');
+      }
+      budget.add(job.site.id);
+      response?.body?.cancel().catch(()=>{});
+      job.onRecover?.(job.site.id,'metadata',run);
+      if(options.signal.aborted || !job.approved(job.site.id) || budget!==recovered)
+        throw Error('Archive permission ended.');
+    }
   }
   function request(input, init) {
     // The runtime uses string URLs, GET and credentials:omit for these files.
@@ -119,9 +231,9 @@ export function discoveryTransport(sites, send, Bridge) {
     const options = {credentials:'omit', redirect:'error', signal:job.controller.signal};
     if (u.pathname === '/agent-manifest.json' && !job.started) {
       job.started = true;
-      const manifest = send(input, options);
+      const manifest = metadata(job,input,options);
       for (const file of [network, '/links.json']) {
-        const task = send(u.origin + file, file === network ? options : {...options,cache:'no-store'});
+        const task = metadata(job,u.origin + file, file === network ? options : {...options,cache:'no-store'});
         // A later step may never run if the manifest fails. Retain the original
         // rejection for the caller, without an unhandled rejection on cancellation.
         task.catch(() => {});
@@ -138,7 +250,7 @@ export function discoveryTransport(sites, send, Bridge) {
       const registry = job.registry;
       // Only metadata is eligible for reuse. Never cache a grant or a read.
       const catalog = registry.remoteLoads?.has(key) ? null :
-        exchange(job.site,job.approved,job.controller.signal,'catalog');
+        exchange(job.site,job.approved,job.controller.signal,'catalog',job.onRecover);
       catalog?.catch(()=>{});
       return manifest.then(async response=>{
         if (!response.ok) return response;
@@ -163,7 +275,7 @@ export function discoveryTransport(sites, send, Bridge) {
             throw Error('Unexpected archive catalog.');
           // The bridge itself filters callerOrigins before sending the catalog
           // and checks it again when executing. The wire format omits that list.
-          registry.register(scope,definition,reader(job.site,job.approved));
+          registry.register(scope,definition,reader(job.site,job.approved,job.onRecover));
           // Reuse the SDK's successful load for this exact origin and network.
           (registry.remoteLoads??=new Map()).set(key,Promise.resolve());
           registry.onChange?.();
