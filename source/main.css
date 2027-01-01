@@ -650,3 +650,53 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
 #details:has(#pairedDepth) h3{font-size:21px;line-height:1.2;margin:4px 0}
 .sampleLag{font-size:12px;font-weight:600;color:#105b53}
 @media(max-width:365px){#journey{gap:5px}#scaleName{min-width:85px}.zoomHint{font-size:10px}#journey .zoomHint svg{display:none}}
+
+/* Start with one question. Place the three different clocks behind a disclosure. */
+#caseLead{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
+#caseLead>div:first-child{flex:1 1 auto;min-width:0}
+#caseLead .caseActions{display:flex;align-items:center;gap:6px}
+#caseLead .caseActions button{background:transparent;color:#f7faf4;border:1px solid #85b6ac;min-height:38px}
+#caseLead .caseActions button:hover,#caseLead .caseActions button[aria-expanded=true]{background:#235f5b}
+#caseLead .caseActions #openInquiry{background:#ffdfae;border-color:#ffdfae;color:#153f38}
+#caseLead .caseActions #openInquiry:hover{background:#fff0d7}
+#caseMore::after{content:' ＋'}
+#caseMore[aria-expanded=true]::after{content:' −'}
+#caseExtra:not([hidden]){display:flex;flex:1 0 100%;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #407471;padding-top:9px}
+#caseExtra #depthCompare{width:auto;flex:1 1 auto}
+#caseExtra #depthCompare button:first-child{padding-left:0;border:0}
+#caseLead #leadChallenge{width:auto;margin-top:5px}
+@media(max-width:790px){
+ #caseLead{display:block}
+ #caseLead>div:first-child{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;margin-bottom:7px}
+ #caseLead>div:first-child span{font-size:11px}
+ #caseLead #leadChallenge{margin:0;font-size:12px}
+ #caseLead .caseActions{width:100%}
+ #caseLead .caseActions button{flex:1;padding:0 4px;font-size:12px}
+ #caseLead .caseActions #caseMore{flex:1.18}
+ #caseExtra:not([hidden]){display:block;margin-top:8px}
+ #caseExtra #depthCompare{margin:0 0 7px;grid-template-columns:1fr 1.14fr 1fr}
+}
+@media(max-width:380px){
+ #caseLead .caseActions button{font-size:10.5px;min-height:35px}
+ #caseLead strong{font-size:18px}
+}
+#network #tryPhase,#network .phaseAdjust button{border:1px solid #81afa0;background:#fcfffa;color:#12584e;border-radius:16px;min-height:32px;padding:5px 10px;font-size:12px}
+#phasePanel{margin-top:10px;padding:10px;border-radius:10px;background:#fffef6;border:1px solid #c6dad1}
+#phasePanel .phaseTitle,#phasePanel .phaseAdjust{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#phasePanel .phaseTitle label{margin:0}
+#phasePanel output{font:14px var(--mono)}
+#phasePanel #phase{width:0;flex:1;accent-color:#11635b;min-height:34px}
+#network .phaseAdjust button{width:34px;font-size:16px;padding:3px}
+#network .phaseAdjust button:disabled{opacity:.46}
+#phaseResult{font:20px/1.14 var(--serif);margin:7px 0;color:#0b645b}
+#phaseResult[data-flip=true]{color:#983f19}
+#phaseBand{display:flex;gap:3px;margin:12px 0 9px}
+#phaseBand i{flex:1;height:13px;border-radius:2px;background:#95a99e}
+#phaseBand .street{background:#12665b}
+#phaseBand .bay{background:#b95724}
+#phaseBand .selected{outline:2px solid #152820;outline-offset:2px}
+#phaseLegend{font-size:12px;font-weight:600;margin-bottom:4px}
+#phaseResult small{display:block;font:12px/1.5 Geist,system-ui;color:#49605b;margin-top:3px}
+#network #cadenceBox>label{margin-bottom:6px}
+#phaseLegend::before{content:'● ';color:#12665b}
+#phaseLegend span::before{content:'● ';color:#b95724}

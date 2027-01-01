@@ -1,3 +1,4 @@
+import {restrictedClock,windowOrder} from './intent.mjs';
 export {guidedRunner} from './guided.mjs';
 import {experimentScope,scopeLimit,timingRisk,requestedTest,runTest,explainTest,auditSamples,wantsAudit,auditPrompt} from './sensitivity.mjs';
 import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';
@@ -24,6 +25,52 @@ export function nextCheck(text){
  return {clean:marked?clean:source,recommendation,marked};
 }
 
+// Always scoped to snapshots of the current, accepted bridge receipts.
+// An exploratory read must not change a pending answer, grant or scene.
+function receiptDesk(box){
+ const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text||'';return n};
+ const desk=el('details'),label=el('summary','Inspect readings · local only');
+ desk.id='receiptDesk';desk.hidden=true;
+ const choose=el('select'),slider=el('input'),value=el('output'),trial=el('button'),note=el('p');
+ slider.type='range';slider.min='0';slider.step='1';slider.ariaLabel='Reading number';
+ choose.ariaLabel='Inspect archive';trial.type='button';
+ desk.append(label,choose,slider,value,trial,note);box.append(desk);
+ let active={},turn,omitted=false;
+ function show(){
+  const id=choose.value,rows=active[id]?.points;
+  if(!rows?.length)return;
+  const i=Number(slider.value),[at,n]=rows[i];
+  slider.style.setProperty('--fraction',100*i/(rows.length-1)+'%');
+  value.textContent='#'+(i+1)+' / '+rows.length+' · '+at+' EDT · '+(id==='street'?n.toFixed(2)+' cm':n+' m NAVD88');
+  slider.setAttribute('aria-valuetext',value.textContent);
+  trial.textContent=omitted?'Restore reading':'Test without this reading';
+  const kept=omitted?rows.filter((_,index)=>index!==i):rows;
+  const [time,max]=kept.reduce((a,b)=>a[1]>=b[1]?a:b);
+  note.textContent=(omitted?'Test copy':'Full archive')+' · highest '+(id==='street'?max.toFixed(2)+' cm':max+' m NAVD88')+' at '+time+' EDT. The AI answer is unaffected.';
+ }
+ function reset(){
+  const points=active[choose.value].points;
+  slider.max=String(points.length-1);
+  slider.value=String(points.reduce((i,p,j)=>points[i][1]>=p[1]?i:j,0));
+  omitted=false;show();
+ }
+ choose.onchange=reset;slider.oninput=()=>{omitted=false;show()};
+ trial.onclick=()=>{omitted=!omitted;show()};
+ return (records,currentTurn)=>{
+  const ids=['street','bay'].filter(id=>records[id]?.points?.length>1);
+  if(!ids.length){
+   active={};turn=null;desk.hidden=true;desk.open=false;choose.replaceChildren();slider.value=slider.max='0';
+   slider.removeAttribute('aria-valuetext');value.textContent=trial.textContent=note.textContent='';return;
+  }
+  const previous=choose.value,keep=turn===currentTurn&&ids.includes(previous)&&active[previous]===records[previous];
+  if(keep&&ids.length===Object.keys(active).length&&ids.every(id=>active[id]===records[id]))return;
+  active=Object.fromEntries(ids.map(id=>[id,records[id]]));turn=currentTurn;desk.hidden=false;
+  choose.replaceChildren(...ids.map(id=>new Option(labels[id],id)));
+  if(keep)choose.value=previous;
+  else reset();
+ };
+}
+
 export function journal(engine,stations,local){
  const byHost=new Map(stations.map(([id,o])=>[new URL(o).host,id]));
  const messages=document.getElementById('ns-msgs');
@@ -41,7 +88,7 @@ export function journal(engine,stations,local){
    return completedAudit?{ok:true,comparison:completedAudit.text}:null;
   }
   const ask=requestedTest(question);
-  if(!ask||ask.station!==args?.station||ask.sample!==args?.sample)return null;
+  if(!ask?.station||ask.station!==args?.station||ask.sample!==args?.sample)return null;
   const result=runTest(v.records,args);
   return result?{ok:true,comparison:explainTest(result)}:null;
  }
@@ -50,6 +97,11 @@ export function journal(engine,stations,local){
   recommendation=next;
   const v=snapshot(),request=requestedTest(q);
   if(city==='ny'&&(request||wantsAudit(q))){
+   if(request?.invalid||request&&wantsAudit(q))return 'Please give one sample number, or two explicit samples to omit together. No test was run.';
+   if(restrictedClock(q)&&!window.dropTurnCityStale?.()&&!v.requests.some(r=>r.state!=='answer')){
+    const limited=!request&&windowOrder(v.records,q,true);
+    if(limited)return limited;
+   }
    const scope=experimentScope(q);
    if(scope!=='series')return scopeLimit(scope,window.dropTurnCityStale?.()?[]:v.pairs);
    if(window.dropTurnCityStale?.()||v.requests.some(r=>r.state!=='answer')||!v.records.street||!v.records.bay)
@@ -63,7 +115,7 @@ export function journal(engine,stations,local){
   }
   if(request&&city==='ny'&&!v.requests.some(r=>r.state!=='answer')){
    const r=runTest(v.records,request);
-   if(r&&!window.dropTurnCityStale?.())window.dispatchEvent(new CustomEvent('drop:rechecked',{detail:r.omitted}));
+   if(r?.omitted&&!window.dropTurnCityStale?.())window.dispatchEvent(new CustomEvent('drop:rechecked',{detail:r.omitted}));
    return r?'App check · current receipts only\n'+explainTest(r):'Two fresh records and a valid sample number are required for this test.';
   }
   return checkedReport(v,q,clean,city)||(marked?clean||evidenceText(v)||'No verified result this turn.':'');
@@ -73,6 +125,11 @@ export function journal(engine,stations,local){
  const records=new Map();
  const snapshot=(provisional=false)=>{
   const v=ledger(current?.rows,records,provisional);
+  if(restrictedClock(question)||requestedTest(question)?.samples){
+   v.pairs=[];v.comparison=[];v.hypothesis='';
+   v.limits=['Full archive peaks are not a comparison for this selection.'];
+   return v;
+  }
   if(!summaryTurn())return v;
   v.pairs=v.pairs.filter(p=>p.year===2023);
   v.comparison=v.pairs.map(p=>'29 Sep 2023 · '+Math.abs(p.deltaSeconds)+' s · '+(p.deltaSeconds>0?'bay first':p.deltaSeconds<0?'street first':'tie'));
@@ -145,7 +202,11 @@ export function journal(engine,stations,local){
  box.append(title,list);
  document.querySelector('#agent-app [data-ns-slot="chat"]').before(box);
  const panel=document.getElementById('investigator');
- let shown=false,onChange;
+ let shown=false,onChange,guided=false;
+ const inspect=window.atlas?receiptDesk(box):null;
+ const purposes={street:'Check street depth',bay:'Check bay level',rain:'Check daily rain',drain:'Check inlet locations'};
+ const clearDesk=()=>inspect?.({},null);
+ if(inspect)addEventListener('drop:city',clearDesk);
  function reveal(rows){
   // Reveal receipts once, after decisions. Leave the document, input focus,
   // unresolved action cards and any subsequent manual scrolling alone.
@@ -169,10 +230,19 @@ export function journal(engine,stations,local){
    title.dataset.firstReceiptMs=String(Math.round(firstReceipt));
    if(current.done)title.textContent+=' · first record '+(firstReceipt/1000).toFixed(1)+'s';
   }else delete title.dataset.firstReceiptMs;
+  const ny=window.atlas?.city==='ny'&&!window.dropTurnCityStale?.();
+  if(ny&&rows.length){
+   title.textContent=(guided?'Guided · ':'Agent selected · ')+title.textContent;
+   box.dataset.route=guided?'guided':'agent';
+  }else delete box.dataset.route;
   list.replaceChildren(...rows.map(([id,{state,summary}])=>{
    const row=document.createElement('div'),label=document.createElement('b'),status=document.createElement('span');
    label.textContent=labels[id];status.textContent=states[state];row.dataset.state=state;row.dataset.archive=id;
    row.append(label,status);
+   if(ny){
+    const purpose=document.createElement('small');purpose.className='roleHint';purpose.textContent=' · '+purposes[id];
+    row.append(purpose);
+   }
    const line=receipts.get(id);
    if(line&&!current.done){
     const preview=document.createElement('p');preview.className='receiptLine';preview.textContent=line;row.append(preview);
@@ -200,6 +270,7 @@ export function journal(engine,stations,local){
    note.textContent='Preliminary · '+preview.limits[0];
    list.prepend(note);
   }
+  inspect?.(ny&&!summaryTurn()?preview.records:{},current?.turn);
   reveal(rows);
   const arrivals=document.getElementById('incoming'),pins=document.getElementById('samplePins');
   if(arrivals&&pins&&window.localStations&&window.atlas){
@@ -242,7 +313,7 @@ export function journal(engine,stations,local){
     const before=current;step('start',null,null,e.id);
     if(before!==current){question=e.input;spans.clear();shown=false;box.open=false}
    }
-   if(e.phase==='end'&&current?.turn===e.id){step('end',null,null,e.id);box.open=false}
+   if(e.phase==='end'&&current?.turn===e.id){step('end',null,null,e.id);if(!document.getElementById('receiptDesk')?.open)box.open=false}
    return;
   }
   if(!current||current.done)return;
@@ -270,7 +341,7 @@ export function journal(engine,stations,local){
  document.getElementById('ns-newchat').addEventListener('click',()=>{
   previews.clear();completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {preview(id,text,turn){
+ return {route(useGuided){guided=useGuided},preview(id,text,turn){
   if(current?.turn===turn&&!current.done&&current.rows[id]?.state==='allow'&&!receipts.has(id)){
    previews.set(id,text);render();
   }

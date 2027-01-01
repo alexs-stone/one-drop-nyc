@@ -1,4 +1,4 @@
-import {sampleView} from './sampling.mjs';
+import {sampleView,phaseSweep} from './sampling.mjs';
 import {drawTimeline} from './chart.mjs';
 import {recipe,parseRecipe} from './replay.mjs';
 import {sensitivity,order,explainTest,auditPrompt,auditSamples} from '../agent/sensitivity.mjs';
@@ -9,36 +9,76 @@ export function mountChallenge(connected,locateSample){
  const box=$('missingTest'),pick=$('omitRow');
  let street,bay,result,audit=null;
  const minutes=()=>Number($('cadence').value);
+ const offset=()=>minutes()?Number($('phase').value):0;
+ function setPhase(value){
+  $('phase').max=String(Math.max(0,minutes()-1));
+  $('phase').value=String(value);
+ }
+ function phasePanel(v){
+  $('phasePanel').hidden=!v.minutes;
+  if(!v.minutes)return;
+  const pairs=phaseSweep(connected,result,v.minutes);
+  const sign=p=>Math.sign(p.deltaSeconds),base=sign(pairs[0]);
+  const street=pairs.filter(p=>sign(p)<0).length,bay=pairs.filter(p=>sign(p)>0).length;
+  $('boundary').textContent='08:'+(30+v.offset);
+  $('phase').style.setProperty('--fraction',100*v.offset/(v.minutes-1)+'%');
+  $('phase').setAttribute('aria-valuetext',$('boundary').textContent+' EDT');
+  $('earlierPhase').disabled=!v.offset;$('laterPhase').disabled=v.offset===v.minutes-1;
+  const reversed=base*sign(v.pair)<0;
+  $('phaseResult').dataset.flip=String(reversed);
+  $('phaseResult').textContent=order(v.pair)+(reversed?' · Reversed':'');
+  const baseline=document.createElement('small');
+  baseline.textContent=v.offset?'08:30 baseline · '+order(pairs[0]):'08:30 baseline';
+  $('phaseResult').append(baseline);
+  $('phaseBand').replaceChildren(...pairs.map((p,i)=>{
+   const mark=document.createElement('i');
+   mark.className=sign(p)<0?'street':sign(p)>0?'bay':'tie';
+   if(i===v.offset)mark.classList.add('selected');
+   return mark;
+  }));
+  const ties=v.minutes-street-bay;
+  const bayKey=document.createElement('span');
+  bayKey.textContent='Bay first '+bay;
+  $('phaseLegend').replaceChildren('Street first '+street+'  /  ',bayKey,(ties?'  /  Ties '+ties:'')+'  ·  '+v.minutes+' starts');
+ }
  let plan=window.localStations&&parseRecipe(location.hash);
  const replay=()=>{
   if(!plan||document.body.classList.contains('away'))return;
   $('resumeStudy').hidden=false;
   $('resumeText').textContent='Manual read only. '+(plan.omission?'Omit '+plan.omission:'All samples')+
-   (plan.minutes?' · '+plan.minutes+' min bins':'')+(plan.scene?' · model cell '+plan.scene.cell+' at '+plan.scene.time+' EDT.':'');
+   (plan.minutes?' · '+plan.minutes+' min bins from 08:'+(30+(plan.offset||0)):'')+(plan.scene?' · model cell '+plan.scene.cell+' at '+plan.scene.time+' EDT.':'');
   $('resumeApply').disabled=!same();
   $('resumeApply').textContent=same()?'Apply experiment & model':'Read Street and Water below to enable';
  };
  function plot(){
   if(!same())return;
-  const v=sampleView(connected,result,minutes());
+  const v=sampleView(connected,result,minutes(),offset());
+  phasePanel(v);
   $('coverage').textContent=v.coverage;
   $('cadenceText').textContent=v.caption;
   $('copyNote').textContent='';
   if($('cadenceBox').open)drawTimeline($('cadencePlot'),v.kept,$('guide').checked);
  }
- $('cadenceBox').ontoggle=$('cadence').onchange=$('guide').onchange=plot;
+ $('cadenceBox').ontoggle=$('guide').onchange=$('phase').oninput=plot;
+ $('cadence').onchange=()=>{setPhase(0);plot()};
+ $('earlierPhase').onclick=()=>{setPhase(offset()-1);plot()};
+ $('laterPhase').onclick=()=>{setPhase(offset()+1);plot()};
+ $('tryPhase').onclick=()=>{
+  if(!same())return;
+  $('cadence').value='12';setPhase(1);plot();$('phase').focus({preventScroll:true});
+ };
  $('resumeApply').onclick=()=>{
   if(!plan||!same()||document.body.classList.contains('away'))return;
   if(!Array.from(pick.options).some(o=>o.value===plan.omission)){
    $('resumeText').textContent='That sample is missing from this archive.';return;
   }
   if(plan.scene&&!window.dropScene?.set(plan.scene)?.ok){$('resumeText').textContent='Model settings unavailable.';return}
-  $('cadence').value=String(plan.minutes);$('cadenceBox').open=!!plan.minutes;
+  $('cadence').value=String(plan.minutes);setPhase(plan.offset||0);$('cadenceBox').open=!!plan.minutes;
   experiment(plan.omission);plan=null;box.open=true;$('resumeStudy').hidden=true;
  };
  $('copyStudy').onclick=async()=>{
   if(!same()||document.body.classList.contains('away'))return;
-  const state=result,hash=recipe(state,minutes(),window.dropScene?.read());
+  const state=result,hash=recipe(state,minutes(),window.dropScene?.read(),offset());
   if(!hash)return;
   const url=location.origin+'/'+hash;
   try{await navigator.clipboard.writeText(url);if(same()&&state===result)$('copyNote').textContent='Copied · settings only. No questions or access.'}
@@ -99,7 +139,7 @@ export function mountChallenge(connected,locateSample){
   $('omit-'+id).onclick=()=>{if(same())experiment(id+'/'+result.original[id+'Time'])};
   $('locate-'+id).onclick=()=>{if(same())locateSample(result.trial,id,'test')};
  }
- $('restoreTest').onclick=()=>{$('cadence').value='0';$('guide').checked=false;experiment('')};
+ $('restoreTest').onclick=()=>{$('cadence').value='0';setPhase(0);$('guide').checked=false;experiment('')};
  pick.onchange=()=>experiment(pick.value);
  $('askTest').onclick=()=>{
   if(!same()||!result.omitted)return;
@@ -111,13 +151,13 @@ export function mountChallenge(connected,locateSample){
  $('reportDownload').onclick=()=>{
   if(!same()||document.body.classList.contains('away'))return;
   const scene=window.dropScene?.read();
-  downloadReport(connected,result,scene,{minutes:minutes(),audit});
+  downloadReport(connected,result,scene,{minutes:minutes(),offset:offset(),audit});
  };
  function clear(){
   audit=null;
   $('auditResult').hidden=$('auditTest').hidden=$('copyStudy').hidden=$('resumeStudy').hidden=true;
-  $('guide').checked=$('cadenceBox').open=false;$('cadence').value='0';
-  for(const id of ['auditResult','coverage','cadenceText','cadencePlot','copyNote'])$(id).replaceChildren();
+  $('guide').checked=$('cadenceBox').open=false;$('cadence').value='0';setPhase(0);$('phasePanel').hidden=true;
+  for(const id of ['phaseLegend','phaseResult','phaseBand','boundary','auditResult','coverage','cadenceText','cadencePlot','copyNote'])$(id).replaceChildren();
   result=street=bay=null;box.hidden=true;box.open=false;
   pick.replaceChildren();$('reportDownload').hidden=true;
   for(const id of ['testReason','testCaption','testHeadline','testTie','rail-street','rail-bay','locate-street','locate-bay'])$(id).replaceChildren();

@@ -27,10 +27,18 @@ async function check(browser,width){
   assert.deepEqual([...new Set(gets.map(([id])=>id))].sort(),['bay','lab','street']);
   await p.click('#omit-street');
   assert.match(await p.innerText('#testHeadline'),/Bay first by 868/);
+  await p.click('#restoreTest');await p.click('#cadenceBox>summary');
+  await p.click('#tryPhase');assert.equal(await p.inputValue('#phase'),'1');
+  assert.match(await p.innerText('#phaseResult'),/Bay first by 284 s.*Reversed/);
+  assert.match(await p.innerText('#phaseLegend'),/Street first 5.*Bay first 7/);
+  await p.click('#earlierPhase');assert.match(await p.innerText('#phaseResult'),/Street first by 76 s/);
+  await p.focus('#phase');await p.keyboard.press('ArrowRight');
+  assert.match(await p.innerText('#boundary'),/08:31/);
+  await p.locator('#phasePanel').evaluate(el=>el.scrollIntoView({block:'center'}));await shot('phase');
   assert.equal(await p.evaluate(()=>window.dropAiPermCount?.()||0),0);
   await p.click('#netClose');
   await p.evaluate(()=>window.dropScene.set({site:'86th',time:'10:54',reference:true}));
-  await p.click('#sample');
+  if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#sample');
   assert.equal(await p.evaluate(()=>window.dropScene.read().site),'84th');
   assert.match(await p.innerText('#pairedDepth'),/10:59:12[\s\S]*52.10 cm[\s\S]*10:54/);
   assert.match(await p.innerText('#details'),/5m 12s later/);
@@ -57,11 +65,11 @@ async function check(browser,width){
   }
   await p.click('#toolScene');assert.equal(await p.evaluate(()=>window.dropScene.read().cell),82);
   assert.equal(await p.evaluate(()=>window.dropScene.read().depthCm),44.4);
-  assert(!gets.some(([id])=>id!=='lab'));await p.click('#investigate');
+  assert(!gets.some(([id])=>id!=='lab'));if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#investigate');
   await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');
   await p.click('#missingTest>summary');await p.click('#omit-street');
   assert.match(await p.innerText('#coverage'),/11m 33s.*15m 44s/);
-  await p.click('#cadenceBox>summary');await p.selectOption('#cadence','12');await p.check('#guide');
+  await p.click('#cadenceBox>summary');await p.selectOption('#cadence','12');await p.click('#laterPhase');await p.check('#guide');
   await p.waitForSelector('#cadencePlot polyline');
   assert.equal(await p.locator('#cadencePlot polyline').count(),2);
   assert.equal(await p.inputValue('#omitRow'),'street/10:28:44');
@@ -70,7 +78,7 @@ async function check(browser,width){
   const [download]=await Promise.all([p.waitForEvent('download'),p.click('#reportDownload')]);
   const html=fs.readFileSync(await download.path(),'utf8');
   assert.match(html,/868 s/);assert.match(html,/284 s/);assert.match(html,/54\.31/);
-  assert.match(html,/12 min bins/);assert.match(html,/Cell 82/);assert.doesNotMatch(html,/<script|iframe|chat\/completions|NEXT=/i);
+  assert.match(html,/12 min bins/);assert.match(html,/08:31 EDT/);assert.match(html,/#queens=2,/);assert.match(html,/Cell 82/);assert.doesNotMatch(html,/<script|iframe|chat\/completions|NEXT=/i);
   const href=html.match(/href="([^"]+#queens=[^"]+)"/)[1];
   if(width>600){
    if(dir)await download.saveAs(path.join(dir,'Queens-study.html'));

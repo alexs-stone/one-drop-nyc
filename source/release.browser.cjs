@@ -62,7 +62,7 @@ async function slowManualAndTrial(browser){
   await p.waitForFunction(()=>document.getElementById('frameTrial').innerText.includes('frames'),null,{timeout:16000});
   await p.keyboard.up('d');assert.match(await meter.innerText(),/FPS · [1-9]\d* frames/);
   assert.deepEqual(row.reads,{});
-  await p.setViewportSize({width:1400,height:930});await p.click('#investigate');
+  await p.setViewportSize({width:1400,height:930});if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#investigate');
   await p.locator('#result-bay').filter({hasText:'Still waiting'}).waitFor();
   await p.click('#allow-bay');release.resolve();
   assert.equal(await p.innerText('#allow-bay'),'Connect');
@@ -99,7 +99,7 @@ async function switchCases(browser){
  const input=p.locator('#ns-input'),rain=p.locator('[data-archive=rain]'),drain=p.locator('[data-archive=drain]');
  try{
   await p.goto(lab+'/');await input.waitFor({state:'attached'});assert.equal(await p.locator('#frameTrial').count(),0);
-  await click('investigate');await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');await click('netClose');
+  await click('caseMore');await click('investigate');await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');await click('netClose');
   await city('hk');await click('caseAsk');assert.match(await input.inputValue(),/Hong Kong/);
   await input.fill('My Hong Kong question');await click('closeAsk');
   await city('york');await click('caseAsk');assert.match(await input.inputValue(),/York/);await click('closeAsk');
@@ -190,6 +190,12 @@ async function test(browser,mode){
    row.previewVisible=visible;
    if(process.env.OD_PREVIEW_SHOT)await p.screenshot({path:process.env.OD_PREVIEW_SHOT});
    assert(visible,'Waiting for synthesis should show all verified records in the viewport');
+   await p.click('#receiptDesk summary');
+   await p.selectOption('#receiptDesk select','street');
+   assert.match(await p.innerText('#receiptDesk output'),/56.01 cm/);
+   await p.click('#receiptDesk button');assert.match(await p.innerText('#receiptDesk p'),/54.31 cm/);
+   await p.click('#receiptDesk button');assert.match(await p.innerText('#receiptDesk p'),/56.01 cm/);
+   await p.click('#receiptDesk summary');
   }
   if(['deny','timeout','outage'].includes(mode))assert.equal(await p.locator('#turnProgress [data-archive=bay] .receiptLine').count(),0);
   if(mode==='full'&&turn===1){
@@ -476,7 +482,7 @@ async function test(browser,mode){
     if(!published)throw error;
     row.timingUnavailable=error.message;
    }
-   await p.locator('#turnProgress summary').click();
+   await p.locator('#turnProgress>summary').click();
    await p.locator('#turnProgress').evaluate(el=>el.scrollIntoView({block:'center'}));
    await p.screenshot({path:path.join(__dirname,'../screens/'+(live?'live':publicScripted?'public-fixture':'scripted')+'-progress.png')});
    assert.match(await p.innerText('#proofStep'),/76 seconds.*6-minute/);
@@ -559,7 +565,7 @@ async function sampleCheck(browser,mode){
   assert.equal(await p.locator('.receiptLine').count(),0);
   assert.equal(calls.length,0);
   assert.equal(await p.textContent('#siteCount'),'0/4');
-  assert.equal(await p.locator('#turnProgress summary').getAttribute('data-first-receipt-ms'),null);
+  assert.equal(await p.locator('#turnProgress>summary').getAttribute('data-first-receipt-ms'),null);
   row.previewCount=await sample.count();
   assert(await sample.first().evaluate(el=>{
    const r=el.getBoundingClientRect();
@@ -606,10 +612,12 @@ async function firstVisit(browser){
    };
    await p.goto(lab+'/');
    await p.waitForSelector('#leadAI');await p.evaluate(()=>document.fonts.ready);
-   for(const q of ['#caseLead span','#leadAI','#investigate','#here'])await visible(q);
+   for(const q of ['#caseLead span','#openInquiry','#leadAI','#caseMore'])await visible(q);
+   assert(await p.isHidden('#depthCompare'));await capture('entry');
+   await p.click('#caseMore');await visible('#investigate');await visible('#here');
    for(const id of ['#sample','#jumpPeak','#modelLabel'])await visible(id);
    assert.match(await p.innerText('#depthCompare'),/56.01 cm[\s\S]*52.10 cm[\s\S]*0.0 cm/);
-   await capture('entry');
+   await capture('depths');
    await p.click('#jumpPeak');await visible('#focusEvent button');
    assert.equal(await p.innerText('#time'),'10:29');
    assert.equal(await p.innerText('#at'),'10:28:44');
@@ -623,7 +631,7 @@ async function firstVisit(browser){
    assert.equal(await p.inputValue('#ns-input'),'My own question');
    await p.fill('#ns-input','');await p.click('#closeAsk');
    assert.deepEqual(row.peers,[]);
-   await p.click('#investigate');
+   if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#investigate');
    await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');
    row.findingY=await visible('#decision');await visible('#askEvidence');
    assert.match(await p.textContent('#finding'),/1 min 16 s/);await capture('facts');

@@ -34,6 +34,11 @@ export const order=p=>p.deltaSeconds===0?'Same sample time':(p.deltaSeconds<0?'S
 export const sensitivityLimit='This tests missing data. It cannot establish flow direction, travel time or cause.';
 export function explainTest(result){
  const {trial,original,omitted,ties}=result;
+ if(result.removed){
+  const items=result.removed.map(({station,sample,time})=>station+' #'+sample+' at '+time).join(', ');
+  return '20 Sep 2024 · Original observations · '+order(original)+'.\nTest copy · Omit together · '+items+' EDT.\n'+
+   order(trial)+' · Street '+trial.streetTime+' · Bay '+trial.bayTime+' EDT. Earliest maximum used on ties. '+sensitivityLimit;
+ }
  if(!omitted)return 'All samples · '+order(original)+'.';
  const id=omitted.station;
  const unchanged=original.deltaSeconds===trial.deltaSeconds;
@@ -44,12 +49,35 @@ export function explainTest(result){
   '\n'+order(trial)+' · Street '+trial.streetTime+' · Bay '+trial.bayTime+' EDT. '+sensitivityLimit;
 }
 export function requestedTest(q){
- const m=String(q).match(/\bomit (street|bay) sample #(\d{1,3})\b/i);
- return m?{station:m[1].toLowerCase(),sample:Number(m[2])}:null;
+ const text=String(q);
+ if(!/\b(?:omit|remove|exclude)\b/i.test(text)||!text.includes('#'))return null;
+ const parts=Array.from(text.matchAll(/\b(street|bay)\s+(?:sample\s*)?#(\d{1,3})\b(?!\.\d)/gi),
+  ([,station,sample])=>({station:station.toLowerCase(),sample:Number(sample)}));
+ const invalid={invalid:true};
+ const tail=text.replace(/\b(street|bay)\s+(?:sample\s*)?#\d+\b/gi,'');
+ if(!parts.length||parts.length!==text.split('#').length-1||parts.length>2||
+    /\b(?:and|or)\s+(?:(?:street|bay)\s+)?(?:sample|reading)\b|\b(?:and|or)\s+(?:the )?(?:street|bay)\s+(?:high|peak)\b/i.test(tail)||
+    /#\d+\s*(?:[-–/]|or\b|to\b|(?:and|,)\s*(?:(?:street|bay)\s+)?(?:sample\s*)?\d)|separately|one by one|do not (?:omit|remove|exclude)/i.test(text))return invalid;
+ if(parts.length===1)return parts[0];
+ return parts[0].station===parts[1].station&&parts[0].sample===parts[1].sample?invalid:{samples:parts};
 }
-export function runTest(records,{station,sample}){
- if(!completeSeries(records)||!stations.includes(station)||!Number.isInteger(sample))return null;
- const time=records[station]?.points?.[sample-1]?.[0];
+export function runTest(records,request){
+ if(!completeSeries(records)||!request)return null;
+ if(request.samples){
+  const removed=[],kept={street:{points:[...records.street.points]},bay:{points:[...records.bay.points]}};
+  for(const {station,sample} of request.samples){
+   if(!stations.includes(station)||!Number.isInteger(sample))return null;
+   const row=records[station].points[sample-1],rows=kept[station].points;
+   if(!row||!rows.includes(row))return null;
+   rows.splice(rows.indexOf(row),1);
+   removed.push({station,sample,time:row[0]});
+  }
+  if(removed.length!==2)return null;
+  return {removed,original:peakPairs(records.street,records.bay)[0],trial:peakPairs(kept.street,kept.bay)[0]};
+ }
+ const {station,sample}=request;
+ if(!stations.includes(station)||!Number.isInteger(sample))return null;
+ const time=records[station].points[sample-1]?.[0];
  return sensitivity(records.street,records.bay,{station,time});
 }
 
@@ -81,10 +109,11 @@ export const auditPrompt='Challenge my conclusion for Queens on 20 Sep 2024. Ask
 
 // The archive includes two summary peaks for 2023, but a full series for
 // just one event. Apply the same boundary at dispatch and at presentation.
-import {dateFits,stations as requestedStations} from './intent.mjs';
+import {dateFits,restrictedClock,stations as requestedStations} from './intent.mjs';
 export function experimentScope(question){
  const q=String(question||'').normalize('NFKC');
  if(!q.trim()||requestedStations(q).elsewhere||/\b(?:Hong Kong|York(?! City)|Brooklyn|London|Manhattan|Bronx|Jersey|Paris|Boston|Miami|live|tomorrow|today)\b|约克|香港|今天/i.test(q.replace(/New York/ig,'')))return 'outside';
+ if(restrictedClock(q)&&(!/2023/.test(q)||/2024/.test(q)))return 'outside';
  if(/2023/.test(q)&&/2024/.test(q)){
   const remainder=q.replace(/29\s+Sep(?:tember)?\s*,?\s*2023|Sep(?:tember)? 29,? 2023|2023[-/]09[-/]29|2023年9月29日|2023/gi,'');
   return dateFits(remainder,'2024')?'both':'outside';

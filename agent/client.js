@@ -157,7 +157,12 @@ async function mount(){
   by('agent-app').before(cityNotice);
   by('agent-app').querySelector('[data-ns-slot="chat"]').before(prompts);
   const question='Could the bay explain the Beach 84th flood on 20 Sep 2024? Ask City Records, Water, Atmosphere and Infrastructure. Cite both peaks, times, gap in seconds, datum, sampling interval, JFK rain and inlet count. What remains unknown?';
-  by('leadAI').hidden=false;
+  by('openInquiry').hidden=by('leadAI').hidden=false;
+  const openQuestion='Which peaked first before 10 am in Queens on 20 Sep 2024, the street or the bay? How far apart were the readings?';
+  by('openInquiry').onclick=()=>{
+   openPanel(true);
+   if(!newChat.disabled&&city==='ny')draft(openQuestion);
+  };
   let guided=false,activePlan;
   by('leadAI').onclick=()=>{
    openPanel(true);
@@ -179,16 +184,24 @@ async function mount(){
    const value=input.value.trim();
    review.hidden=value.length<42;
    review.textContent=review.hidden?'':value;
-   hint.textContent=value?'Edit below · Send to start':'Draft only · review before sending';
+   hint.textContent=value?(guided&&value===question?'Four reads first · AI compares replies. Edit for open planning.':'Agent picks sources · review before sending'):'Draft only · review before sending';
   }
   const drafts=new Map();
   const newChat=by('ns-newchat'),send=by('ns-send');
   let city=window.atlas.city,activeTurnStale=false;
+  const selection=document.createElement('div');
+  selection.id='choosingArchives';selection.hidden=true;selection.setAttribute('role','status');
+  by('turnProgress').before(selection);
   const runTurn=engine.runTurn.bind(engine);
   engine.runTurn=async(q,options)=>{
    const usePlan=guided&&q===question&&city==='ny'&&!engine.agentRunner;
    guided=false;
-   if(!usePlan)return runTurn(q,options);
+   log.route(usePlan);
+   if(!usePlan){
+    selection.textContent='Agent checking which sources can answer…';
+    selection.hidden=city!=='ny';
+    try{return await runTurn(q,options)}finally{selection.hidden=true}
+   }
    const previous=engine.agentRunner;
    engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale);
    try{return await runTurn(q,options)}
@@ -259,7 +272,7 @@ async function mount(){
   }
   addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
-  compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
+  compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the corresponding bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
   input.addEventListener('input',()=>{guided=false;if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
   const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
   window.dropHasAiPerm=k=>permissions.has(k)||log.state(k)==='ask';
@@ -367,6 +380,7 @@ async function mount(){
   },true);
   addEventListener('drop:city',e=>{
    if(city===e.detail.city)return;
+   selection.hidden=true;
    drafts.set(city,input.value);
    city=e.detail.city;
    describeCity();resetConversation();setInput(drafts.get(city)||'');
@@ -379,6 +393,27 @@ async function mount(){
   proof.append(caption,action);prompts.before(proof);
   // Only a named operation can be recommended. The model never supplies a
   // command, tool arguments or a URL to execute from this strip.
+  const follow=document.createElement('div');
+  follow.id='evidenceFollow';proof.before(follow);
+  function nextQuestion(v){
+   if(!v.ny||v.requests.some(r=>r.state!=='answer'))return;
+   const {street,bay,rain,drain}=v.records;
+   let why,prompt,label;
+   if(street&&bay&&!rain){
+    why='Peak times alone cannot explain rainfall.';
+    label='Check rain';
+    prompt='What does the daily rainfall record for Queens on 20 Sep 2024 tell us? Could it rule out rain at Beach 84th?';
+   }else if(rain&&!drain){
+    why='Airport rainfall tells us nothing about blocked inlets.';
+    label='Check drainage';
+    prompt='Which drainage inlets were mapped near Beach 84th in Queens on 20 Sep 2024? Can their condition be verified?';
+   }else return;
+   const b=document.createElement('button');
+   b.type='button';b.textContent=label+' ↗';b.onclick=()=>{
+    if(!newChat.disabled&&!activeTurnStale&&city==='ny'&&b.isConnected)draft(prompt);
+   };
+   follow.append(why+' ',b);
+  }
   const next=document.createElement('details');
   next.id='nextChecks';next.hidden=true;proof.after(next);
   const nextTitle=document.createElement('summary'),choices=document.createElement('div');
@@ -399,10 +434,11 @@ async function mount(){
    rainfall:['Compare two storms','One airport total cannot explain a street flood.',()=>compare.click()]
   };
   function showNext(){
-   refute.hidden=next.hidden=true;refute.textContent="Challenge my conclusion ↗";choices.replaceChildren();
+   follow.replaceChildren();refute.hidden=next.hidden=true;refute.textContent="Challenge my conclusion ↗";choices.replaceChildren();
    if(city!=='ny'||activeTurnStale||newChat.disabled)return;
    const v=log.snapshot();
    if(!v.ny||v.requests.some(r=>r.state!=='answer'))return;
+   nextQuestion(v);
    const ids=[];
    if(v.pairs.some(p=>p.year===2024)){
     ids.push('timing');
@@ -465,7 +501,7 @@ async function mount(){
       caption.append(date,Math.abs(pair.deltaSeconds)+' seconds apart · '+order+'. ');
      }
      caption.append('6-minute bay sampling cannot establish travel time.');
-    }else caption.textContent='Two records let us compare peak times. What changes if you remove Water?';
+    }else caption.textContent='Two sources replied. Removing Water clears the conversation.';
     action.hidden=false;proof.hidden=false;
    }else if(challenge&&!permissions.has('bay')){
     caption.textContent=log.state('bay')==='deny'?'Access declined. The bay peak is missing, so the gap cannot be verified.':'Water removed. Send the new question and decline Water to test the evidence gap.';
@@ -482,7 +518,10 @@ async function mount(){
   };
   newChat.addEventListener('click',()=>{challenge=false;guide()});
   addEventListener('drop:city',()=>{challenge=false;guide()});
-  const monitor=new MutationObserver(guide);
+  const monitor=new MutationObserver(()=>{
+   if(!by('turnProgress').hidden)selection.hidden=true;
+   guide();
+  });
   monitor.observe(newChat,{attributes:true,attributeFilter:['disabled']});
   monitor.observe(by('turnProgress'),{attributes:true,attributeFilter:['hidden']});
   const ask=engine.onConsent;

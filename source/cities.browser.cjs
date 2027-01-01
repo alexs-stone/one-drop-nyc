@@ -9,11 +9,11 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
  const shot=async name=>p.screenshot({path:'screens/'+(live?'public-':'')+name+'.png'});
  if(!live)await p.route('https://onedrop-street.pages.dev/**',r=>r.fulfill({path:'archive-kit/'+new URL(r.request().url()).pathname.slice(1),headers:{'Access-Control-Allow-Origin':'*'},contentType:'application/json'}));
  await p.goto(root);await p.waitForFunction(()=>window.dropScene);await p.waitForTimeout(750);await shot('ny');
- await p.click('#sample');await p.locator('#nearbySample').waitFor();
+ if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#sample');await p.locator('#nearbySample').waitFor();
  assert.match(await p.innerText('#details'),/56.01 cm.*recorded peak[\s\S]*52.10 cm[\s\S]*0.0 cm.*simulation[\s\S]*no reverse flow/);
  await p.click('#close');
  const before=await p.evaluate(()=>window.dropScene.read());assert(before.nearestInlet.id.startsWith('CB'));
- await p.click('#here');await shot('field');
+ if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#here');await shot('field');
  await p.click('#applyField');
  const afterField=await p.evaluate(()=>window.dropScene.read());
  assert.equal(afterField.settings.drain,30);assert.equal(afterField.settings.rain,85);

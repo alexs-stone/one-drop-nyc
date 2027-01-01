@@ -4,11 +4,11 @@ import {sampleView} from './sampling.mjs';
 import {recipe} from './replay.mjs';
 
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-export function reportHTML(records,result,scene,{minutes=0,audit}={}){
+export function reportHTML(records,result,scene,{minutes=0,offset=0,audit}={}){
  if(!records.street||!records.bay||!result)throw Error('Two records required');
  const parts=[],line=(title,value)=>parts.push('<h2>'+escape(title)+'</h2><p>'+escape(value)+'</p>');
  const {original:p,trial,omitted,counts,ties}=result;
- const test=audit||auditSamples(records),v=sampleView(records,result,minutes);
+ const test=audit||auditSamples(records),v=sampleView(records,result,minutes,offset);
  const question=omitted?'Does removing the '+omitted.station+' reading at '+omitted.time+' change the order?':
   minutes?'Does a '+minutes+'-minute sampling interval change the order?':'Can one missing reading reverse the order?';
  const row=(name,pair)=>'<tr><th>'+escape(name)+'</th><td>'+escape(pair.streetTime)+'</td><td>'+escape(pair.bayTime)+'</td><td>'+escape(order(pair))+'</td></tr>';
@@ -39,7 +39,7 @@ export function reportHTML(records,result,scene,{minutes=0,audit}={}){
  }
  const refs={street:'NYC FloodNet · data.cityofnewyork.us/d/aq7i-eu5q',bay:'USGS · waterdata.usgs.gov/monitoring-location/USGS-01311850/',rain:'NOAA Daily Summaries · JFK USW00094789',drain:'NYC DEP · data.cityofnewyork.us/d/2w2g-fk3i'};
  line('Sources at export',Object.keys(refs).filter(k=>records[k]).map(k=>refs[k]).join('\n'));
- const hash=recipe(result,minutes,scene);
+ const hash=recipe(result,minutes,scene,offset);
  if(hash)parts.push('<p><a rel="noreferrer" href="https://onedrop-nyc.pages.dev/'+escape(hash)+'">Reproduce with public records ↗</a> · Read the two archives again, then apply. No grants or chat included.</p>');
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>One Drop · Queens evidence</title><style>@page{margin:12mm}body{font:14px/1.4 system-ui;margin:4% auto;padding:0 5%;max-width:740px;color:#143833}h1{font:32px Georgia;margin:10px 0}h2{font-size:15px;color:#086258;margin:14px 0 3px}p{white-space:pre-line;margin:4px 0;overflow-wrap:anywhere}small{letter-spacing:1px}table{border-collapse:collapse;font-size:13px;width:100%;text-align:left;border-top:2px solid #086258}th,td{padding:5px;border-bottom:1px solid #95b5ab}td:last-child{font-weight:600}a{color:#086258}@media(max-width:480px){th,td{padding:3px;font-size:11px}}@media print{body{padding:0;margin:0;font-size:9pt;line-height:1.26}h1{font-size:17pt}h2{font-size:10pt;margin:7px 0 2px}table{font-size:9pt}}</style><small>ONE DROP　/　QUEENS　/　08:30–13:30 EDT</small><h1>'+escape(question)+'</h1>'+parts.join('')+'</html>';
 }

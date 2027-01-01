@@ -261,7 +261,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.match(await p.textContent('#evidenceLedger'),/Verified again/);
  assert.doesNotMatch(await p.textContent('#evidenceLedger'),/No longer verified/);
  await p.click('#ns-newchat');
- await p.click('#closeAsk');await p.click('#here');await p.click('#askField');
+ await p.click('#closeAsk');if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#here');await p.click('#askField');
  await p.waitForSelector('#localProjection');assert.match(await p.innerText('#localProjection'),/Local preview.*cell/);
  const projected=await state();assert.equal(projected.settings.drain,65);assert.equal(projected.settings.rain,0);
  call('infrastructure',{request:'Read the inventory.'});answer('Declined.');
@@ -269,7 +269,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert(await p.isVisible('#localProjection'));assert.match(await p.innerText('#localProjection'),/Local preview/);
  await confirmation.locator('[data-d=decline]').click();await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
  await p.fill('#ns-input','A different question');assert(!await p.isVisible('#localProjection'));
- await p.fill('#ns-input','');await p.click('#closeAsk');await p.click('#here');
+ await p.fill('#ns-input','');await p.click('#closeAsk');if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#here');
  const instant=await p.innerText('.fieldDelta');assert.match(instant,/65% → .*cm/);
  await p.click('#applyField');const applied=await state();assert.equal(applied.settings.rain,85);
  assert.match(await p.innerText('#askField'),/Explain this result/);await p.click('#askField');
@@ -417,6 +417,39 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert(await p.isHidden('#refute'));
  await p.click('#ns-newchat');
  console.log('PASS wrong-year tool rejected even with both full series available');
+ // The user specifies a problem, never a list of peers. Here the mock supplies
+ // the choices. Only tool invocations actually made may appear as selected.
+ await p.click('#closeAsk');await p.click('#openInquiry');
+ assert.match(await p.inputValue('#ns-input'),/before 10 am/);
+ const questionFlow=async(ids,reply)=>{
+  const start=model.length;
+  for(const i of ids){
+   call(runs[i][1],{request:'Read Queens 2024.'});call('website_read_record');answer('Record returned.');
+  }
+  answer(reply);
+  await p.click('#ns-send');
+  for(const i of ids)await(await card(runs[i][2])).locator('[data-d=allow]').click();
+  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+  assert(model[start].tools.some(t=>t.function.name==='city_records'));
+  assert.equal(await p.getAttribute('#turnProgress','data-route'),'agent');
+  assert.deepEqual(await p.locator('#turnProgress [data-archive]').evaluateAll(rows=>rows.map(el=>el.dataset.archive)),ids.map(i=>runs[i][0]));
+  assert.equal(await p.locator('#turnProgress .roleHint').count(),ids.length);
+  return p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last().innerText();
+ };
+ assert.match(await questionFlow([0,1],'Street first by 76 seconds.'),/Bay first by 318 s/);
+ assert(await p.isHidden('#answerFinding'));assert(await p.isHidden('#refute'));
+ await p.click('#evidenceFollow button');assert.match(await p.inputValue('#ns-input'),/rainfall/);
+ await questionFlow([2],'It was a trace.');
+ assert(await p.isHidden('#receiptDesk'));
+ await p.click('#evidenceFollow button');assert.match(await p.inputValue('#ns-input'),/drainage/);
+ await questionFlow([3],'10 inlets are mapped.');
+ assert.equal(await p.textContent('#evidenceFollow'),'');
+ await p.click('#ns-newchat');
+ await p.fill('#ns-input','Omit street sample #18 and bay sample #21 together. Does the peak order change?');
+ assert.match(await questionFlow([0,1],'Bay first by 868 seconds.'),/Bay first by 1228 s/);
+ await p.click('#ns-newchat');
+ assert.equal(await p.textContent('#receiptDesk output'),'');
+ console.log('PASS open planning, actual station choices, scoped order, two follow-ups, simultaneous omissions and receipt isolation');
  for(const standalone of [false,true]){
   if(standalone){
    await p.goto(sites.street);await p.click('#askDrop');await p.waitForSelector('#ns-key');

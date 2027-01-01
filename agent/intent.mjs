@@ -1,3 +1,96 @@
+import {peakPairs} from './peak-pairs.mjs';
+
+// Canonicalize just the clock. In particular "10 am" and "10:00 am"
+// must take exactly the same path, including conversion to local time.
+function normalize(question){
+ return String(question).normalize('NFKC')
+  .replace(/(\d{1,2})[点时](?:(\d{1,2})分?)?/g,(_,h,m)=>h+':'+pad(m||0))
+  .replace(/(?<![\d:])(\d{1,2})(?=\s*[ap]\.?m\.?(?![a-z]))/gi,'$1:00')
+  .replace(/\b(\d{1,2})\s*o['’]clock\b/gi,'$1:00')
+  .replace(/\b(?:12\s+)?noon\b|中午(?!\s*\d)/gi,'12:00');
+}
+const dayPart=/\b(?:morning|afternoon|evening|overnight|midnight)\b|早晨|傍晚|下午|上午|凌晨|晚上/i;
+const clarify=zh=>zh?'请确认站点、时间范围和统计方式，暂时无法完整核对这些条件。':'Please clarify the station, time window and statistic. I cannot verify all of these constraints.';
+const wrongPlace=/\b(?:Brooklyn|Bronx|Manhattan|Staten Island|New Jersey)\b|布鲁克林|曼哈顿|布朗克斯/i;
+const yearSummary=zh=>zh?'2023 年 9 月 29 日只有峰值摘要，无法核对逐点读数。':'Only peak summaries are available for 29 Sep 2023. No individual readings can be verified for that date.';
+function validSeries(p){
+ return Array.isArray(p)&&p.length>0&&p.every(row=>Array.isArray(row)&&typeof row[0]==='string'&&valid.test(row[0])&&Number.isFinite(row[1]));
+}
+const asksSeconds=q=>/\b(?:how many seconds|seconds apart|difference in seconds)\b|相差多少秒|间隔多少秒/i.test(q);
+function specialStat(q){
+ if(asksSeconds(q))return null;
+ if(/inlet count|how many (?:mapped )?(?:inlets?|drains?|in the inventory)|排水口数量/i.test(q))return null;
+ const count=/\b(?:how many|count|number of (?:street |bay )?(?:readings|samples|observations))\b|多少条|几条|几次|多少次|计数/i.test(q);
+ const second=/\b(?:second|2nd)[ -]+(?:highest|largest|greatest)\b|第二高|次高/i.test(q);
+ if(/\b(?:median|percentile|standard deviation|second[ -]+lowest|(?:third|fourth|fifth|\d+(?:th|rd|nd|st))[ -]+(?:highest|lowest|largest|smallest))\b|中位数|标准差|第三高/i.test(q)&&!second)return {unsupported:true};
+ if(second)return count?{unsupported:true}:{second:true};
+ if(!count)return null;
+ if(!/(?:readings?|observations?|samples?|depth|height|levels?|street|bay|记录|水深|水位|采样|街道|读数)/i.test(q))return null;
+ const terms=[...q.matchAll(/(?:exceed(?:s|ed|ing)?|above|greater than|over|more than|超过|高于|大于|>)\s*(\d+(?:\.\d+)?)\s*(cm|centimet(?:er|re)s?|厘米|m|met(?:er|re)s?|米)(?![a-z])/gi)];
+ if(terms.length!==1||/at least|no more|not (?:exceed|above|over)|(?:不|未)(?:超过|高于|大于)|below|less than|低于|小于/i.test(q))return {unsupported:true};
+ const [,raw,unit]=terms[0];
+ return {threshold:Number(raw),unit:/^c|厘米/i.test(unit)?'cm':'m'};
+}
+function specialResult(id,rows,stat,zh){
+ if(stat.second){
+  const n=[...new Set(rows.map(x=>x[1]))].sort((a,b)=>b-a)[1];
+  if(n===undefined)return zh?'没有第二个不同的读数。':'No second distinct value in this interval.';
+  return (zh?'第二高':'Second highest distinct value')+' · '+value(id,n)+' · '+rows.filter(x=>x[1]===n).map(x=>x[0]).join(', ')+' EDT';
+ }
+ if(stat.unit!==(id==='street'?'cm':'m')||!Number.isFinite(stat.threshold))return clarify(zh);
+ const n=rows.filter(x=>x[1]>stat.threshold).length;
+ return n+(zh?' 条读数超过 ':' samples above ')+stat.threshold+' '+stat.unit;
+}
+function boundaryLabel(dir,zh){
+ return (zh?{before:'早于',through:'截至',after:'晚于',from:'起始于',nearest:'时刻',both:'前后'}:
+  {before:'strictly before',through:'through',after:'strictly after',from:'from',nearest:'at',both:'around'})[dir];
+}
+function cutoffTest(q){
+ return /\b(?:before|after|until|since|as of|through|earlier than|later than|by\s+\d|at or before|at or after)\b|之前|之后|以前|以后|截至|截止|[0-9][前后]/i.test(q);
+}
+export function restrictedClock(question){
+ const q=normalize(question);
+ return /[0-9]:[0-9]/.test(q)||dayPart.test(q)||cutoffTest(q);
+}
+// Compute the requested paired window before constructing any full-event
+// comparison. Limited archives can never be used as a time series.
+export function windowOrder(records,question,challenge=false){
+ const q=normalize(question),zh=/[\u4e00-\u9fff]/.test(q);
+ if(!restrictedClock(q))return '';
+ const site=stations(q);
+ const compare=site.ids.length===2||/\b(?:which|who|order|gap|earlier peak|peaked first)\b|哪个|谁|先后/i.test(q);
+ const sequence=/\b(?:first|earlier(?! than)|lead|order|gap)\b|先|更早|相差/i.test(q);
+ if(!challenge&&!(compare&&sequence&&/peak\w*|highest|maximum|峰|最高/i.test(q)))return '';
+ const times=[...q.matchAll(timePattern)],dir=direction(q);
+ const prior=/2023/.test(q),both=prior&&/2024/.test(q);
+ if(prior&&!both)return yearSummary(zh);
+ const scope=q.replace(/29\s+Sep(?:tember)?\s*,?\s*2023|Sep(?:tember)? 29,? 2023|2023[-/]09[-/]29|2023年9月29日|2023/gi,'');
+ // A full-window request attached to 2024 outranks a time on the
+ // other date. Without an explicit shared window never borrow that time.
+ const clauses=q.split(/\b(?:and|versus|vs)\b|[;；，,]|与|和/i);
+ const fullRecent=both&&clauses.some(c=>/2024/.test(c)&&!/2023/.test(c)&&!restrictedClock(c)&&/全程|整个|whole|full (?:window|event|record)/i.test(c));
+ const shared=both&&/(?:both (?:dates|events|years)|两年(?:均|都)|2023\s*年?\s*(?:and|和|与)\s*2024|2024\s*年?\s*(?:and|和|与)\s*2023)/i.test(q);
+ const side={before:t=>t<0,through:t=>t<=0,after:t=>t>0,from:t=>t>=0}[dir];
+ if(times.length!==1||!side||!dateFits(scope,'2024')||wrongPlace.test(q)||stations(q).elsewhere||
+   (both&&!fullRecent&&!shared)||
+   /#\d|omit |exclude |移除|排除第|[0-9] (?:cm|m)\b/i.test(q))return clarify(zh);
+ const at=clock(q,times[0]);
+ if(!at||at.t<30600||at.t>48600)return unsupported(zh);
+ const line=both?yearSummary(zh)+'\n':'';
+ const series=id=>{
+  const p=records[id]?.points;
+  return {points:validSeries(p)?p.filter(([t])=>inWindow(t)&&(fullRecent||side(seconds(t)-at.t))):[]};
+ };
+ const [pair]=peakPairs(series('street'),series('bay'));
+ if(!pair)return line+(zh?'该时间范围需要本轮街道与海湾两站的读数。':'Both Street and Bay need current readings in this window. The order is unknown.');
+ const lead=pair.deltaSeconds>0?'Bay':'Street';
+ const gap=Math.abs(pair.deltaSeconds);
+ const result=!gap?(zh?'采样同时达到峰值':'Same sample time'):zh?(lead==='Bay'?'海湾':'街道')+'早 '+gap+' 秒':lead+' first by '+gap+' s';
+ const boundary=fullRecent?'08:30–13:30':boundaryLabel(dir,zh)+' '+at.target;
+ return line+'20 Sep 2024 · '+boundary+' EDT\n'+result+' · Street '+pair.streetTime+' · Bay '+pair.bayTime+' EDT.\n'+
+  (zh?'仅比较采样峰值，无法推断流向。':'Sampled peaks only. This cannot establish flow direction.')+
+  (challenge?(zh?' 未做逐条排除试验。':' No omission test was run.'):'');
+}
 // Only the current, accepted archive receipts belong here. No scene defaults.
 const seconds=t=>t.split(':').reduce((n,k)=>60*n+Number(k),0);
 const valid=/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
@@ -35,7 +128,7 @@ function direction(q){
  if(/前后/.test(q)&&/最接近|哪条/.test(q))return 'nearest';
  if(/\bbefore\b.*\bafter\b|\bpreced\w*.*\bfollow\w*|\beither side\b|\bon each side\b|\bbracket\w*|(?:之前|以前|\d前).*?(?:之后|以后|\d后)|两侧/i.test(q))return 'both';
  if(/截止时间之后|截至时间之后|过后/.test(q))return 'after';
- if(/\bthrough\b|\bup to\b|\bcutoff\b|为止|截止|含截止/i.test(q))return 'through';
+ if(/\b(?:through|until)\b|\bup to\b|\bcutoff\b|为止|截止|含截止/i.test(q))return 'through';
  if(/\bbefore\s+(?:and|&)\s+after\b|前后|之前\s*(?:及|和|与|以及)\s*之后/i.test(q))return 'both';
  if(/at or before|on or before|no later than|\bby\s+\d|as of|截至|不晚于|及之前|含.*之前/i.test(q))return 'through';
  if(/at or after|on or after|no earlier than|不早于|及之后/i.test(q))return 'from';
@@ -48,7 +141,7 @@ function otherStreet(q){
  // reading" or "the street" as an address.
  const addresses=q.matchAll(/\b([a-z]+)\s+(street|avenue|road|drive|boulevard|ave|blvd|rd)\b/gi);
  for(const [,word,street] of addresses){
-  if(/^(?:omit|exclude|drop|remove|minimum|maximum|min|max|low|lowest|highest|mean|average|initial|final|observations|prior|immediate|peak|any|among|greatest|smallest|great|the|a|this|that|on|at|for|in|was|is|any|first|last|recorded|actual|measured|observed|nearest|closest|earliest|latest|previous|next|what|which|and|or|both|of|only|sampled|local|my|our|same|new|show|compare|find|check|get|ask|give|me|see|read|records|from|to|before|after|edt|utc|am|pm|floodnet|exact|each|every|verified|historical|available|requested|other)$/i.test(word))continue;
+  if(/^(?:count|omit|exclude|drop|remove|minimum|maximum|min|max|low|lowest|highest|mean|average|initial|final|observations|prior|immediate|peak|any|among|greatest|smallest|great|the|a|this|that|on|at|for|in|was|is|any|first|last|recorded|actual|measured|observed|nearest|closest|earliest|latest|previous|next|what|which|and|or|both|of|only|sampled|local|my|our|same|new|show|compare|find|check|get|ask|give|me|see|read|records|from|to|before|after|edt|utc|am|pm|floodnet|exact|each|every|verified|historical|available|requested|other)$/i.test(word))continue;
   if(/^[A-Z]/.test(word)||street.toLowerCase()!=='street'||/\b(?:on|at|for|in)\s+[a-z]+\s+street\b/i.test(q)||/^(?:main|elm|oak|wall|broad|high|canal|church)$/i.test(word))return true;
  }
  return false;
@@ -111,6 +204,23 @@ function statisticLines(id,points,stats,zh){
   return label(id)+' · '+name+' · '+result;
  });
 }
+function intervalFor(q,times){
+ if(times.length!==2)return null;
+ const [a,b]=times;
+ const left=q.slice(0,a.index),middle=q.slice(a.index+a[0].length,b.index),right=q.slice(b.index+b[0].length);
+ function edge(before,after){
+  if(/\b(?:at or after|on or after|from|since)\s*$/i.test(before)||/^\s*起/.test(after))return 'from';
+  if(/\bafter\s*$/i.test(before)||/^\s*(?:之后|以后|后)/.test(after))return 'after';
+  if(/\b(?:at or before|on or before|through)\s*$/i.test(before)||/^\s*为止/.test(after))return 'through';
+  if(/\b(?:before|until)\s*$/i.test(before)||/^\s*(?:之前|以前|前)/.test(after))return 'before';
+ }
+ const first=edge(left,middle),last=edge(middle,right);
+ const lower=op=>op==='from'||op==='after',upper=op=>op==='through'||op==='before';
+ if(lower(first)&&upper(last))return {start:first==='from',end:last==='through'};
+ if(upper(first)&&lower(last))return {start:last==='from',end:first==='through',reversed:true};
+ if((/\b(?:between|from)\b/i.test(left)&&/\b(?:and|to)\b/i.test(middle))||/至|到|[–—]|(?:\bto\b|-)\s*$/i.test(middle))return {start:true,end:true};
+ return null;
+}
 function reading(records,q,zh,times,stats,site,dateContext,clockContext=q){
  if(!dateFits(dateContext,'2024'))return unsupported(zh);
  const explicitZones=zones(clockContext);
@@ -126,33 +236,45 @@ function reading(records,q,zh,times,stats,site,dateContext,clockContext=q){
  }
  const clocks=times.map((m,i)=>clock(contexts[i],m));
  if(clocks.some(c=>!c||c.t<30600||c.t>48600))return unsupported(zh);
- const [first,last]=clocks;
- const dir=direction(q);
- if(last&&last.t<first.t)return unsupported(zh);
+ const edges=intervalFor(q,times);
+ const [first,last]=edges?.reversed?[clocks[1],clocks[0]]:clocks;
+ const dir=direction(q),stat=specialStat(q);
+ if((stats.length||stat)&&dir==='both'&&!last)return clarify(zh);
+ if(stat&&(!first&&cutoffTest(q)||first&&!last&&dir==='nearest'))return clarify(zh);
+ if(last&&last.t<first.t&&!asksSeconds(q))return unsupported(zh);
  const {elsewhere}=site;
  const ids=site.ids.length||elsewhere?site.ids:['street','bay'].filter(id=>records[id]);
  if(!ids.length&&!elsewhere)return zh?'本轮没有可核实的测站采样。':'No time series was returned this turn.';
  const lines=ids.flatMap(id=>{
   const p=records[id]?.points;
-  if(!Array.isArray(p)||!p.length||!p.every(row=>Array.isArray(row)&&typeof row[0]==='string'&&valid.test(row[0])&&Number.isFinite(row[1])))
+  if(!validSeries(p))
    return [label(id)+(zh?' · 本轮无记录':' · unavailable this turn')];
   const points=p.filter(([at])=>inWindow(at));
-  if(!stats.length&&dir==='through'&&/every|each|all |set of|values|measurements|readings|observations|所有|每条|各自|汇总|有哪些|列出/i.test(q)){
+  if(last&&asksSeconds(q)){
+   const selected=clocks.map(c=>points.find(([t])=>seconds(t)===c.t));
+   if(!selected.every(Boolean))return [label(id)+(zh?' · 需要两个精确采样时刻。':' · Both times need an exact reading.')];
+   const gap=Math.abs(seconds(selected[1][0])-seconds(selected[0][0]));
+   return [label(id)+' · '+selected.map(x=>x[0]).join(' / ')+' EDT · '+gap+(zh?' 秒':' seconds')];
+  }
+  if(!stat&&!stats.length&&dir==='through'&&/every|each|all |set of|values|measurements|readings|observations|所有|每条|各自|汇总|有哪些|列出/i.test(q)){
    const rows=points.filter(([time])=>seconds(time)<=first.t);
    return [label(id)+' · '+rows.length+' '+(zh?'条记录，含截止时间':'samples through cutoff')+'\n'+rows.map(([time,n])=>time+' EDT · '+value(id,n)).join('\n')];
   }
-  if(!stats.length)return (dir==='both'?['before','after']:[dir]).map(side=>sampleLine(id,points,first.t,side,zh));
+  if(!stat&&!stats.length)return (dir==='both'?['before','after']:[dir]).map(side=>sampleLine(id,points,first.t,side,zh));
   const selected=points.filter(([at])=>{
    const t=seconds(at);
-   if(last)return t>=first.t&&t<=last.t;
+   if(last&&edges)return (edges.start?t>=first.t:t>first.t)&&(edges.end?t<=last.t:t<last.t);
+   if(last)return false;
    if(!first)return true;
    return {before:t<first.t,through:t<=first.t,after:t>first.t,from:t>=first.t,nearest:t===first.t,both:true}[dir];
   });
+  if(stat)return [label(id)+' · '+specialResult(id,selected,stat,zh)];
   return statisticLines(id,selected,stats,zh);
  });
  if(elsewhere)lines.push((/(?:\b86(?:th)?\b|86\s*街)/i.test(q)?'Beach 86th · ':'')+missingStreet(zh));
- const span=first?first.target+(last?'–'+last.target:''):'08:30–13:30';
- const qualifier=stats.length&&first&&!last?({before:'strictly before',through:'through',after:'strictly after',from:'from',nearest:'at',both:'around'})[dir]+' ':'';
+ const span=edges?(edges.start?'[':'(')+first.target+'–'+last.target+(edges.end?']':')'):
+  first?first.target+(last?'–'+last.target:''):'08:30–13:30';
+ const qualifier=(stats.length||stat)&&first&&!last?boundaryLabel(dir,zh)+' ':'';
  return '20 Sep 2024 · '+qualifier+span+' EDT\n'+lines.join('\n');
 }
 function comparisonPeak(records,site,zh){
@@ -167,16 +289,38 @@ function comparisonPeak(records,site,zh){
  return [(zh?'本轮档案核对':'App check · current receipts only'),'29 Sep 2023',...lines].join('\n');
 }
 export function intentAnswer({records},question){
- const q=question.normalize('NFKC').replace(/(\d{1,2})[点时](\d{2})分?/g,'$1:$2'),zh=/[\u4e00-\u9fff]/.test(q);
+ const q=normalize(question),zh=/[\u4e00-\u9fff]/.test(q);
  if(!records||/\b(?:model|simulation|simulated|scenario|caus\w*|why|blockage|blocked|clogged|undo|forecast|predict\w*|tomorrow|yesterday|today|live|now)\b|模拟|模型|因果|为什么|堵塞|明天|预测|实时|今天/i.test(q))return '';
  const idsWanted=/(?:inlets?|drains?|catch basins?|排水口|雨水口)/i.test(q)&&/\b(?:ids?|identifiers?|numbers?|codes?|identify)\b|编号|标识|口ID/i.test(q);
  const parts=[];
  const times=[...q.matchAll(timePattern)];
  const site=stations(q),stats=statistics(q);
+ const interval=intervalFor(q,times);
  const rain=/\brain(?:fall)?\b|JFK|降雨|雨量/i.test(q);
+ if(wrongPlace.test(q))return zh?'地点不匹配，档案里的 Beach 84th 位于皇后区，请确认地点。':'Location mismatch. This Beach 84th station is in Queens. Please confirm the location.';
+ const stat=specialStat(q);
+ if(dayPart.test(q)&&!times.length){
+  if(/2023/.test(q)&&!/2024/.test(q))return yearSummary(zh);
+  if(!rain&&(stats.length||stat||site.ids.length))return clarify(zh);
+ }
+ if(stat?.unsupported)return clarify(zh);
+ if((stats.length||stat||times.length||site.ids.length)&&!idsWanted&&!rain){
+  const leftovers=q.replace(timePattern,'');
+  if(/(?:\d\s*:\s*\d|[0-9]+\s*[点时]|[0-9]+[.]\d+\s*(?:am|pm))/.test(leftovers)||
+    (!times.length&&(cutoffTest(q)||/\b(?:between|around|from\s+\d|at\s+\d)\b|点半|时段/i.test(q)))||
+    (stats.length&&/\b(?:excluding|except|omitting|only if|above|below|exceeded)\b|不含|除去|排除|高于|低于/i.test(q))||
+    (stat&&/2023/.test(q))||
+    (stat&&(times.length>1&&!interval||site.ids.length!==1||site.elsewhere||stats.some(x=>x!=='max'||!stat.second))))return clarify(zh);
+ }
+ if(times.length===2&&asksSeconds(q)){
+  if(site.ids.length!==1||site.elsewhere||/2023|nearest|closest|before|after|附近|最近/i.test(q))return clarify(zh);
+  return reading(records,q,zh,times,stats,site,q);
+ }
+ const paired=windowOrder(records,q,/\bchallenge (?:my|the|this|your) conclusion\b|逐条排除|挑战结论/i.test(q));
+ if(paired)return paired;
  const peak=/\bpeak\b|峰/i.test(q);
  if(/(?<!\d)2023(?!\d)/.test(q)){
-  const summaryOnly=zh?'2023 年 9 月 29 日只有峰值摘要，无法核对逐点读数。':'Only peak summaries are available for 29 Sep 2023. No individual readings can be verified for that date.';
+  const summaryOnly=yearSummary(zh);
   const multiYear=/(?<!\d)2024(?!\d)/.test(q);
   if(multiYear&&(times.length||(!rain&&stats.length&&!peak))){
    // Keep one shared clock or take each date's own clause. A time on a
@@ -202,14 +346,12 @@ export function intentAnswer({records},question){
    comparisonPeak(records,site,zh):'';
  }
  if(/\b(?:both years|two years|year[- ]over[- ]year|last year|previous year)\b|两年|去年|同比/i.test(q))return '';
- if(peak&&!times.length)return '';
+ if(peak&&!times.length&&!stat)return '';
  const readingAsked=/nearest|closest|before|after|as of|\bby\b|(?:record|read|sample|depth|level|elevation|measur)\w*.*\bat\b|最近|最接近|读数|实测|记录|采样|水深|水位|潮位|前后/i.test(q);
  // Exact, second-resolved observation reports can retain their verified wording.
  if(site.ids.length===1&&site.ids[0]==='street'&&direction(q)==='nearest'&&times.length===1&&times[0][3]&&dateFits(q,'2024')&&!site.elsewhere&&!stats.length&&!idsWanted&&!rain&&!zones(q).length&&records.street?.points?.some(p=>p[0]===times[0][0]))return '';
- if((!rain||site.ids.length||site.elsewhere)&&(stats.length||times.length&&(readingAsked||site.ids.length||site.elsewhere))){
-  const interval=stats.length&&times.length===2&&
-   /\b(?:between|from)\b[^:]*\d:\d\d.*\b(?:and|to)\b|\d:\d\d.*(?:至|到|[–—]|(?:\bto\b|-)\s*\d{1,2}:)/i.test(q);
-  if(times.length<=1||interval||/\d:\d{2}(?::\d{2})?[+−-]\d{2}:\d{2}/.test(q))
+ if((!rain||site.ids.length||site.elsewhere)&&(stat||stats.length||times.length&&(readingAsked||site.ids.length||site.elsewhere))){
+  if(times.length<=1||(interval&&(stats.length||stat))||/\d:\d{2}(?::\d{2})?[+−-]\d{2}:\d{2}/.test(q))
    parts.push(reading(records,q,zh,times,stats,site,q));
   else{
    const clauses=q.split(/(?<!before )\band\b|[，,](?!\s*\d{4}\b)|[;；？?]|和|以及|及/i).filter(c=>/\d:\d\d/.test(c));

@@ -359,6 +359,11 @@ function location(i,enter){
 setup();setNode(M.sites[0]);modeUI();stop();sync();update();
 // The opening shot uses the same depth history as a manually scrubbed frame.
 // Stay at the last shot. Edits and reduced-motion preferences always take precedence.
+$('caseMore').onclick=()=>{
+ const extra=$('caseExtra');
+ extra.hidden=!extra.hidden;
+ $('caseMore').setAttribute('aria-expanded',String(!extra.hidden));
+};
 $('investigate').onclick=()=>{stop();viewer.halt?.();if(!window.investigatorOrigin||window.investigatorOrigin===window.location.origin){if($('network').hidden)$('links').click();$('network').scrollTop=0;$('connectAll').click()}else $('links').click()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
 for(const id of ['rain','tide','shift','drain','soak','seek','distance'])

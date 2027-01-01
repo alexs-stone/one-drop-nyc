@@ -8,14 +8,15 @@
  <span class="zoomHint"><svg viewBox="0 0 18 24" width="15" height="20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="2" y="1.5" width="14" height="21" rx="7"/><path d="M9 6v5" stroke-linecap="round"/></svg><span>Scroll in for layers</span><span>Pinch to zoom</span></span>
 </div>
 <div class="actions"><button id="links" aria-controls="network" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></svg>Network <b id="siteCount">0/4</b></button><button id="audio" aria-label="Enable ambient sound" title="Enable ambient sound" aria-pressed="false"></button><button id="sources" aria-label="Field notes" title="Field notes"><i data-i="book"></i> <span>Field notes</span></button></div></header>
-<section id="atlas" hidden></section><section id="caseLead"><div><strong>56 cm of water. Why here?</strong> <span>Beach 84th · 20 Sep 2024 · Trace rain at JFK</span>
+<section id="atlas" hidden></section><section id="caseLead"><div><strong>56 cm of water. What can we prove?</strong><span>Beach 84th · Queens · 20 Sep 2024</span>
 <button id="leadChallenge" aria-controls="network">Can one reading flip the result? <small>Read 2 · no AI ↗</small></button></div>
-<div id="depthCompare" role="group" aria-label="Measured at Beach 84th and simulated at your selected cell">
+<div class="caseActions"><button id="openInquiry" aria-controls="investigator" hidden>Ask an agent ↗</button><button id="leadAI" aria-controls="investigator" hidden>4-site guide</button><button id="caseMore" aria-controls="caseExtra" aria-expanded="false">Compare depths</button></div>
+<div id="caseExtra" hidden><div id="depthCompare" role="group" aria-label="Measured at Beach 84th and simulated at your selected cell">
 <button id="jumpPeak" title="Go to the model minute nearest the observed peak on Beach 84th">Sensor peak ↗<b>56.01 cm</b><small>10:28:44</small></button>
 <button id="sample" aria-controls="info" title="Nearest sensor sample in time. See how the three depths differ.">Compare depths ↗<b id="observed"></b><small id="at"></small></button>
 <div>Model here<b id="modelDepth"></b><small id="modelLabel"></small></div>
 </div>
-<div class="caseActions"><button id="leadAI" aria-controls="investigator" hidden>Investigate with AI</button><button id="investigate" aria-controls="network">Read 4 · no AI</button><button id="here" hidden>Test here</button></div></section>
+<div class="caseActions"><button id="investigate" aria-controls="network">Read 4 · no AI</button><button id="here" hidden>Test here</button></div></div></section>
 <main>
 <aside id="labpanel">
  <div class="heading"><span class="cap"><i></i>What if · model only</span><button id="reset">Reset</button></div>
@@ -97,8 +98,15 @@
 <label>Test a different omission<select id="omitRow"></select></label>
 <details><summary>Why did it change?</summary><p id="testReason"></p></details>
 <button id="askTest" hidden>Ask AI to recheck ↗</button>
-<details id="cadenceBox"><summary>What if we sampled less often?</summary>
+<details id="cadenceBox"><summary>Shift the sampling clock</summary>
 <label>Keep the first available reading per interval<select id="cadence"><option value="0">All retained samples</option><option value="6">6 minutes</option><option value="12">12 minutes</option><option value="30">30 minutes</option></select></label>
+<button id="tryPhase">Try a one-minute shift ↗</button>
+<div id="phasePanel" hidden>
+<div class="phaseTitle"><label for="phase">First boundary · EDT</label><output id="boundary" for="phase"></output></div>
+<div class="phaseAdjust"><button id="earlierPhase" aria-label="One minute earlier">−</button><input type="range" min="0" max="11" step="1" value="0" id="phase" aria-describedby="phaseHelp"><button id="laterPhase" aria-label="One minute later">+</button></div>
+<div id="phaseResult" role="status"></div><div id="phaseBand" aria-hidden="true"></div><div id="phaseLegend"></div>
+<small id="phaseHelp">Each mark is a different start minute. These are settings, not odds. Same 08:30–13:30 window, including partial intervals. No interpolation.</small>
+</div>
 <div id="cadencePlot"></div><p id="cadenceText" aria-live="polite"></p>
 <label class="guideLine"><input type="checkbox" id="guide"> Show hypothetical linear interpolation</label>
 <small>08:30–13:30 EDT · Thin the retained samples from 08:30. Empty intervals stay empty. Dashed lines are estimates only and never enter the calculation.</small></details>
