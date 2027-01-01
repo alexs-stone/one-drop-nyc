@@ -413,8 +413,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   if(await p.isVisible('#closeAsk'))await p.click('#closeAsk');
   const count=model.length;
   await p.click('#leadAI');assert.match(await p.innerText('#investigator'),/Four reads first/);
-  for(let i=0;i<(denied?3:4);i++)answer('Archive summary.');
-  answer('The street sample peaked first.');
+  for(let i=0;i<(denied?3:4);i++)answer('Archive summary.\nNEXT=rainfall');
   await p.click('#ns-send');
   for(const [key,,label] of runs){
    const c=await card(label);
@@ -426,7 +425,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   }
   await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
   const batch=model.slice(count);
-  assert.equal(batch.length,denied?4:5);
+  assert.equal(batch.length,denied?3:4);
   const {gateway}=await import('../deploy/gateway/request.mjs');
   const {lab}=require('../deploy/prod-origins.json');
   for(const item of batch){
@@ -435,11 +434,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    const res=await gateway(req,'fixture',async()=>({allowed:true}),async()=>new Response('data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}}));
    assert.equal(res.status,200);
   }
-  for(const item of batch.slice(0,-1)){
+  for(const item of batch){
    assert.match(item.messages[0].content,/One Drop archive analyst/);
    assert.match(item.messages.at(-1).content,/"ok":true/);
   }
-  assert.match(batch.at(-1).messages[0].content,/One Drop Queens investigation/);
+  assert.doesNotMatch(await bubble.innerText(),/NEXT=|Archive summary/);
+  if(!denied){
+   assert.match(await p.textContent('#nextChecks'),/Agent suggests/);
+   assert.equal(await p.locator('#nextChecks [data-followup]').first().getAttribute('data-followup'),'rainfall');
+   assert.match(await bubble.innerText(),/nearby rain gauge/);
+  }
   assert.equal(await p.isVisible('#refute'),!denied);
   if(!denied)assert.match(await p.innerText('#refute'),/76 s.*360 s/);
   else assert.doesNotMatch(await p.textContent('#refute'),/76 s/);

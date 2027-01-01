@@ -110,7 +110,7 @@ export function checkedReport(view,question,reply,city='ny'){
  const unavailable=view.requests.some(r=>['deny','fail','withdraw'].includes(r.state));
  if(unavailable){
   const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label).join(', ');
-  return [(zh?'本轮未取得档案 · ':'Records unavailable this turn · ')+missing,intentAnswer(view,asked)||evidenceText(view)].filter(Boolean).join('\n\n');
+  return [(zh?'本轮未取得可核实的档案回复 · ':'Verified replies unavailable this turn · ')+missing,intentAnswer(view,asked)||evidenceText(view)].filter(Boolean).join('\n\n');
  }
  const scoped=intentAnswer(view,asked);
  if(scoped)return scoped;

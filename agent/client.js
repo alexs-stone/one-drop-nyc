@@ -170,7 +170,7 @@ async function mount(){
    draft(question);
    if(empty&&city==='ny'){
     guided=true;
-    hint.textContent='Four reads first · AI compares replies. Edit for open planning.';
+    hint.textContent='Four reads first · agents suggest a test. Edit for open planning.';
    }
   };
   by('askEvidence').onclick=()=>{openPanel(true);draft('Compare the street and bay peak times in Queens on 20 Sep 2024 using City Records and Water. Why does the sampling interval matter? Can we tell whether water flowed back into the street?')};
@@ -192,7 +192,7 @@ async function mount(){
     hint.textContent='City Records + Infrastructure · two agents in parallel, local calculation.';
     return;
    }
-   hint.textContent=value?(guided&&value===question?'Four reads first · AI compares replies. Edit for open planning.':'Agent picks sources · review before sending'):'Draft only · review before sending';
+   hint.textContent=value?(guided&&value===question?'Four reads first · agents suggest a test. Edit for open planning.':'Agent picks sources · review before sending'):'Draft only · review before sending';
   }
   const drafts=new Map();
   const newChat=by('ns-newchat'),send=by('ns-send');

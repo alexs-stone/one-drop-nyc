@@ -149,6 +149,7 @@ test('cached read definition still requires a fresh grant and cancels a pending 
  const transport=discoveryTransport([{id,name,origin}],async()=>Response.json(config),Client);
  transport.bind({trace,actions},()=>allowed,lifecycle);
  const span=phase=>trace.dispatchEvent(new CustomEvent('event',{detail:{kind:'remote_fetch',phase,id:'s3',url:origin+'/'+name,peerOrigin:new URL(origin).host}}));
+ trace.dispatchEvent(new CustomEvent('event',{detail:{kind:'run',phase:'start',id:'s0'}}));
  span('start');await transport.request(manifest,omit);span('end');
  const waiting=execute({},{requestId:'a'});
  allowed=false;
@@ -181,7 +182,7 @@ test('new frame overlaps planning, without a read until asked, and expires on wi
 function recoveryHarness(connect, executeRequest = () => 'ok') {
   const trace = new EventTarget(), lifecycle = new EventTarget();
   const frames = [], requests = [], recoveries = [];
-  let execute;
+  const entries=new Map();
   class Client {
     constructor() {
       this.frame = {closed: false};
@@ -203,7 +204,10 @@ function recoveryHarness(connect, executeRequest = () => 'ok') {
     actions: {version:1, bridge:'./bridge/action-bridge.html', agentTools:['read_record']}
   };
   const transport = discoveryTransport([{id,name,origin}], async () => Response.json(config), Client);
-  transport.bind({trace, actions:{register(_scope, _definition, invoke) { execute = invoke; }}},
+  transport.bind({trace, actions:{entries,register(_scope, definition, execute) {
+    entries.set(definition.name,{execute});
+    return definition.name;
+  }}},
     () => true, lifecycle, undefined, (...args) => recoveries.push(args));
   const span = (kind, phase, spanId) => trace.dispatchEvent(new CustomEvent('event', {detail:{
     kind, phase, id:spanId, url:origin+'/'+name, peerOrigin:new URL(origin).host
@@ -215,7 +219,8 @@ function recoveryHarness(connect, executeRequest = () => 'ok') {
   };
   return {
     frames, requests, recoveries, span, start,
-    read: () => execute({}, {requestId:'read'}),
+    capture: () => entries.get('read_record').execute,
+    read: () => entries.get('read_record').execute({}, {requestId:'read'}),
     withdraw: () => lifecycle.dispatchEvent(new CustomEvent('drop:withdraw', {detail:id}))
   };
 }
@@ -291,7 +296,7 @@ test('a new run interrupts a pending execute handshake without recovering it', a
   assert.equal(h.frames[1].closed, true);
 });
 
-test('slow catalog iframe gets 4.5 seconds and the manual window gets 12 seconds', async t => {
+test('slow catalog gets a spare at 4.5s, the original gets 10s and the manual window gets 12s', async t => {
   t.mock.timers.enable({apis:['setTimeout']});
   let opened;
   const opening = new Promise(resolve => { opened = resolve; });
@@ -305,6 +310,9 @@ test('slow catalog iframe gets 4.5 seconds and the manual window gets 12 seconds
   t.mock.timers.tick(4499);
   assert.equal(h.frames.length, 1);
   t.mock.timers.tick(1);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.frames.length,2);assert.equal(h.frames[0].closed,false);
+  t.mock.timers.tick(5500);
   await opening;
   const manual = h.frames[2];
   t.mock.timers.tick(11999);
@@ -345,4 +353,91 @@ test('simultaneous metadata failures share the recovery budget, withdrawal stops
  assert(responses.every(r=>r.status===502));assert.equal(h.calls.length,4);
  h.lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
  assert(h.calls.every(c=>c.options.signal.aborted));
+});
+
+test('slow parallel files stay alive past bridge recovery without replay', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const trace=new EventTarget(),lifecycle=new EventTarget(),gets=[];
+  let connects=0,catalogs=0;
+  class Bridge {
+    connect(_popup,signal) {
+      if(++connects>1)return;
+      return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    }
+    request(type){if(type==='catalog')catalogs++;return [{name:'read_record',availability:'bridge',effect:'read'}]}
+    dispose(){}
+  }
+  const config={networks:[{name,hocon:'./water.network.json'}],
+    actions:{version:1,bridge:'./bridge/action-bridge.html',agentTools:['read_record']}};
+  const tpt=discoveryTransport([{id,name,origin}], (url,{signal})=>new Promise((resolve,reject)=>{gets.push({url,resolve});signal.addEventListener('abort',()=>reject(signal.reason),{once:true})}),Bridge);
+  tpt.bind({trace,actions:{register(){}}},()=>true,lifecycle);
+  const span=(kind,phase)=>trace.dispatchEvent(new CustomEvent('event',{detail:{
+    kind,phase,id:'r',url:origin+'/'+name,peerOrigin:new URL(origin).host
+  }}));
+  span('run','start');span('remote_fetch','start');
+  const result=tpt.request(manifest,omit);
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  await settle();assert.equal(gets.length,3);
+  t.mock.timers.tick(4500);await settle();
+  assert.equal(connects,2);assert.equal(catalogs,1);
+  t.mock.timers.tick(1600);await settle();
+  assert.equal(gets.length,3);assert.equal(catalogs,1);
+  for(const g of gets)g.resolve(g.url===manifest?Response.json(config):new Response(g.url));
+  assert.equal((await result).status,200);
+  await settle();assert.equal(catalogs,1);assert.equal(gets.length,3);
+});
+
+test('only the winning connection can send an action or catalog, even if the original wins late',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ for(const revoke of [false,true]){
+  let complete;
+  const h=recoveryHarness((_,attempt)=>{
+   if(attempt===1)return new Promise(resolve=>{complete=resolve});
+   if(attempt===2)return new Promise(()=>{});
+  });
+  const discovery=h.start();
+  t.mock.timers.tick(4500);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.frames.length,2);
+  assert(h.frames.every(f=>!f.closed));assert.deepEqual(h.requests,[]);
+  if(revoke)h.withdraw();
+  complete();
+  if(revoke){
+   await assert.rejects(discovery,/permission ended/);assert.deepEqual(h.requests,[]);
+  }else{
+   await discovery;assert.deepEqual(h.requests,['catalog']);
+   assert.equal(h.frames[1].closed,true);
+   assert.equal(await h.read(),'ok');
+   assert.deepEqual(h.requests,['catalog','execute']);
+  }
+  assert(h.frames.every(f=>f.closed));
+ }
+});
+
+test('a cached definition works in the next run without giving its connection to a stale invocation',async()=>{
+ const h=recoveryHarness(()=>{});
+ await h.start();
+ const stale=h.capture();
+ h.span('remote_fetch','end','r1-discovery');
+ h.span('run','end','r1');
+ await assert.rejects(stale({},{requestId:'old'}),/permission ended/);
+ h.span('run','start','r2');
+ const current=h.capture();
+ assert.notEqual(current,stale);
+ await assert.rejects(stale({},{requestId:'delayed'}),/permission ended/);
+ assert.deepEqual(h.requests,['catalog']);
+ assert.equal(await h.read(),'ok');
+ assert.deepEqual(h.requests,['catalog','execute']);
+});
+
+test('a dropped metadata body is retried once and the SDK still receives an unread response',async()=>{
+ let tries=0;
+ const h=harness(true,async url=>{
+  if(url===manifest&&++tries===1)return new Response(new ReadableStream({start(c){c.error(new TypeError('connection lost'))}}));
+  return new Response(url);
+ });
+ h.span('start',{kind:'run',id:'r'});h.span('start');
+ const response=await h.request(manifest,omit);
+ assert.equal(tries,2);assert.equal(response.bodyUsed,false);assert.equal(await response.text(),manifest);
+ h.span('end');
 });

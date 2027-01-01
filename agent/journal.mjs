@@ -131,7 +131,7 @@ export function journal(engine,stations,local){
  }
  function report(q,t,city){
   const {clean,recommendation:next,marked}=nextCheck(t);
-  recommendation=next;
+  recommendation=next??recommendation;
   const v=snapshot(),request=requestedTest(q);
   if(city==='ny'&&(request||wantsAudit(q))){
    if(request?.invalid||request&&wantsAudit(q))return 'Please give one sample number, or two explicit samples to omit together. No test was run.';
@@ -435,7 +435,9 @@ export function journal(engine,stations,local){
  document.getElementById('ns-newchat').addEventListener('click',()=>{
   previews.clear();cutoff=null;completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {recover(id,turn){
+ return {suggest(next){
+   if(!current?.done&&guided)recommendation=next;
+  },recover(id,turn){
    if(current?.turn!==turn||current.done||current.rows[id]?.state!=='allow')return;
    recovering.add(id);render();
   },route(useGuided){guided=useGuided},preview(id,text,turn){

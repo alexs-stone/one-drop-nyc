@@ -108,7 +108,7 @@ export function waitStatus(current, recovering = [], seconds = 0) {
   if (rows.some(([, item]) => ['plan','ask'].includes(item.state))) {
     status = { label: 'Review access', detail: 'Review each source before it connects.' };
   } else if (reconnecting) {
-    status = { label: 'Waiting for a record', detail: 'One automatic retry used. Other sources stay available.' };
+    status = { label: 'Waiting for a record', detail: 'Automatic recovery started. Other sources stay available.' };
   } else if (rows.some(([, item]) => item?.state === 'fail')) {
     status = { label: 'Archive unavailable', detail: 'Only verified replies can support this answer.' };
   } else if (rows.some(([, item]) => item?.state === 'record')) {

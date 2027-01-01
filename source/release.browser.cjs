@@ -535,6 +535,7 @@ async function sampleCheck(browser,mode){
  const p=await browser.newPage({viewport:{width:1280,height:860},reducedMotion:'reduce',serviceWorkers:'block'});
  const row={mode,errors:[],passed:false};output.runs.push(row);
  const grants=new Set(),reads=[],visits=[],calls=[];
+ let rainFrames=0;
  let resume;const hold=new Promise(resolve=>{resume=resolve});
  const response=content=>new Response('data: '+JSON.stringify({choices:[{index:0,delta:{content},finish_reason:null}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
  p.setDefaultTimeout(12000);
@@ -556,6 +557,15 @@ async function sampleCheck(browser,mode){
    }
    assert.equal(req.method(),'GET');
    if(id!=='lab'){assert(grants.has(id),'unapproved request');visits.push(id)}
+   if(mode==='slow-discovery'&&id==='rain'){
+    // Three delayed files coincide with the initial handshake deadline.
+    // The replacement must not starve the metadata, or send a second read.
+    if(configuration.test(u.pathname))await pause(6400);
+    if(u.pathname==='/bridge/action-bridge.html'&&++rainFrames===1){
+     await pause(7800);
+     return r.abort().catch(()=>{});
+    }
+   }
    if(u.pathname==='/record.json'){reads.push(id);await hold}
    if(mode==='stale'&&id==='street'&&u.pathname==='/agent-manifest.json')
     return r.fulfill({json:JSON.parse(read(id,'agent-manifest.json')),headers:{'Access-Control-Allow-Origin':'*',
@@ -579,6 +589,11 @@ async function sampleCheck(browser,mode){
   const deadline=Date.now()+8000;
   while(reads.length<grants.size&&Date.now()<deadline)await pause(50);
   assert.equal(reads.length,grants.size);
+  if(mode==='slow-discovery'){
+   assert.equal(rainFrames,3);
+   assert.equal(reads.filter(id=>id==='rain').length,1);
+   assert.match(await p.textContent('#turnProgress [data-archive=rain]'),/after retry/);
+  }
   const displayed=(await sample.allTextContents()).join(' ');
   assert.equal(displayed.includes('56.01 cm'),mode!=='stale');
   assert.equal(displayed.includes('1.57886 m NAVD88'),mode!=='denied');
@@ -610,8 +625,16 @@ async function sampleCheck(browser,mode){
    assert(await p.isHidden('#investigationWait'));
   }
   assert.equal(await sample.count(),0);
-  assert.equal(calls.length,grants.size+1);
+  assert.equal(calls.length,grants.size);
+  assert(calls.every(call=>call.messages[0].content.includes('archive analyst')));
   assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),grants.size);
+  if(mode==='slow-discovery'){
+   assert.match(await p.textContent('#turnProgress [data-archive=rain]'),/recovered/);
+   assert.equal(calls.length,4);
+   const {checkAnswer}=await import('./four-evidence.mjs');
+   const answer=await p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last().innerText();
+   assert(Object.values(checkAnswer(answer)).every(Boolean),answer);
+  }
   assert.doesNotMatch(await p.innerText('#ns-msgs'),/backflowing through/);
   if(mode!=='denied'){
    assert.match(await p.innerText('#ns-msgs'),/could slow gravity drainage/);
@@ -704,7 +727,7 @@ async function firstVisit(browser){
  try{
   if(process.argv.includes('--sample-check')){
    assert(!published&&!replay);
-   for(const mode of ['accepted','denied','stale'])await sampleCheck(browser,mode);
+   for(const mode of ['accepted','denied','stale','slow-discovery'])await sampleCheck(browser,mode);
    return;
   }
   if(process.argv.includes('--entry-only')){assert(!published&&!replay);await firstVisit(browser);return}

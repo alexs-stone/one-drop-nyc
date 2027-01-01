@@ -10,6 +10,8 @@ export function discoveryTransport(sites, send, Bridge) {
   const prepared=new Map();
   let run;
   let recovered = new Set();
+  const metadataRetries = new Set();
+  const registrations = new Map();
 
   function frame(site) {
     const client = new Bridge(site.origin + '/bridge/action-bridge.html', site.name);
@@ -66,7 +68,7 @@ export function discoveryTransport(sites, send, Bridge) {
     if (!turn || turn !== run || job.controller.signal.aborted ||
         !approved(site.id) || prepared.has(site.id)) return;
     const owner = frame(site);
-    const ready = connect(owner, false, 4500);
+    const ready = connect(owner, false, 10000);
     // Keep a failed handshake available for the reader to recover on demand.
     ready.catch(() => {});
     prepared.set(site.id, {owner, turn, ready});
@@ -89,10 +91,20 @@ export function discoveryTransport(sites, send, Bridge) {
         if (span.phase === 'end' && span.id !== run) return;
         run=span.phase==='start'?span.id:null;
         recovered = new Set();
+        metadataRetries.clear();
         for(const key of prepared.keys())discard(key);
         for (const controller of readers.keys()) controller.abort();
         for (const job of active.values()) if (span.phase === 'start' || job.turn === span.id) stop(job, false);
-        if (span.phase === 'start') turn = span.id;
+        if (span.phase === 'start') {
+          turn = span.id;
+          // The SDK caches remote sessions. Refresh only our own execution
+          // closure, never mutate the entry held by a previously prepared plan.
+          for(const [ref,owned] of registrations){
+            if(engine.actions.entries.get(ref)!==owned.entry){registrations.delete(ref);continue}
+            owned.entry={...owned.entry,execute:reader(owned.site,approved,onRecover)};
+            engine.actions.entries.set(ref,owned.entry);
+          }
+        }
       }
       if (span.kind !== 'remote_fetch') return;
       const site = peers.get(span.peerOrigin);
@@ -126,13 +138,38 @@ export function discoveryTransport(sites, send, Bridge) {
     const entry = operation === 'execute' ? prepared.get(site.id) : null;
     if (entry && entry.turn !== turn) throw Error('Archive permission ended.');
     if (entry) prepared.delete(site.id);
-    let owner = entry?.owner ?? frame(site);
-    const close = () => owner.close();
+    const primary = entry?.owner ?? frame(site);
+    let owner = primary, spare, timer;
+    const close = () => {
+      clearTimeout(timer);
+      primary.close();
+      spare?.close();
+      owner.close();
+    };
 
-    async function reconnect(popup, timeout, afterConnect) {
-      check();
-      owner = frame(site);
-      return connect(owner, popup, timeout, afterConnect);
+    async function handshake() {
+      const ready = entry?.ready ?? connect(primary, false, 10000);
+      if (turn == null || budget.has(site.id)) return ready;
+      // A slow connection may be about to finish. Race only the empty
+      // handshakes. Neither frame gets a request until the loser is disposed.
+      const first = ready.then(() => primary);
+      const slow = new Promise(resolve => {timer=setTimeout(resolve,4500)});
+      try {
+        if (await Promise.race([first.catch(() => null),slow])) return;
+        check();
+        if (budget.has(site.id)) return await ready;
+        budget.add(site.id);
+        onRecover?.(site.id, operation, turn);
+        check();
+        spare = frame(site);
+        const other = connect(spare, false, 10000).then(() => spare);
+        try {
+          owner = await Promise.any([first,other]);
+        } catch (e) {
+          throw e.errors?.[1] ?? e;
+        }
+        (owner === primary ? spare : primary).close();
+      } finally {clearTimeout(timer)}
     }
 
     async function sendRequest() {
@@ -145,26 +182,12 @@ export function discoveryTransport(sites, send, Bridge) {
     signal.addEventListener('abort', close, {once:true});
     try {
       try {
-        await (entry ? entry.ready : connect(owner, false, 4500));
+        await handshake();
       } catch (error) {
         check();
-        let failed = true;
-        let failure = error;
-        if (turn != null && !budget.has(site.id)) {
-          budget.add(site.id);
-          onRecover?.(site.id, operation, turn);
-          try {
-            await reconnect(false, 10000);
-            failed = false;
-          } catch (retryError) {
-            check();
-            failure = retryError;
-          }
-        }
-        if (failed) {
-          if (operation !== 'catalog') throw failure;
-          return await reconnect(true, 12000, sendRequest);
-        }
+        if (operation !== 'catalog') throw error;
+        owner = frame(site);
+        return await connect(owner,true,12000,sendRequest);
       }
       return await sendRequest();
     } catch (error) {
@@ -177,7 +200,10 @@ export function discoveryTransport(sites, send, Bridge) {
   }
 
   function reader(site, approved, onRecover) {
+    const generation = recovered;
     return async (args,{requestId,signal,slyData})=>{
+      if(!run || generation!==recovered || signal?.aborted || !approved(site.id))
+        throw Error('Archive permission ended.');
       const controller=new AbortController();
       readers.set(controller,site.id);
       try{
@@ -187,27 +213,33 @@ export function discoveryTransport(sites, send, Bridge) {
     };
   }
   // Only restart a failed, anonymous public metadata GET. Never replay
-  // actions, records or provider traffic. Share the single retry with frames.
+  // actions, records or provider traffic. The three public files share one retry, separate from the iframe.
   async function metadata(job, url, options) {
     const budget = recovered;
     for (let attempt=0; ; attempt++) {
       const deadline=new AbortController();
-      const timer=setTimeout(()=>deadline.abort(new DOMException('Metadata timeout','TimeoutError')),attempt?10000:5500);
+      const timer=setTimeout(()=>deadline.abort(new DOMException('Metadata timeout','TimeoutError')),attempt?5500:10000);
       const signal=AbortSignal.any([options.signal,deadline.signal]);
       let response;
       try {
         response=await send(url,{...options,priority:'high',signal});
-        if(![408,502,503,504].includes(response.status))return response;
+        if(![408,502,503,504].includes(response.status)){
+          // Keep the deadline through the body of these small static files.
+          // Give the SDK the untouched original Response for validation.
+          if(response.ok)await response.clone().arrayBuffer();
+          return response;
+        }
       } catch (error) {
         if(options.signal.aborted || !(error instanceof TypeError || error.name==='TimeoutError'))throw error;
+        response=undefined;
       } finally {clearTimeout(timer)}
       if(options.signal.aborted || !job.approved(job.site.id) || budget!==recovered)
         throw Error('Archive permission ended.');
-      if(!job.turn || job.turn!==run || budget.has(job.site.id)){
+      if(!job.turn || job.turn!==run || metadataRetries.has(job.site.id)){
         if(response)return response;
         throw Error('Archive metadata unavailable.');
       }
-      budget.add(job.site.id);
+      metadataRetries.add(job.site.id);
       response?.body?.cancel().catch(()=>{});
       job.onRecover?.(job.site.id,'metadata',run);
       if(options.signal.aborted || !job.approved(job.site.id) || budget!==recovered)
@@ -275,7 +307,9 @@ export function discoveryTransport(sites, send, Bridge) {
             throw Error('Unexpected archive catalog.');
           // The bridge itself filters callerOrigins before sending the catalog
           // and checks it again when executing. The wire format omits that list.
-          registry.register(scope,definition,reader(job.site,job.approved,job.onRecover));
+          const ref=registry.register(scope,definition,reader(job.site,job.approved,job.onRecover));
+          const entry=registry.entries?.get(ref);
+          if(entry)registrations.set(ref,{entry,site:job.site});
           // Reuse the SDK's successful load for this exact origin and network.
           (registry.remoteLoads??=new Map()).set(key,Promise.resolve());
           registry.onChange?.();
