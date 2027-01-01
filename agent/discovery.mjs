@@ -32,7 +32,7 @@ export function discoveryTransport(sites, send, Bridge) {
     for (const [controller,key] of readers) if (!id || key===id) controller.abort();
     for (const job of active.values()) if (!id || job.site.id === id) stop(job, false);
   }
-  function bind(engine, approved, lifecycle = window) {
+  function bind(engine, approved, lifecycle = window, preview) {
     let turn;
     engine.trace.addEventListener('event', ({detail: span}) => {
       if (span.kind === 'run' && (span.phase === 'start' || span.phase === 'end')) {
@@ -54,7 +54,7 @@ export function discoveryTransport(sites, send, Bridge) {
           stop(prior, false);
         }
       } else if (span.phase === 'start' && approved(site.id)) {
-        active.set(site.origin, {site, turn, registry:engine.actions, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
+        active.set(site.origin, {site, turn, registry:engine.actions, preview, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
       } else if (span.phase === 'end' && prior?.spans.delete(span.id) && !prior.spans.size) {
         stop(prior);
       }
@@ -147,6 +147,11 @@ export function discoveryTransport(sites, send, Bridge) {
         if (entry?.hocon !== './'+scope.network+'.network.json' || data.actions?.bridge !== bridge ||
             data.actions.version !== 1 || data.actions.agentTools?.length !== 1 ||
             data.actions.agentTools[0] !== 'read_record') throw Error('Unexpected archive definition.');
+        // A release-matched public sample can be shown while the SDK loads
+        // the bridge. It is never a receipt, an action argument or an answer.
+        if(job.site.preview&&job.turn===run&&!job.controller.signal.aborted&&job.approved(job.site.id)&&
+           response.headers.get('X-One-Drop-Sample')===job.site.preview)
+          job.preview?.(job.site.id,job.site.preview,job.turn);
         // Join here so a failed handshake cannot trigger a second discovery.
         // Keep the original Response for the vendor's own policy checks.
         const definitions=await catalog;

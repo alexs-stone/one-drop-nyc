@@ -227,3 +227,11 @@ test('after filtering prose, rebuild dates without orphan headings, stale source
  assert.doesNotMatch(y,/Observed Events|Hypothetical Alternative|21:45/);
  assert.match(y,/18:45.*modelled/);
 });
+test('the observed flood cannot be attributed to a reverse pipe flow scenario',()=>{
+ const v=ledger(rows,data);
+ const answer=checkedReport(v,'Could the bay explain the Beach 84th flood? Cite both peaks and the gap in seconds.',
+  'A plausible mechanism is bay water backflowing through drainage infrastructure onto the street. Hydraulic modeling would test this.');
+ assert.match(answer,/could slow gravity drainage/);
+ assert.match(answer,/no reverse pipe flow/);
+ assert.doesNotMatch(answer,/backflowing through/);
+});

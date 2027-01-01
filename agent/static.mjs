@@ -31,10 +31,20 @@ function packArchive(out,write){
  write('bridge/action-bridge.html',page.replace(tag,()=>preload+'<script type="module">'+runtime+'</script>'));
  return createHash('sha256').update(runtime).digest('base64');
 }
-function headers(home,network,frameHash){
+// The archive publishes one public sample on its existing manifest response.
+// Match both sides to their own build. A different release gets no preview.
+function bulletin(id){
+ if(!['street','bay'].includes(id))return;
+ const {key,payload}=JSON.parse(read('build/https/'+id+'/record.json'));
+ if(key!==id)throw Error('Mismatched public record');
+ const [time,value]=payload.points.reduce((a,b)=>a[1]>=b[1]?a:b);
+ return '20 Sep 2024 | '+(id==='street'?'Beach 84th':'Inwood')+' | '+time+' EDT | '+value+(id==='street'?' cm':' m NAVD88');
+}
+function headers(home,network,frameHash,preview){
  const discover=['cases.json','comparison.json','agent-manifest.json',network+'.network.json','links.json','agent-mcp.json','.well-known/*','bridge/agent-manifest.json','bridge/bridge-actions.js'];
  const rules=['/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff',
-  ...discover.map(p=>'/'+p+'\n  Access-Control-Allow-Origin: *\n  Cache-Control: '+(!home&&p.startsWith('bridge/')?frameCache:'no-cache')),
+  ...discover.map(p=>'/'+p+'\n  Access-Control-Allow-Origin: *\n  Cache-Control: '+(!home&&p.startsWith('bridge/')?frameCache:'no-cache')+
+   (p==='agent-manifest.json'&&preview?'\n  Access-Control-Expose-Headers: X-One-Drop-Sample\n  X-One-Drop-Sample: '+preview:'')),
   '/record.json\n  Cache-Control: no-store',
   '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
   '/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src \'none\'; script-src blob:; connect-src \'none\'; worker-src \'none\''];
@@ -80,7 +90,7 @@ for(const [id,origin] of Object.entries(origins)){
    define:{ONE_DROP_DISCOVERY_SITES:JSON.stringify(JSON.stringify(Object.entries(sites).map(([id,origin])=>{
     const network=JSON.parse(read('build/https/'+id+'/agent-manifest.json')).networks[0];
     if(network.hocon!=='./'+network.name+'.network.json'||!/^\w+$/.test(network.name))throw Error('Unexpected archive configuration');
-    return {id,origin,name:network.name};
+    return {id,origin,name:network.name,preview:bulletin(id)};
    })))}
   }:{entryPoints:['agent/vendor/runtime/'+entry+'.js']};
   buildSync({...config,outfile:out+'runtime/'+entry+'.js',
@@ -164,7 +174,7 @@ for(const [id,origin] of Object.entries(origins)){
  }
  write('index.html',index);
  write('404.html','<!doctype html><title>Not found</title><a href="/">One Drop</a>');
- write('_headers',headers(home,network,home?null:packArchive(out,write)));
+ write('_headers',headers(home,network,home?null:packArchive(out,write),bulletin(id)));
  if(home&&manifest.llm_router.publisher_funded)write('_routes.json',JSON.stringify({version:1,include:['/v1/chat/completions'],exclude:[]}));
  for(const name of readdirSync(out,{recursive:true,withFileTypes:true})){
   if(name.isSymbolicLink())throw Error('Symlink in release tree');

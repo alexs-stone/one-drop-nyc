@@ -69,7 +69,7 @@ export function journal(engine,stations,local){
   return checkedReport(v,q,clean,city)||(marked?clean||evidenceText(v)||'No verified result this turn.':'');
  }
 
- const receipts=new Map();
+ const receipts=new Map(),previews=new Map();
  const records=new Map();
  const snapshot=(provisional=false)=>{
   const v=ledger(current?.rows,records,provisional);
@@ -149,7 +149,7 @@ export function journal(engine,stations,local){
  function reveal(rows){
   // Reveal receipts once, after decisions. Leave the document, input focus,
   // unresolved action cards and any subsequent manual scrolling alone.
-  if(shown||!box.open||!receipts.size||panel.hidden||
+  if(shown||!box.open||!(receipts.size||previews.size)||panel.hidden||
      rows.some(([,r])=>r.state==='plan'||r.state==='ask')||
      panel.querySelector('.ns-consent [data-d=allow],.ns-action-window [data-d=open]'))return;
   shown=true;
@@ -176,6 +176,11 @@ export function journal(engine,stations,local){
    const line=receipts.get(id);
    if(line&&!current.done){
     const preview=document.createElement('p');preview.className='receiptLine';preview.textContent=line;row.append(preview);
+   }else if(!current.done&&state==='allow'&&previews.has(id)){
+    const hint=document.createElement('p');
+    hint.className='archiveBulletin';
+    hint.textContent='Published sample · awaiting archive reply · '+previews.get(id);
+    row.append(hint);
    }else if(summary){const text=document.createElement('p');text.textContent=summary;const url=window.localStations[id];linkify(text,[url,url+'/']);row.append(text)}
    return row;
   }));
@@ -223,6 +228,8 @@ export function journal(engine,stations,local){
  const step=(type,id,summary,turn=current?.turn)=>{
   const next=advance(current,{type,id,turn,summary});
   if(next!==current){
+   if(type==='start'||type==='end')previews.clear();
+   if(type!=='allow')previews.delete(id);
    if(type==='start'){recommendation=completedAudit=null;started=performance.now();firstReceipt=null;receipts.clear();records.clear()}
    if(type==='withdraw'||type==='fail'||type==='deny'){completedAudit=null;receipts.delete(id);records.delete(id)}
    current=next;render();
@@ -261,9 +268,13 @@ export function journal(engine,stations,local){
   }
  });
  document.getElementById('ns-newchat').addEventListener('click',()=>{
-  completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
+  previews.clear();completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {risk:()=>experimentScope(question)==='series'?timingRisk(snapshot().records):'',auditPrompt,step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
+ return {preview(id,text,turn){
+  if(current?.turn===turn&&!current.done&&current.rows[id]?.state==='allow'&&!receipts.has(id)){
+   previews.set(id,text);render();
+  }
+ },risk:()=>experimentScope(question)==='series'?timingRisk(snapshot().records):'',auditPrompt,step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
   const c=payload.comparison;
   const line=summaryTurn()?(['street','bay'].includes(id)&&c?

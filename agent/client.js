@@ -158,7 +158,7 @@ async function mount(){
   by('agent-app').querySelector('[data-ns-slot="chat"]').before(prompts);
   const question='Could the bay explain the Beach 84th flood on 20 Sep 2024? Ask City Records, Water, Atmosphere and Infrastructure. Cite both peaks, times, gap in seconds, datum, sampling interval, JFK rain and inlet count. What remains unknown?';
   by('leadAI').hidden=false;
-  let guided=false;
+  let guided=false,activePlan;
   by('leadAI').onclick=()=>{
    openPanel(true);
    const empty=!input.value.trim();
@@ -190,9 +190,9 @@ async function mount(){
    guided=false;
    if(!usePlan)return runTurn(q,options);
    const previous=engine.agentRunner;
-   engine.agentRunner=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale);
+   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale);
    try{return await runTurn(q,options)}
-   finally{engine.agentRunner=previous}
+   finally{activePlan=null;engine.agentRunner=previous}
   };
   newChat.addEventListener('click',()=>{guided=false});
   const setInput=text=>{
@@ -269,7 +269,10 @@ async function mount(){
   window.dropTurnCityStale=()=>activeTurnStale;
   const {bindCellReports}=await import('./site-actions.js');
   bindCellReports(engine,()=>city==='ny'&&!activeTurnStale);
-  wireDiscovery?.(engine,id=>!activeTurnStale&&permissions.has(id)&&log.canRead(id));
+  wireDiscovery?.(engine,id=>!activeTurnStale&&permissions.has(id)&&log.canRead(id),window,(id,sample,turn)=>{
+   if(city==='ny'&&!activeTurnStale&&engine.agentRunner===activePlan&&activePlan&&permissions.has(id))
+    log.preview(id,sample,turn);
+  });
   function resetConversation(){
    engine.consent.clear();
    permissions.clear();render();syncPerms();

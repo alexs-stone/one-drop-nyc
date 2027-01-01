@@ -129,7 +129,7 @@ export function checkedReport(view,question,reply,city='ny'){
  const pairNeeded=pairQuestion||both&&!singleSeries&&/peak|order|earlier|street.*bay|峰|先后|对比|both (?:events|dates)/i.test(asked);
  const full=pairNeeded&&(/both peaks|all four|4.site|four.site|四站|四个档案/i.test(asked)||both);
  const keep=[],replace=new Set();
- let causal=false,activeYear;
+ let reverseFlow=false,causal=false,activeYear;
  for(const part of sentences(draft).flatMap(line=>{
   if(!simulated||!sceneLine.test(line)||!observation.test(line))return [line];
   // Split only across explicit scope changes. Keep hypothesis clauses intact.
@@ -139,6 +139,11 @@ export function checkedReport(view,question,reply,city='ny'){
   if(year)activeYear=year;
   if(/^[#*\s]*(?:in\s+)?20\d\d\s*年?[\s*.:：。]*$/i.test(part)){
    replace.add('unknown');continue;
+  }
+  if(/\b(?:backflow(?:ing|ed)?|backwash|reverse (?:pipe )?flow|flow(?:ed|ing)? back|backed up through)\b|倒灌|回流/i.test(part)&&
+     !/\b(?:cannot|can't|doesn't|no|not|without|unverified|unknown|unproven)\b|无法|没有|不能|尚未/i.test(part)){
+   reverseFlow=true;
+   continue;
   }
   if(unsafeClaim(part)){
    causal=true;
@@ -164,10 +169,11 @@ export function checkedReport(view,question,reply,city='ny'){
  const asksForStreet=/city records|floodnet|(?:street|road|beach 84th)\s+(?:water\s+|sampled\s+)?(?:peak|depth|sensor|gauge|record|observation)|(?:observed|measured|historical|actual|recorded).{0,28}(?:street|beach 84th|depth|flood)|(?:市政|城市)档案|街(?:道|站|面)?(?:水深|实测|观测|记录|峰值)|(?:实测|观测).{0,12}(?:水深|积水|街)/i.test(asked);
  const missingStreet=simulated&&asksForStreet&&!view.records.street&&view.records.rain&&view.records.drain;
  if(missingStreet)replace.add('street');
- const correction=replace.size>0||causal;
+ const correction=replace.size>0||causal||reverseFlow;
  const pair=pairNeeded||replace.has('pair');
  if(!full&&!pair&&!correction)return '';
  const lines=[];
+ if(reverseFlow)lines.push(zh?'教学模型中出现高水位时，重力排水可能变慢。模型不模拟管道倒灌，档案也无法证实倒灌。':'High bay water could slow gravity drainage. The teaching model has no reverse pipe flow. The observations cannot verify backflow.');
  if(causal)lines.push(zh?'证据核对 · 已隐藏超出记录范围的归因。现有记录无法确定积水主因或传播路径。':'Evidence check · A causal claim was withheld. These records cannot establish a cause or a flow path.');
  if(pair&&!view.pairs.length)lines.push(zh?'本轮缺少配对记录，无法核实先后顺序或时间差。':'This request lacks both records needed to verify peak order or a gap.');
  else if(pair&&requested.includes(2023)&&!view.pairs.some(p=>p.year===2023))
