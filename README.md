@@ -6,6 +6,16 @@
 
 On September 20, 2024, the highest sample on Beach 84th Street came just 76 seconds before the bay gauge's highest sample in the comparison window. The gauge at Inwood samples every six minutes. Even perfectly copied timestamps cannot tell us how fast water moved. One Drop lets residents, students and reporters investigate the distinction across five independently hosted Agentic Web sites.
 
+## Challenge one observation
+
+Choose **Read 4 · no AI → Challenge this finding → Omit street high**. The order changes from street first by 76 seconds to bay first by 868 seconds. Two remaining street samples tie at 54.31 cm. The calculation uses the earlier time. Pick any of 103 observations, locate the retained peak in 3D, or restore the full record. No observations or model inputs are overwritten. A missing-sample experiment cannot establish cause.
+
+**Download field report** saves a printable, script-free HTML snapshot of the current Queens evidence, a separate model comparison and the sources. Downloaded copies stay with their owners. Removing either timing source clears the in-app test and disables new reports.
+
+**Ask AI to recheck** drafts a question using a sample number. The investigator needs new replies from City Records and Water. After an investigation, an agent can recommend a next check using the available evidence. One Drop offers local choices when there is no model suggestion. Nothing is sent or applied just by showing a suggestion.
+
+**For other agents** · [Four public read-only tools](archive-kit/reader/README.md) · [Machine-readable directory](https://onedrop-nyc.pages.dev/open/v1/tools.json). The static snapshot has no access to user sessions or chat. Try `node archive-kit/reader/example.mjs` against the public release.
+
 ## Try the investigation
 
 1. **Start at your feet.** The top strip separates the sensor peak, the sample nearest in time, and simulated depth at your cell. Select **Sensor peak** to align the clock with the nearest model minute. **Nearest sample** explains the three readings. Walk with WASD or tap a destination in Queens. Choose **Test here** for an immediate same-cell preview. Apply the test to change the local model and optionally choose **Explain this result**. Alternatively choose **Ask AI to investigate** before applying anything. Edit the draft or ask your own question, then press **Send**. This task asks the investigator to change the simulated drainage setting at your cell and minute, then consult Infrastructure and Atmosphere. Inspect the requests, compare the result with the model reference and try **Undo**. Depth depends on location and can stay unchanged.
@@ -62,7 +72,7 @@ Visit `http://127.0.0.1:49731/` with ports `49731–49735` available. The local 
 
 Run `npm run release` to build five production trees under `dist/` (this does not deploy them). The public guest router uses a private Cloudflare service binding; this repository contains no provider credentials.
 
-After the release build, run `node source/release.browser.cjs` with Playwright Chromium installed or `CHROME_BIN` pointing to Chromium. The default suite serves the compiled files in an isolated browser and simulates model calls. Use `--city-only` to check draft and evidence isolation, or `--trial-only` for cancellation, selective retry and the frame counter. The separate `--live` mode uses the public model and records both functional results and the stricter four-request overlap target.
+After the release build, verify the static tables with `node --test deploy/reader.test.mjs`. For browser checks run `node source/release.browser.cjs` with Playwright Chromium installed or `CHROME_BIN` pointing to Chromium. The default suite serves the compiled files in an isolated browser and simulates model calls. Use `--city-only` to check draft and evidence isolation, or `--trial-only` for cancellation, selective retry and the frame counter. The separate `--live` mode uses the public model and records both functional results and the stricter four-request overlap target.
 
 Run `node source/release.browser.cjs --speed-only` to exercise the compiled investigation with a scripted model and a 350 ms delay on each archive configuration file. Add `--phone` for a 390 × 844 viewport. This verifies that the three files per site start together after consent, each is fetched once, all four readings are visible during synthesis and withdrawal clears the conversation. Set `RELEASE_REPORT` to save the trace at a chosen path. Timings start at the first model request and include consent. Scripted runs do not measure hosted model performance.
 

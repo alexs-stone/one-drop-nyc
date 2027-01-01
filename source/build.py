@@ -13,7 +13,9 @@ script=P(os.environ.get('BUNDLE','bundle.js')).read_text()
 a=P('index.html').read_text().replace('@FONTS@',css).replace('@CSS@',P('main.css').read_text()).replace('@STILLS@',json.dumps(plates)).replace('@SCRIPT@',script.replace('</script','<\\/script'))
 a=a.replace('<!--STATIONS-->','<script>window.CASE_PLATES='+json.dumps({p.stem:'data:image/webp;base64,'+b64(p) for p in sorted(P('plates').glob('*.webp'))})+'</script><!--STATIONS-->')
 licenses=[P('LICENSE'),*fonts.glob('OFL*txt')]
-a=a.replace('</html>','<!--\n'+'\n'.join(p.read_text().replace('--','—') for p in licenses)+'\n--></html>')
+body,closing,suffix=a.rpartition('</html>')
+assert closing
+a=body+'<!--\n'+'\n'.join(p.read_text().replace('--','—') for p in licenses)+'\n-->'+closing+suffix
 (out/'One-Drop-Lab.html').write_text(a)
 from records import write_stations
 write_stations()

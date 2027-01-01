@@ -349,6 +349,48 @@ async function mount(){
   const caption=document.createElement('span'),action=document.createElement('button');
   action.type='button';action.id='testWithdrawal';action.textContent='Remove Water & clear chat';
   proof.append(caption,action);prompts.before(proof);
+  // Only a named operation can be recommended. The model never supplies a
+  // command, tool arguments or a URL to execute from this strip.
+  const next=document.createElement('details');
+  next.id='nextChecks';next.hidden=true;proof.after(next);
+  const nextTitle=document.createElement('summary'),choices=document.createElement('div');
+  next.append(nextTitle,choices);
+  const checks={
+   timing:['Test one missing sample','Changing one reading can change the order.',()=>{
+    openPanel(false);scene.challenge();
+   }],
+   drainage:['Test drainage here','A mapped inlet tells us nothing about a blockage.',()=>{
+    const here=scene.read();
+    draft('At cell '+here.cell+' at '+here.time+' EDT, apply the reference storm with district drainage set to 30% and show the cutaway. Compare with 65% at that same cell and minute. Explain the simulated difference and Undo. Do not infer a real blockage.');
+   }],
+   rainfall:['Compare two storms','One airport total cannot explain a street flood.',()=>compare.click()]
+  };
+  function showNext(){
+   next.hidden=true;choices.replaceChildren();
+   if(city!=='ny'||activeTurnStale||newChat.disabled)return;
+   const v=log.snapshot();
+   if(!v.ny||v.requests.some(r=>r.state!=='answer'))return;
+   const ids=[];
+   if(v.pairs.length)ids.push('timing');
+   if(v.records.drain)ids.push('drainage');
+   if(v.records.rain&&!v.records.rain.comparison)ids.push('rainfall');
+   if(!ids.length)return;
+   const ai=ids.includes(log.recommendation());
+   if(ai)ids.unshift(...ids.splice(ids.indexOf(log.recommendation()),1));
+   nextTitle.textContent=(ai?'Agent suggests · ':'Next check · ')+checks[ids[0]][0];
+   for(const id of ids){
+    const [label,why,act]=checks[id];
+    const b=document.createElement('button');
+    b.type='button';b.dataset.followup=id;
+    b.textContent=label;const small=document.createElement('small');
+    small.textContent=why+(id==='timing'?' Local copy.':' Review draft before sending.');
+    b.append(small);
+    b.onclick=()=>{if(!newChat.disabled&&!activeTurnStale&&city==='ny'&&choices.contains(b)){next.open=false;act()}};
+    choices.append(b);
+   }
+   next.hidden=false;
+  }
+  window.dropTestThisTurn=log.test;
   const access=mountLedger(log,proof,()=>city,newChat);
   const finding=document.createElement('section');
   finding.id='answerFinding';finding.className='peakFinding';finding.hidden=true;
@@ -359,6 +401,7 @@ async function mount(){
   });
   let challenge=false;
   function guide(){
+   showNext();
    proof.hidden=true;caption.textContent='';
    scene.showFinding(finding,[]);
    if(city!=='ny'||activeTurnStale)return;

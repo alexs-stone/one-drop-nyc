@@ -1,3 +1,4 @@
+import {requestedTest,runTest,explainTest} from './sensitivity.mjs';
 import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';
 import {advance,canRead,receiptLine} from './progress.mjs';
 import {linkify} from './linkify.mjs';
@@ -10,7 +11,27 @@ export function journal(engine,stations,local){
  const messages=document.getElementById('ns-msgs');
  // Only standalone record pages receive a site-specific bibliography.
  const bibliography=window.recordBibliography||[];
- let current;
+ let current,recommendation;
+ function test(args){
+  if(!current||current.done||window.dropTurnCityStale?.()||window.atlas?.city!=='ny')return null;
+  const v=snapshot();
+  if(v.requests.some(r=>r.state!=='answer'))return null;
+  const result=runTest(v.records,args);
+  return result?{ok:true,comparison:explainTest(result)}:null;
+ }
+ function report(q,t,city){
+  const marker=String(t).match(/^NEXT=(timing|drainage|rainfall)\s*$/m);
+  recommendation=marker?.[1];
+  const clean=marker?t.replace(marker[0],'').trim():t;
+  const v=snapshot(),request=requestedTest(q);
+  if(request&&city==='ny'&&!v.requests.some(r=>r.state!=='answer')){
+   const r=runTest(v.records,request);
+   if(r&&!window.dropTurnCityStale?.())window.dispatchEvent(new CustomEvent('drop:rechecked',{detail:r.omitted}));
+   return r?'App check · current receipts only\n'+explainTest(r):'Two fresh records and a valid sample number are required for this test.';
+  }
+  return checkedReport(v,q,clean,city)||(marker?clean||evidenceText(v)||'No verified result this turn.':'');
+ }
+
  const receipts=new Map();
  const records=new Map();
  const snapshot=(provisional=false)=>ledger(current?.rows,records,provisional);
@@ -122,13 +143,34 @@ export function journal(engine,stations,local){
    list.prepend(note);
   }
   reveal(rows);
+  const arrivals=document.getElementById('incoming'),pins=document.getElementById('samplePins');
+  if(arrivals&&pins&&window.localStations&&window.atlas){
+   arrivals.replaceChildren();pins.replaceChildren();
+   arrivals.hidden=pins.hidden=true;
+   if(!current?.done&&window.atlas.city==='ny'&&preview.ny&&!window.dropTurnCityStale?.()){
+    arrivals.hidden=false;
+    const head=document.createElement('b');head.textContent='Archive samples · provisional';
+    arrivals.append(head);
+    for(const [id,r] of Object.entries(preview.records)){
+     const line=document.createElement('div');
+     line.textContent=labels[id]+' · '+receiptLine(id,r).replace('2024 sample max · ','');
+     arrivals.append(line);
+     if(!r.points?.length)continue;
+     const [at]=r.points.reduce((a,b)=>a[1]>=b[1]?a:b);
+     const pin=document.createElement('i');pin.className=id;
+     pin.title=labels[id]+' peak · '+at+' EDT';
+     pin.style.left=(at.split(':').reduce((n,x)=>n*60+Number(x),0)-30600)/180+'%';
+     pins.append(pin);pins.hidden=false;
+    }
+   }
+  }
   onChange?.(snapshot(!current?.done),Boolean(current?.done));
 
  };
  const step=(type,id,summary,turn=current?.turn)=>{
   const next=advance(current,{type,id,turn,summary});
   if(next!==current){
-   if(type==='start'){receipts.clear();records.clear()}
+   if(type==='start'){recommendation=null;receipts.clear();records.clear()}
    if(type==='withdraw'||type==='fail'||type==='deny'){receipts.delete(id);records.delete(id)}
    current=next;render();
   }
@@ -168,7 +210,7 @@ export function journal(engine,stations,local){
  document.getElementById('ns-newchat').addEventListener('click',()=>{
   spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report:(q,t,city)=>checkedReport(snapshot(),q,t,city),watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
+ return {step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
   const line=receiptLine(id,payload);
   if(line)receipts.set(id,line);

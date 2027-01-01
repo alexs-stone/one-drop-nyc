@@ -47,7 +47,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  const state=()=>p.evaluate(()=>window.dropScene.read());
  try{
  await p.goto(reader);await p.click('#askDrop');await p.waitForSelector('#ns-key');
- assert.equal(await p.locator('#agent-app .ns-action-status summary').innerText(),'4 website actions connected');
+ assert.equal(await p.locator('#agent-app .ns-action-status summary').innerText(),'5 website actions connected');
  assert.equal(await p.isVisible('#highlights'),false);
  assert(Object.keys(sites).every(k=>!peerTraffic(k).length));
  let ref=await state();assert.equal(ref.time,'10:54');
@@ -291,6 +291,51 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.deepEqual(script,[]);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
  // Exercise a wrong host answer with an otherwise useful follow-up.
  await p.click("#netClose");await p.click("#askDrop");
+ // An editable recommendation is bound to the two approved replies, not to
+ // the visitor's earlier manual reads. Rechecking asks both again.
+ await p.click('#ns-newchat');
+ for(const [k,name,label] of runs.slice(0,2)){
+  call(name,{request:'Read Queens 2024.'});call('website_read_record');answer('Checked the peak.');
+ }
+ answer('Compare both records.\nNEXT=timing');
+ await send('Look up the Queens observations.');
+ for(const [,,label] of runs.slice(0,2))await(await card(label)).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.match(await p.innerText('#nextChecks summary'),/Agent suggests/);
+ assert.doesNotMatch(await p.innerText('#ns-msgs'),/NEXT=/);
+ await p.click('#nextChecks summary');await p.click('[data-followup=timing]');
+ assert(await p.isVisible('#omit-street'));await p.click('#omit-street');
+ assert.match(await p.innerText('#testHeadline'),/Bay first by 868/);
+ assert.match(await p.innerText('#testTie'),/10:45:31/);
+ await p.locator('#missingTest').evaluate(x=>x.scrollIntoView({block:'center'}));
+ await shot('challenge');
+ const download=p.waitForEvent('download');await p.click('#reportDownload');
+ const doc=require('node:fs').readFileSync(await(await download).path(),'utf8');
+ assert.match(doc,/868 s/);assert.match(doc,/76 s/);assert.doesNotMatch(doc,/NEXT=|<script|fixture|chat\/completions/i);
+ await p.click('#locate-street');assert.match(await p.innerText('#focusEvent'),/10:44:28.*54.31 cm/s);
+ assert.equal(await p.innerText('#time'),'10:44');await p.click('#links');
+ await p.click('#restoreTest');assert(await p.isHidden('#focusEvent'));
+ await p.click('#omit-bay');assert.match(await p.innerText('#testHeadline'),/Bay first by 284/);
+ await p.selectOption('#omitRow','street/08:33:17');assert.match(await p.innerText('#testHeadline'),/Street first by 76/);
+ await p.click('#omit-street');await p.click('#askTest');
+ assert.match(await p.inputValue('#ns-input'),/Omit street sample #18/);
+ for(const [k,name,label] of runs.slice(0,2)){
+  call(name,{request:'Get 2024 peaks.'});call('website_read_record');answer('Peak returned.');
+ }
+ call('website_test_sample_sensitivity',{station:'street',sample:18});
+ answer('The bay came first by 5 seconds.');
+ await p.click('#ns-send');
+ for(const [,,label] of runs.slice(0,2))await(await card(label)).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.match(await p.innerText('#ns-msgs'),/Bay first by 868/);
+ assert(model.at(-1).messages.some(m=>m.role==='tool'&&m.content.includes('868 s')));
+ assert.equal(await p.inputValue('#omitRow'),'street/10:28:44');
+ await p.click('#testWithdrawal');
+ assert(await p.isHidden('#nextChecks'));assert(await p.isHidden('#reportDownload'));
+ assert.equal(await p.textContent('#testReason'),'');assert.equal(await p.textContent('#omitRow'),'');
+ assert.doesNotMatch(await p.innerText('#ns-msgs'),/868/);
+ await p.fill('#ns-input','');await p.click('#ns-newchat');
+ console.log('PASS suggested test, 3D alignment, report, fresh two-source tool, withdrawal');
  for(const standalone of [false,true]){
   if(standalone){
    await p.goto(sites.street);await p.click('#askDrop');await p.waitForSelector('#ns-key');

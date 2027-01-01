@@ -1,3 +1,4 @@
+import {mountChallenge} from './challenge.mjs';
 import {peakPairs} from '../agent/peak-pairs.mjs';
 import {renderFinding} from './findings.mjs';
 import {summary} from './summary.mjs';
@@ -42,6 +43,7 @@ export function initNetwork({closeNotes,explore,locateSample}){
    peers.every(o=>secure?/^https:\/\/[a-z0-9.-]+$/.test(o):/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(o));
  const preview=location.protocol!=='file:'&&!live;
  const embedded=!!window.embeddedStations;
+ const test=mountChallenge(connected,locateSample);
  let cursor=144;
  const url=k=>live?window.localStations[k]+'/':'stations/'+k+'.html';
  const coords=key=>live?url(key):embedded?'Embedded HTML':url(key);
@@ -143,6 +145,7 @@ export function initNetwork({closeNotes,explore,locateSample}){
    const bm=bayPeakMinute();
    if(bm!=null)el('bayMark').style.left=bm/3+'%';
    if(preview){el('connectAll').disabled=true;for(const k of keys)el('allow-'+k).disabled=true;el('netExplain').textContent='Open the published investigation to connect the archives.'}
+   test.refresh();
    const finding=summary(connected);
    renderFinding(el('networkFinding'),peakPairs(connected.street,connected.bay),locateSample);
    el('askEvidence').hidden=!(live&&connected.street&&connected.bay);
@@ -191,7 +194,7 @@ export function initNetwork({closeNotes,explore,locateSample}){
   }
   return {active:Object.keys(connected),pending:Object.keys(pending),failed:Object.keys(error),readings,...summary(connected)}
  }
- render();return {update,hide:()=>show(false),remove,snapshot,bayPeakMinute,readArchive:key=>{if(keys.includes(key))connect(key)},connectAll:()=>keys.forEach(connect),
+ render();return {challenge(){show(true);test.open()},update,hide:()=>show(false),remove,snapshot,bayPeakMinute,readArchive:key=>{if(keys.includes(key))connect(key)},connectAll:()=>keys.forEach(connect),
   receive(key,payload){
    const value=keys.includes(key)&&validate(key,payload);
    if(!value)return false;

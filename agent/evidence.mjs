@@ -1,3 +1,4 @@
+import {intentAnswer} from './intent.mjs';
 import {checkFact,focusSources,yearOf} from './facts.mjs';
 import {unsafeClaim,tidyAnswer} from '../source/claim-guard.mjs';
 import {peakPairs} from './peak-pairs.mjs';
@@ -111,6 +112,8 @@ export function checkedReport(view,question,reply,city='ny'){
   const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label).join(', ');
   return [(zh?'本轮未取得档案 · ':'Records unavailable this turn · ')+missing,evidenceText(view)].filter(Boolean).join('\n\n');
  }
+ const scoped=intentAnswer(view,asked);
+ if(scoped)return scoped;
  const controls=/\b(?:controls?|undo)\b|撤销/i.test(asked)&&!observation.test(asked);
  const simulated=modelScope.test(asked)||controls;
  const pairQuestion=sequence.test(asked)||gap.test(asked);

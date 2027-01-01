@@ -1,3 +1,4 @@
+import {publishReader} from '../archive-kit/reader/build.mjs';
 import {readFileSync,writeFileSync,cpSync,mkdirSync,readdirSync,existsSync,renameSync,rmSync,mkdtempSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -37,6 +38,7 @@ function headers(home,network,frameHash){
   '/record.json\n  Cache-Control: no-store',
   '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
   '/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src \'none\'; script-src blob:; connect-src \'none\'; worker-src \'none\''];
+ if(home)rules.push('/open/v1/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: no-cache');
  const root="frame-ancestors 'none'; base-uri 'none'; object-src 'none'; frame-src "+(home?Object.values(sites).join(' '):"'none'");
  for(const p of ['/','/index','/index.html',...(home?['/Field-Atlas','/Field-Atlas.html','/trial','/trial.html']:[])])rules.push(p+'\n  Content-Security-Policy: '+root);
  if(!home)for(const p of ['/embed','/embed.html'])rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors "+reader+"; base-uri 'none'; form-action 'none'");
@@ -87,6 +89,7 @@ for(const [id,origin] of Object.entries(origins)){
  if(home){
   for(const f of ['scenario.mjs','delta.mjs'])cpSync('source/'+f,out+f);
   cpSync('Field-Atlas.html',out+'Field-Atlas.html');
+  publishReader(out);
   cpSync('trial/index.html',out+'trial.html');
  }else{
   for(const f of ['record.json','site-actions.js'])cpSync(root+f,out+f);
@@ -130,6 +133,7 @@ for(const [id,origin] of Object.entries(origins)){
  index=index.replace(/<meta charset=["']?utf-8["']?\s*\/?>/i,tag=>tag+links);
  if(!index.includes(links))throw Error('Missing entry module preloads');
  if(home){
+  index=index.replace('</head>','<link rel="alternate" type="application/json" title="One Drop public tools" href="/open/v1/tools.json"></head>');
   // Start only the investigator's own public configuration during HTML parsing.
   // The runtime consumes each unmodified Response once, in its original order.
   const kickoff='<script>('+function earlyConfig(origin,files){

@@ -24,7 +24,7 @@ const layers=['Rain','Street','Drains','Ground'];
 const topics=['Ponding','Drainage','Rain timing','Bay pressure'];
 const questions=['When does water rise over the curb?','Can the drain keep up?','What if rain peaks later?','Is the bay holding water back?'];
 const factors=[['rain','Rain peak',0,120,5,'mm/h'],['tide','Bay level',-80,80,5,'cm'],['drain','Drain capacity',0,150,5,'%'],['soak','Rain absorbed',0,90,5,'%'],['shift','Peak timing',-60,60,5,'min']];
-const base={rain:85,tide:25,drain:65,soak:15,shift:0,gate:true};
+import {referenceStorm as base} from './storm.mjs';
 const presets={both:base,tide:{...base,rain:0,tide:55},storm:{...base,tide:0,gate:false}};
 const baseline=solve({...M,...base});
 const opening={...base,rain:0,tide:0};
@@ -175,7 +175,7 @@ function locateSample(pair,station,source='network'){
  const header=document.createElement('b');
  header.textContent=eventDay(pair.year)+' · '+at+' EDT';
  const value=bay?'Inwood bay · '+pair.bayValue+' m NAVD88':'Beach 84th · '+pair.streetValue.toFixed(2)+' cm';
- const note=pair.year===2023?'2023 peak only. Clock aligned to the 2024 model.':'Selected sample. Water in the scene is simulated.';
+ const note=source==='test'?'Missing-sample test · retained reading. Scene is simulated.':pair.year===2023?'2023 peak only. Clock aligned to the 2024 model.':'Selected sample. Water in the scene is simulated.';
  text.replaceChildren(header,document.createTextNode(value+' · '+note));
  if(!bay&&!still){
   const key=document.createElement('small');
@@ -192,6 +192,7 @@ $('jumpPeak').onclick=()=>{
  locateSample({year:2024,streetTime:peak[1],streetValue:peak[2]},'street','local');
 };
 addEventListener('drop:city',clearEvent);
+addEventListener('drop:clear-test',()=>{if(selection?.source==='test')clearEvent()});
 addEventListener('drop:clear-sample',()=>{if(selection?.source==='answer')clearEvent()});
 addEventListener('drop:withdraw',e=>{
  if(selection&&selection.source!=='local'&&selection.station===e.detail)clearEvent();
@@ -296,7 +297,12 @@ function change(mode,zoom){
  if(mode!=='street'&&selection)clearEvent();
  close();s.mode=mode;scale=zoom==null?mode:band(zoom);viewer.seek(mode,zoom);modeUI();update();
 }
+function expandControls(open){
+ $('sliders').classList.toggle('allKnobs',open);
+ $('moreKnobs').setAttribute('aria-expanded',String(open));
+}
 function setup(){
+ $('moreKnobs').onclick=()=>expandControls(!$('sliders').classList.contains('allKnobs'));
  $('sliders').innerHTML=factors.map(([k,label,a,b,step])=>'<label class="factor"><span class="pair">'+label+'<output id="'+k+'Value"></output></span><input type="range" aria-label="'+label+'" id="'+k+'" min="'+a+'" max="'+b+'" step="'+step+'"></label>').join('');
  $('levels').innerHTML=layers.map((v,i)=>'<button data-layer="'+i+'" aria-pressed="true">'+v+'</button>').join('');
  $('stations').innerHTML=names.map((v,i)=>'<button id="station'+i+'" data-site="'+i+'"><span class="site">'+v+'<span class="tiny"></span></span><span class="reading"><b style="font-weight:400"></b><em>cm</em></span></button>').join('');
@@ -369,7 +375,7 @@ $('drawer').onclick=()=>{const a=lab.classList.toggle('adjusting');$('drawer').i
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  const {preset,site:idx,layer,pick:k}=b.dataset;
- if(preset){s.params={...presets[preset]};active=preset;recompute()}
+ if(preset){expandControls(true);s.params={...presets[preset]};active=preset;recompute()}
  if(idx!=null)location(+idx,false);
  if(layer!=null){s.flags[layer]=!s.flags[layer];sync();update()}
  if(k){if(k.startsWith('site'))location(+k.at(-1),true);else details(k)}
@@ -393,6 +399,7 @@ if(window.localStations){
     ...comparison(M.sites,names,baseline,data,p.minute),archives:{...window.localStations},canUndo:!!history.length};
  }
  function apply(p,data,extra={}){
+  if(p.params.shift!==base.shift||p.params.soak!==base.soak)expandControls(true);
   stop();factorKey=null;without=null;frames=data;active=data===baseline?'both':'';
   s.params={...p.params};s.minute=p.minute;setNode(p.cell);sync();change(p.mode==='block'?'district':p.mode,p.mode==='block'?4:p.zoom);viewer.restore?.(p.roam,p.cell);
   const result={...describe(p,data),...extra};
@@ -431,7 +438,7 @@ if(window.localStations){
    const p=history.pop();return apply(p,project(p))},
   showFinding:(element,pairs)=>renderFinding(element,pairs,(pair,station)=>locateSample(pair,station,'answer')),
   pause(){stop();viewer.halt?.();network.hide();close()},
-  receive:network.receive,remove:key=>window.atlas.city==='ny'?network.remove(key):window.atlas.remove(key),archives:network.snapshot,readArchive:network.readArchive,connectAll:network.connectAll
+  challenge:network.challenge,receive:network.receive,remove:key=>window.atlas.city==='ny'?network.remove(key):window.atlas.remove(key),archives:network.snapshot,readArchive:network.readArchive,connectAll:network.connectAll
  });
 }
 mountAtlas(()=>{stop();viewer.halt?.();network.hide();close()},()=>({
