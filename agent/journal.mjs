@@ -6,6 +6,23 @@ const ids={city_records:'street',water:'bay',atmosphere:'rain',infrastructure:'d
 const labels=sources;
 const states={plan:'Queued',ask:'Permission',allow:'Reading…',record:'Summarizing…',answer:'Answered',deny:'Declined',fail:'Unavailable',withdraw:'Withdrawn'};
 
+// Draft suggestions can have Markdown wrappers or a short parenthetical
+// explanation. Only a dedicated metadata line may suggest an available check.
+export function nextCheck(text){
+ const source=String(text);
+ let recommendation,marked=false;
+ const clean=source.split(/\r?\n/).filter(line=>{
+  const token=line.trim().replace(/^[-*+]\s+/,'');
+  const marker=token.match(/^[*_\x60]{0,3}NEXT\s*=\s*([a-z][\w-]*?)[*_\x60]{0,3}\s*(?:\([^()\r\n]*\)[*_\x60]{0,3})?[.!]?$/i);
+  if(!marker)return true;
+  marked=true;
+  const id=marker[1].toLowerCase();
+  if(['timing','drainage','rainfall'].includes(id))recommendation??=id;
+  return false;
+ }).join('\n').trim();
+ return {clean:marked?clean:source,recommendation,marked};
+}
+
 export function journal(engine,stations,local){
  const byHost=new Map(stations.map(([id,o])=>[new URL(o).host,id]));
  const messages=document.getElementById('ns-msgs');
@@ -25,9 +42,8 @@ export function journal(engine,stations,local){
   return result?{ok:true,comparison:explainTest(result)}:null;
  }
  function report(q,t,city){
-  const marker=String(t).match(/^NEXT=(timing|drainage|rainfall)\s*$/m);
-  recommendation=marker?.[1];
-  const clean=marker?t.replace(marker[0],'').trim():t;
+  const {clean,recommendation:next,marked}=nextCheck(t);
+  recommendation=next;
   const v=snapshot(),request=requestedTest(q);
   if(city==='ny'&&wantsAudit(q)){
    if(window.dropTurnCityStale?.()||v.requests.some(r=>r.state!=='answer')||!v.records.street||!v.records.bay)
@@ -42,7 +58,7 @@ export function journal(engine,stations,local){
    if(r&&!window.dropTurnCityStale?.())window.dispatchEvent(new CustomEvent('drop:rechecked',{detail:r.omitted}));
    return r?'App check · current receipts only\n'+explainTest(r):'Two fresh records and a valid sample number are required for this test.';
   }
-  return checkedReport(v,q,clean,city)||(marker?clean||evidenceText(v)||'No verified result this turn.':'');
+  return checkedReport(v,q,clean,city)||(marked?clean||evidenceText(v)||'No verified result this turn.':'');
  }
 
  const receipts=new Map();

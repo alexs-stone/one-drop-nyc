@@ -297,7 +297,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  for(const [k,name,label] of runs.slice(0,2)){
   call(name,{request:'Read Queens 2024.'});call('website_read_record');answer('Checked the peak.');
  }
- answer('Compare both records.\nNEXT=timing');
+ answer('Compare both records.\nNEXT=timing (street and bay)');
  await send('Look up the Queens observations.');
  for(const [,,label] of runs.slice(0,2))await(await card(label)).locator('[data-d=allow]').click();
  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
