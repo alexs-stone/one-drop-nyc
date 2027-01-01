@@ -136,7 +136,9 @@ export function reviewAnswers(engine, currentEvidence=()=>[], missingBay=()=>fal
     const blocked = unsafeClaim(result.text);
     let text = cleanAnswer(result.text || '');
     if (stale) {
-      const limitation = /[\u4e00-\u9fff]/.test(question)
+      const limitation = stale==='water-declined'
+        ? 'Water access declined. I cannot verify the gap without a fresh bay reading. No archive or model was contacted for this follow-up.'
+        : /[\u4e00-\u9fff]/.test(question)
         ? '本轮未取得海湾记录，无法核实海湾峰值或两个峰值的时间差。'
         : 'The Water archive was unavailable for this question. I cannot verify the bay peak or the gap between the samples.';
       text = [limitation,...currentEvidence()].join('\n\n');

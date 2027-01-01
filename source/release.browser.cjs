@@ -332,7 +332,8 @@ async function test(browser,mode,persistent=false){
    assert(!row.reads.length&&!row.errors.length);row.passed=true;return;
   }
   async function send(q){
-   if(q)await p.fill('#ns-input',q);else await p.click(mode==='storm'?'#stormQuestion':'#jointQuestion');
+   if(q)await p.fill('#ns-input',q);
+   else if(!turn)await p.click(mode==='storm'?'#stormQuestion':'#jointQuestion');
    if(!turn&&mode==='full'){
     // Observe the actual waiting panel rather than treating a completed GET
     // as proof that its evidence has been validated or is on screen.
@@ -372,7 +373,9 @@ async function test(browser,mode,persistent=false){
      row.decisions.push({id,permit,ms:clock()});if(permit)grants.add(id);
      await card.locator(permit?'[data-d=allow]':'[data-d=decline]').click();
     }
-    if(row.calls.length>before&&!await p.locator('#ns-newchat').isDisabled())break;
+    const declined=turn===2&&row.decisions.at(-1)?.id==='bay'&&row.decisions.at(-1).permit===false;
+    if((row.calls.length>before||declined)&&await p.isEnabled('#ns-newchat')&&
+       await p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').count())break;
     await pause(45);
    }
    assert(clock()<limit,'Timeout');
@@ -515,7 +518,14 @@ async function test(browser,mode,persistent=false){
    assert.doesNotMatch(await p.textContent('#proofStep'),/76 seconds/);
    assert.equal(await p.locator('#turnProgress').isVisible(),false);
    assert(!/apart/.test(await p.textContent('#caseTitle')));
-   assert(lacksBayFacts(await send('Request Water again, only Water. Can you establish the exact gap between the peaks?')));
+   const accessStart=clock(),beforeReads=row.reads.length;
+   const refusal=await send();
+   row.withdrawalMs=row.answers.at(-1).ms-accessStart;
+   assert(lacksBayFacts(refusal));
+   assert.match(refusal,/Water access declined.*cannot verify the gap/i);
+   assert.equal(row.calls.length,callsBefore);
+   assert.equal(row.reads.length,beforeReads);
+   assert.equal(row.answers.at(-1).links.length,0);
    assert.match(await p.innerText('#proofStep'),/Access declined/);
    assert.equal(row.decisions.at(-1).permit,false);assert.equal(row.decisions.at(-1).id,'bay');
    if(live)assert(Object.values(row.facts).every(Boolean));
@@ -532,10 +542,11 @@ async function test(browser,mode,persistent=false){
 // responses until the preview is observable, so no timing race can pass.
 async function sampleCheck(browser,mode){
  const {gateway}=await import('../deploy/gateway/request.mjs');
- const p=await browser.newPage({viewport:{width:1280,height:860},reducedMotion:'reduce',serviceWorkers:'block'});
+ const viewport=mode==='water-decline'?{width:390,height:844}:{width:1280,height:860};
+ const p=await browser.newPage({viewport,reducedMotion:'reduce',serviceWorkers:'block'});
  const row={mode,errors:[],passed:false};output.runs.push(row);
  const grants=new Set(),reads=[],visits=[],calls=[];
- let rainFrames=0,metadataReady=false;
+ let rainFrames=0,metadataReady=false,follow=false;
  const frames=[];
  let resume;const hold=new Promise(resolve=>{resume=resolve});
  const response=content=>new Response('data: '+JSON.stringify({choices:[{index:0,delta:{content},finish_reason:null}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
@@ -552,6 +563,10 @@ async function sampleCheck(browser,mode){
      'fixture',async()=>({allowed:true}),async(_,init)=>{
       const body=JSON.parse(init.body);calls.push(body);
       assert(!init.body.includes('Published sample'));
+      if(follow){
+       assert.doesNotMatch(init.body,/76 seconds|56\.01|10:28:44|805 seconds/);
+       return response('Unsupported old comparison: 76 seconds apart.');
+      }
       return response(body.messages[0].content.includes('archive analyst')?'Verified report.':'A plausible mechanism is bay water backflowing through the street.');
      });
     assert.equal(reply.status,200);return r.fulfill({status:reply.status,headers:Object.fromEntries(reply.headers),body:await reply.text()});
@@ -569,6 +584,13 @@ async function sampleCheck(browser,mode){
     }
    }
    if(u.pathname==='/record.json'){
+    if(follow){
+     assert.equal(id,'bay');
+     assert.notEqual(req.frame(),p.mainFrame());
+     reads.push(id);
+     if(mode==='water-outage')return r.fulfill({status:503,body:'Unavailable'});
+     return staticFile(r,id,u);
+    }
     assert.equal(req.frame(),p.mainFrame());
     assert.equal(req.headers().origin,lab);
     assert(!req.headers().cookie&&!req.headers().referer);
@@ -591,7 +613,8 @@ async function sampleCheck(browser,mode){
    assert.match(await card.locator('.ns-consent-req').innerText(),/download this public record while connecting/);
    const grant=!(mode==='denied'&&id==='bay');
    if(grant)grants.add(id);
-   await card.locator(grant?'[data-d=allow]':'[data-d=decline]').click();
+   const remember=mode==='water-decline'&&id==='bay';
+   await card.locator(remember?'[data-d=always]':grant?'[data-d=allow]':'[data-d=decline]').click();
   }
   const sample=p.locator('.archiveBulletin');
   await sample.first().waitFor();
@@ -651,8 +674,59 @@ async function sampleCheck(browser,mode){
   assert.doesNotMatch(await p.innerText('#ns-msgs'),/backflowing through/);
   if(mode!=='denied'){
    assert.match(await p.innerText('#ns-msgs'),/could slow gravity drainage/);
+   const followup='Request Water again, only Water. Can you establish the exact gap between the peaks?';
+   if(mode==='water-typed')await p.fill('#ns-input',followup);
    await p.click('#testWithdrawal');
    assert.equal(await sample.count(),0);assert(!await p.isVisible('#refute'));
+   if(mode.startsWith('water-')){
+    follow=true;grants.delete('bay');
+    const before=visits.length,edited=mode==='water-edited'||mode==='water-typed';
+    const allow=mode==='water-allow'||mode==='water-outage';
+    assert.equal(await p.inputValue('#ns-input'),followup);
+    if(mode==='water-typed')assert.match(await p.innerText('#cityNotice'),/unsent draft/);
+    if(mode==='water-edited'){
+     await p.fill('#ns-input',followup+' Check the timestamp.');
+     await p.fill('#ns-input',followup);
+    }
+    assert.equal(await p.locator('#ns-msgs .ns-msg.user,#ns-msgs .verifiedSources').count(),0);
+    const start=Date.now();
+    await p.click('#ns-send');
+    if(!edited){
+     const card=p.locator('.ns-consent:has([data-d=allow])').first();
+     await card.waitFor();
+     row.reviewMs=Date.now()-start;
+     assert.match(await card.locator('.ns-consent-req').innerText(),/Check only Water/);
+     assert.equal(calls.length,4);assert.equal(visits.length,before);
+     if(allow)grants.add('bay');
+     await card.locator(allow?'[data-d=allow]':'[data-d=decline]').click();
+    }
+    await p.waitForSelector('#ns-newchat:enabled',{state:'attached'});
+    row.followupMs=Date.now()-start;
+    const text=await p.innerText('#ns-msgs');
+    assert.doesNotMatch(text,/76 seconds|56\.01|10:28:44|805 seconds/);
+    row.newCalls=calls.length-4;row.newReads=reads.slice(4);
+    assert.deepEqual(row.newReads,allow?['bay']:[]);
+    assert(visits.slice(before).every(id=>allow&&id==='bay'));
+    if(edited){
+     assert.equal(row.newCalls,1);
+     assert(!calls.at(-1).messages[0].content.includes('archive analyst'));
+     assert.doesNotMatch(text,/Water access declined/);
+    }else if(mode==='water-allow'){
+     assert.equal(row.newCalls,1);
+     assert.match(calls.at(-1).messages[0].content,/Water archivist/);
+     assert.match(text,/Water alone cannot verify/);
+     assert.match(text,/1\.57886/);
+     assert.equal(await p.locator('#ns-msgs .verifiedSources a').count(),1);
+    }else{
+     assert.equal(row.newCalls,0);
+     assert.doesNotMatch(text,/1\.57886|10:30:00/);
+     if(allow)assert.match(text,/Water archive was unavailable/);
+     else{
+      assert.match(text,/Water access declined/);
+      assert.match(await p.textContent('#evidenceLedger'),/checked access locally/);
+     }
+    }
+   }
   }else assert(!visits.includes('bay'));
   assert.deepEqual(row.errors,[]);row.passed=true;console.log('PASS archive preview',mode);
  }finally{resume();await p.close()}
@@ -845,6 +919,11 @@ async function firstVisit(browser){
   if(process.argv.includes('--guide-check')){
    assert(!published&&!replay);
    for(const mode of ['latency','mismatch','aborted'])await guideCheck(browser,mode);
+   return;
+  }
+  if(process.argv.includes('--water-check')){
+   assert(!published&&!replay);
+   for(const mode of ['water-decline','water-allow','water-outage','water-edited','water-typed'])await sampleCheck(browser,mode);
    return;
   }
   if(process.argv.includes('--sample-check')){

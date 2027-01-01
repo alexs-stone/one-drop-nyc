@@ -243,11 +243,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.equal(await p.textContent('#eventPin'),'');
  assert.doesNotMatch(await p.textContent('#evidenceLedger'),/10:30:00|NAVD88|76 seconds|805 seconds/);
  assert.match(await p.textContent('#evidenceLedger'),/Access before removal.*Water[\s\S]*No longer verified/);
- call('water',{request:'Recheck Water'});answer('Both peaks are 76 seconds apart.');
+ const callsBeforeDecline=model.length;
+ assert.match(await p.innerText('#investigateFour'),/Water only/);
  const reads=peerTraffic('bay').length;
  await p.click('#ns-send');await(await card('Water')).locator('[data-d=decline]').click();
  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
  assert.equal(peerTraffic('bay').length,reads);
+ assert.equal(model.length,callsBeforeDecline);
+ assert.match(await p.innerText('#ns-msgs'),/Water access declined.*cannot verify the gap/i);
  await p.click('#evidenceLedger summary');assert.match(await p.innerText('#evidenceLedger'),/Water · Declined/);
  assert.doesNotMatch(await p.innerText('#investigator'),/76 seconds|805 seconds|1.57886/);
  assert.match(await p.innerText('#evidenceLedger'),/App intervention/);

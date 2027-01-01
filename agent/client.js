@@ -105,7 +105,7 @@ async function mount(){
   // A shortcut to the official settings form. Never read or copy the visitor's key.
   const log=journal(engine,stations,scene?null:await import('./record.js'));
   guardrails.reviewAnswers(engine,log?.verifiedRows,()=>scene&&window.atlas.city==='ny'&&
-   ['deny','fail','withdraw'].includes(log.state('bay')),(q,t)=>log.report(q,t,window.atlas?.city),()=>scene?window.dropPeer?.take(()=>log.snapshot()):null);
+   (log.localDecline()?'water-declined':['deny','fail','withdraw'].includes(log.state('bay'))),(q,t)=>log.report(q,t,window.atlas?.city),()=>scene?window.dropPeer?.take(()=>log.snapshot()):null);
   if(engine.publisherFundedLLM){
    panel.querySelector('.ai-copy').textContent='Guest AI · Google Gemini receives questions and tool results via One Drop. No personal details. Trial caps lifted for judging. Provider limits apply. Your key goes directly to your provider.';
   }else if(engine.byokKey&&engine.byokKey!=='demo'){
@@ -163,7 +163,8 @@ async function mount(){
    openPanel(true);
    if(!newChat.disabled&&city==='ny')draft(openQuestion);
   };
-  let guided=false,activePlan,fieldDraft,guideTransfers;
+  const waterQuestion='Request Water again, only Water. Can you establish the exact gap between the peaks?';
+  let challenge=false,waterDraft=false,guided=false,activePlan,fieldDraft,guideTransfers;
   by('leadAI').onclick=()=>{
    openPanel(true);
    const empty=!input.value.trim();
@@ -184,6 +185,10 @@ async function mount(){
    const value=input.value.trim();
    review.hidden=value.length<42;
    review.textContent=review.hidden?'':value;
+   if(waterDraft&&value===waterQuestion){
+    hint.textContent='Water only · review access directly. Edit for open planning.';
+    return;
+   }
    if(fieldDraft&&value===fieldDraft.question){
     hint.textContent='Apply one reversible change, then ask Rain and Inlets together. Edit for open planning.';
     return;
@@ -207,9 +212,16 @@ async function mount(){
    if(field&&(sample!==field||field.applied||city!=='ny'||activeTurnStale||engine.agentRunner||window.dropPeer?.label()))
     throw Error('The scene or question changed. Reopen the cell to review a new test.');
    const lookup=!field&&city==='ny'&&!engine.agentRunner&&!activeTurnStale&&!window.dropPeer?.label()&&explicitLookup(q);
-   const usePlan=!!field||lookup||guided&&q===question&&city==='ny'&&!engine.agentRunner;
+   // The button arms exactly one turn. Typing (even restoring the original
+   // text), switching city, attaching a reading or clearing chat disarms it.
+   const waterOnly=waterDraft&&q===waterQuestion&&city==='ny'&&!field&&!activeTurnStale&&
+    !engine.agentRunner&&!window.dropPeer?.label();
+   waterDraft=false;
+   if(waterOnly&&(permissions.has('bay')||engine.consent.has(new URL(window.localStations.bay).host)))
+    throw Error('Water access changed. Remove Water again before this check.');
+   const usePlan=waterOnly||!!field||lookup||guided&&q===question&&city==='ny'&&!engine.agentRunner;
    guided=false;
-   log.route(usePlan);
+   log.route(usePlan,waterOnly);
    if(!usePlan){
     selection.textContent='Agent checking which sources can answer…';
     selection.hidden=city!=='ny';
@@ -218,8 +230,8 @@ async function mount(){
    const previous=engine.agentRunner;
    // Only the unedited guide requests an early file transfer. A remembered
    // SDK permission alone does not opt into this different timing.
-   guideTransfers=!field&&!lookup&&wireDiscovery?new Set():null;
-   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale&&!options?.signal?.aborted,field,lookup);
+   guideTransfers=!waterOnly&&!field&&!lookup&&wireDiscovery?new Set():null;
+   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale&&!options?.signal?.aborted,field,lookup,waterOnly);
    try{
     const result=await runTurn(q,options);
     // Undo and navigation remain available while the archives answer.
@@ -228,7 +240,7 @@ async function mount(){
    }
    finally{guideTransfers=null;activePlan=null;engine.agentRunner=previous}
   };
-  newChat.addEventListener('click',()=>{guided=false;fieldDraft=null});
+  newChat.addEventListener('click',()=>{waterDraft=guided=false;fieldDraft=null});
   const setInput=text=>{
    input.value=text;
    input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -300,7 +312,12 @@ async function mount(){
   addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the corresponding bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
-  input.addEventListener('input',()=>{guided=false;fieldDraft=null;if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
+  input.addEventListener('input',()=>{
+   if(waterDraft){challenge=false;guide()}
+   waterDraft=guided=false;fieldDraft=null;
+   if(!activeTurnStale)cityNotice.textContent='';
+   previewDraft();
+  });
   const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
   window.dropHasAiPerm=k=>permissions.has(k)||log.state(k)==='ask';
   window.dropAiPermCount=()=>stations.filter(([k])=>window.dropHasAiPerm(k)).length;
@@ -503,7 +520,6 @@ async function mount(){
   newChat.addEventListener('click',()=>{
    if(!removingSource)window.dispatchEvent(new Event('drop:clear-sample'));
   });
-  let challenge=false;
   function guide(){
    showNext();
    proof.hidden=true;caption.textContent='';
@@ -532,7 +548,9 @@ async function mount(){
     }else caption.textContent='Two sources replied. Removing Water clears the conversation.';
     action.hidden=false;proof.hidden=false;
    }else if(challenge&&!permissions.has('bay')){
-    caption.textContent=log.state('bay')==='deny'?'Access declined. The bay peak is missing, so the gap cannot be verified.':'Water removed. Send the new question and decline Water to test the evidence gap.';
+    caption.textContent=log.state('bay')==='deny'?'Access declined. The gap cannot be verified.':
+     log.state('bay')==='fail'?'Water did not return a verified reply. The gap is unknown.':
+     'Water removed. Send the draft to review access. Decline for a local explanation or allow one fresh Water check.';
     proof.hidden=false;
    }
   }
@@ -540,12 +558,17 @@ async function mount(){
    if(newChat.disabled||city!=='ny'||!permissions.has('bay'))return;
    scene.remove('bay');
    challenge=true;
-   if(!input.value.trim())draft('Request Water again, only Water. Can you establish the exact gap between the peaks?');
+   if(!input.value.trim()){
+    draft(waterQuestion);
+    waterDraft=input.value===waterQuestion&&!engine.agentRunner&&!window.dropPeer?.label();
+    challenge=waterDraft;
+    previewDraft();
+   }
    else {challenge=false;cityNotice.textContent='Water removed. Your unsent draft has been kept.'}
    guide();
   };
   newChat.addEventListener('click',()=>{challenge=false;guide()});
-  addEventListener('drop:city',()=>{challenge=false;guide()});
+  addEventListener('drop:city',()=>{waterDraft=challenge=false;guide()});
   const monitor=new MutationObserver(()=>{
    if(!by('turnProgress').hidden)selection.hidden=true;
    guide();

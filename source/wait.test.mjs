@@ -117,3 +117,33 @@ test('a record without a completed agent reply is distinguished from a missing r
  });
  assert.match(text,/reply is missing/);assert.doesNotMatch(text,/records could not/);
 });
+
+test('a Water follow-up checks the station and the live turn on both sides of dispatch',async()=>{
+ const stations={street:'https://s.test',bay:'https://b.test',rain:'https://r.test',drain:'https://d.test'};
+ for(const mode of ['redirect','interrupt','cancel','deny','missing']){
+  const ctx={network:{getAgentSpec:()=>({})},frontMan:'host',trace:{start(){},end(){},fail(){}},isTop:true,turnControl:{pending:[]}};
+  const log={state:id=>id==='bay'&&mode==='deny'?'deny':'fail'};
+  let active=true,dispatched=0;
+  const run=guidedRunner(stations,log,()=>active,null,false,true);
+  const result=run(ctx,'host','Only Water',null,[],{
+   async buildToolTable(){
+    if(mode==='interrupt')ctx.turnControl.pending.push('stop');
+    return {toolByName:new Map([['water',{kind:'remote',url:mode==='redirect'?stations.street:stations.bay}]])};
+   },
+   async executeToolCalls(_,calls){
+    dispatched++;
+    assert.deepEqual(calls.map(c=>c.name),['water']);
+    if(mode==='cancel')active=false;
+    return [{name:'water',content:JSON.stringify({text:'Stale comparison'})}];
+   }
+  });
+  if(mode==='redirect')await assert.rejects(result,/archive action is unavailable/);
+  else if(mode==='interrupt'||mode==='cancel')await assert.rejects(result,/investigation changed/);
+  else{
+   const text=await result;
+   assert.match(text,mode==='deny'?/access declined/:/No verified Water reply/);
+   assert.doesNotMatch(text,/Stale comparison/);
+  }
+  assert.equal(dispatched,['redirect','interrupt'].includes(mode)?0:1);
+ }
+});

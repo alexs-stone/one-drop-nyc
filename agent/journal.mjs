@@ -133,6 +133,9 @@ export function journal(engine,stations,local){
   const {clean,recommendation:next,marked}=nextCheck(t);
   recommendation=next??recommendation;
   const v=snapshot(),request=requestedTest(q);
+  if(waterOnly&&city==='ny'&&v.records.bay&&v.requests.length===1){
+   return ['Water alone cannot verify the gap. A new City Records reply is also required.',...v.observations].join('\n');
+  }
   if(city==='ny'&&(request||wantsAudit(q))){
    if(request?.invalid||request&&wantsAudit(q))return 'Please give one sample number, or two explicit samples to omit together. No test was run.';
    if(restrictedClock(q)&&!window.dropTurnCityStale?.()&&!v.requests.some(r=>r.state!=='answer')){
@@ -241,7 +244,7 @@ export function journal(engine,stations,local){
  box.append(title,list);
  document.querySelector('#agent-app [data-ns-slot="chat"]').before(box);
  const panel=document.getElementById('investigator');
- let shown=false,onChange,guided=false;
+ let shown=false,onChange,guided=false,waterOnly=false;
  const inspect=window.atlas?receiptDesk(box):null;
  // A stable control outside the rerendered list keeps focus while replies arrive.
  const recovering=new Set();
@@ -440,7 +443,9 @@ export function journal(engine,stations,local){
   },recover(id,turn){
    if(current?.turn!==turn||current.done||current.rows[id]?.state!=='allow')return;
    recovering.add(id);render();
-  },route(useGuided){guided=useGuided},preview(id,text,turn){
+  },route(useGuided,water=false){guided=useGuided;waterOnly=water},
+  localDecline:()=>waterOnly&&current?.rows.bay?.state==='deny',
+  preview(id,text,turn){
   if(current?.turn===turn&&!current.done&&current.rows[id]?.state==='allow'&&!receipts.has(id)){
    if(!explicitLookup(question)){previews.set(id,text);render()}
   }
@@ -495,7 +500,8 @@ export function mountLedger(log,anchor,getCity,chat){
   }
   const denied=now.some(r=>['deny','fail','withdraw'].includes(r.state));
   if(now.some(r=>r.id==='bay'&&['deny','fail','withdraw'].includes(r.state))&&getCity()==='ny')
-   line('App intervention','Water is missing. The app replaces the model draft using only available replies.');
+   line('App intervention',log.localDecline()?'Water declined. The app checked access locally. No archive or model was contacted for this follow-up.':
+    'Water is missing. Only available replies can support the answer.');
   if(denied||audit)line('Source policy','Only replies from this request count. The app suppresses unavailable comparisons. Earlier transmissions cannot be recalled.');
   if(view.pairs.length){
    const table=make('table');
