@@ -1,6 +1,7 @@
 // esbuild injects this binding into the lab module, never into window.fetch.
 import {discoveryTransport} from './discovery.mjs';
-const transport = discoveryTransport(JSON.parse(ONE_DROP_DISCOVERY_SITES), (...args) => globalThis.fetch(...args));
+import {ActionBridgeClient} from './vendor/runtime/action-transport.js';
+const transport = discoveryTransport(JSON.parse(ONE_DROP_DISCOVERY_SITES), (...args) => globalThis.fetch(...args), ActionBridgeClient);
 export const wireDiscovery = transport.bind;
 const startup = globalThis.dropBootFiles;
 delete globalThis.dropBootFiles;

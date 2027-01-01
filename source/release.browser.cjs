@@ -181,6 +181,7 @@ async function test(browser,mode){
   if(!replay&&mode==='full'){
    const preview=await p.locator('#turnProgress .receiptLine').allTextContents();
    assert.equal(preview.length,4);
+   assert.match(await p.innerText('#turnProgress .instantPeaks'),/76 s.*street first[\s\S]*cannot establish cause/);
    for(const token of ['56.01 cm','10:28:44','NAVD88','JFK','10 mapped inlets'])assert(preview.join(' ').includes(token),token);
    const visible=await p.locator('#turnProgress .receiptLine').evaluateAll(lines=>lines.every(line=>{
     const rect=line.getBoundingClientRect();
@@ -191,6 +192,10 @@ async function test(browser,mode){
    assert(visible,'Waiting for synthesis should show all verified records in the viewport');
   }
   if(['deny','timeout','outage'].includes(mode))assert.equal(await p.locator('#turnProgress [data-archive=bay] .receiptLine').count(),0);
+  if(mode==='full'&&turn===1){
+   // Confirm the rendered bubble, since comparing sets alone hides duplicate links.
+   return packet([sites.street,sites.rain,sites.street].map(url=>url+'/').join(',')+' https://unlisted.example/');
+  }
   return packet(Object.keys(names).filter(id=>id!=='bay'&&id!=='drain').map(id=>'Source（'+sites[id]+'/）').join(' ')+' https://unlisted.example/ [Other](https://unlisted.example/)');
  }
  const windows=new Set();
@@ -290,11 +295,11 @@ async function test(browser,mode){
    const result=await p.evaluate(async url=>{
     const {linkify}=await import('/linkify.mjs');
     const div=document.createElement('div');
-    div.textContent=['('+url+')','（'+url+'）',url+'?x=1',url+'#fragment',url+'more',url+"'other",'ftp://unknown.example/'+url,'https://unlisted.example/?q='+url].join(' ');
+    div.textContent=[url+','+url,'('+url+')','（'+url+'）',url+'?x=1',url+'#fragment',url+'more',url+"'other",'ftp://unknown.example/'+url,'https://unlisted.example/?q='+url].join(' ');
     const code=document.createElement('code');code.textContent=url;div.append(code);
     return [linkify(div,[url]),linkify(div,[url]),div.querySelectorAll('a[target="_blank"][rel="noopener noreferrer"]').length,code.children.length];
    },sites.street+'/');
-   assert.deepEqual(result,[2,0,2,0]);row.passed=true;return;
+   assert.deepEqual(result,[4,0,4,0]);row.passed=true;return;
   }
   if(mode==='withdraw'){
    await p.click('#jointQuestion');await p.click('#ns-send');
@@ -450,6 +455,9 @@ async function test(browser,mode){
     for(const id of Object.keys(sites)){
      const files=row.resources.filter(r=>r.id===id&&configuration.test(r.file));
      assert.equal(files.length,3);
+     const bridge=row.resources.find(r=>r.id===id&&r.file==='/bridge/action-bridge.html');
+     assert(bridge.at>=row.decisions.find(d=>d.id===id).ms && bridge.at<Math.min(...files.map(f=>f.end)),id+' failed to overlap the approved catalog');
+     assert.equal(row.reads.filter(r=>r.id===id).length,1);
      assert.equal(new Set(files.map(r=>r.file)).size,3);
      assert(files.every(r=>r.status===200&&r.at>=row.decisions.find(d=>d.id===id).ms));
      assert(Math.max(...files.map(f=>f.at))<Math.min(...files.map(f=>f.end)),id+' config was serialized');
@@ -459,6 +467,7 @@ async function test(browser,mode){
    // The public path records achieved overlap separately. Response times
    // differ across sites. Four independent answers and citations are required.
    assert.deepEqual(new Set(row.answers[0].links.filter(s=>Object.values(sites).includes(s.slice(0,-1)))),new Set(Object.values(sites).map(s=>s+'/')));
+   if(!published)assert.equal(row.answers[0].links.length,4,'Each verified archive should appear once');
    if(live)row.facts=checkAnswer(text);
    const {bridgeTiming}=await import('./bridge-timing.mjs');
    row.bridgeTiming=bridgeTiming(row);

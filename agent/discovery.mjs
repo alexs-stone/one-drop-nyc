@@ -1,9 +1,10 @@
 // Only the production investigator's bundled module uses this local fetch binding.
 // The host page, standalone archives and the upstream source tree are untouched.
 // The runtime still reads, validates and consumes the actual three Responses.
-export function discoveryTransport(sites, send) {
+export function discoveryTransport(sites, send, Bridge) {
   const peers = new Map(sites.map(site => [new URL(site.origin).host, site]));
   const active = new Map();
+  const readers = new Map();
   function stop(job, finished = true) {
     job.controller.abort();
     job.pending.clear();
@@ -11,12 +12,14 @@ export function discoveryTransport(sites, send) {
   }
   function cancel(event) {
     const id = event.type === 'drop:withdraw' ? event.detail : event.type === 'drop:case-remove' ? event.detail.key : null;
+    for (const [controller,key] of readers) if (!id || key===id) controller.abort();
     for (const job of active.values()) if (!id || job.site.id === id) stop(job, false);
   }
   function bind(engine, approved, lifecycle = window) {
     let turn;
     engine.trace.addEventListener('event', ({detail: span}) => {
       if (span.kind === 'run' && (span.phase === 'start' || span.phase === 'end')) {
+        for (const controller of readers.keys()) controller.abort();
         for (const job of active.values()) if (span.phase === 'start' || job.turn === span.id) stop(job, false);
         if (span.phase === 'start') turn = span.id;
       }
@@ -32,7 +35,7 @@ export function discoveryTransport(sites, send) {
           stop(prior, false);
         }
       } else if (span.phase === 'start' && approved(site.id)) {
-        active.set(site.origin, {site, turn, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
+        active.set(site.origin, {site, turn, registry:engine.actions, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
       } else if (span.phase === 'end' && prior?.spans.delete(span.id) && !prior.spans.size) {
         stop(prior);
       }
@@ -40,6 +43,43 @@ export function discoveryTransport(sites, send) {
     for (const event of ['pagehide','drop:city','drop:withdraw','drop:case-remove']) {
       lifecycle.addEventListener(event, cancel);
     }
+  }
+  // The SDK's high-level discovery has no cancellation hook. Use its public
+  // client directly for these four read-only bridges. Each call owns a fresh
+  // client and port. A cancelled connection cannot open a fallback window.
+  async function exchange(site, approved, signal, operation, payload) {
+    const client=new Bridge(site.origin+'/bridge/action-bridge.html',site.name);
+    const close=()=>client.dispose();
+    const check=()=>{
+      if(signal.aborted||!approved(site.id))throw Error('Archive permission ended.');
+    };
+    signal.addEventListener('abort',close,{once:true});
+    try{
+      check();
+      try{await client.connect(false,signal)}
+      catch(error){
+        check();
+        if(operation!=='catalog')throw error;
+        await client.connect(true,signal);
+      }
+      check();
+      const result=await client.request(operation,payload);
+      check();
+      return result;
+    }finally{
+      signal.removeEventListener('abort',close);
+      close();
+    }
+  }
+  function reader(site,approved){
+    return async (args,{requestId,signal,slyData})=>{
+      const controller=new AbortController();
+      readers.set(controller,site.id);
+      try{
+        const cancel=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
+        return await exchange(site,approved,cancel,'execute',{name:'read_record',args,requestId,slyData:slyData||{}});
+      }finally{readers.delete(controller)}
+    };
   }
   function request(input, init) {
     // The runtime uses string URLs, GET and credentials:omit for these files.
@@ -66,7 +106,44 @@ export function discoveryTransport(sites, send) {
         task.catch(() => {});
         job.pending.set(file, task);
       }
-      return manifest;
+      if (!Bridge || !job.registry) return manifest;
+      // The four archive bridge paths are fixed at build time. Start only the
+      // official read-only catalog handshake under the approved discovery.
+      // Its registry coalesces the runtime's own load for the same scope.
+      // No action, record, user text or model call is sent by this step.
+      const scope = {base:u.origin,network:job.site.name};
+      const bridge = './bridge/action-bridge.html';
+      const key = scope.base+'::'+scope.network;
+      const registry = job.registry;
+      // Only metadata is eligible for reuse. Never cache a grant or a read.
+      const catalog = registry.remoteLoads?.has(key) ? null :
+        exchange(job.site,job.approved,job.controller.signal,'catalog');
+      catalog?.catch(()=>{});
+      return manifest.then(async response=>{
+        if (!response.ok) return response;
+        const data = await response.clone().json();
+        const entry = data.networks?.find(n=>n.name===scope.network);
+        if (entry?.hocon !== './'+scope.network+'.network.json' || data.actions?.bridge !== bridge ||
+            data.actions.version !== 1 || data.actions.agentTools?.length !== 1 ||
+            data.actions.agentTools[0] !== 'read_record') throw Error('Unexpected archive definition.');
+        // Join here so a failed handshake cannot trigger a second discovery.
+        // Keep the original Response for the vendor's own policy checks.
+        const definitions=await catalog;
+        if(job.controller.signal.aborted||!job.approved(job.site.id))throw Error('Archive permission ended.');
+        if(catalog && !registry.remoteLoads?.has(key)){
+          const definition=definitions?.[0];
+          if(!Array.isArray(definitions)||definitions.length!==1||definition?.name!=='read_record'||
+             definition.effect!=='read'||definition.availability!=='bridge')
+            throw Error('Unexpected archive catalog.');
+          // The bridge itself filters callerOrigins before sending the catalog
+          // and checks it again when executing. The wire format omits that list.
+          registry.register(scope,definition,reader(job.site,job.approved));
+          // Reuse the SDK's successful load for this exact origin and network.
+          (registry.remoteLoads??=new Map()).set(key,Promise.resolve());
+          registry.onChange?.();
+        }
+        return response;
+      });
     }
     const task = job.pending.get(u.pathname);
     if (!task) return send(input, init);

@@ -36,8 +36,20 @@ export function journal(engine,stations,local){
    if(!verified.has(a.href))a.replaceWith(document.createTextNode(a.textContent));
   }
   linkify(last,links);
+  const present=new Set();
+  for(const a of last.querySelectorAll('a[href]')){
+   if(present.has(a.href)){
+    // Retain meaningful inline descriptions, suppress duplicate bare citations.
+    const label=a.textContent.trim();
+    if(links.includes(label)||Object.values(labels).includes(label)){
+     const gap=a.previousSibling;
+     if(gap?.nodeType===3&&/^[,;，；]\s*$/.test(gap.textContent)&&gap.previousSibling?.tagName==='A'&&verified.has(gap.previousSibling.href))gap.remove();
+     a.remove();
+    }
+    else a.replaceWith(document.createTextNode(label));
+   }else present.add(a.href);
+  }
   if(!current?.done||!current.count)return;
-  const present=new Set([...last.querySelectorAll('a[href]')].map(a=>a.href));
   const refs=document.createElement('div');refs.className='verifiedSources';
   for(const [id,url] of stations){
    if(current.rows[id]?.state!=='answer'||present.has(url+'/'))continue;
@@ -93,12 +105,21 @@ export function journal(engine,stations,local){
    }else if(summary){const text=document.createElement('p');text.textContent=summary;const url=window.localStations[id];linkify(text,[url,url+'/']);row.append(text)}
    return row;
   }));
-  const paired=snapshot(true).pairs;
+  const preview=snapshot(true),paired=preview.pairs;
   if(current&&!current.done&&paired.length){
    const instant=document.createElement('div');
    instant.className='instantPeaks';
    instant.textContent='Preliminary · '+paired.map(p=>p.year+' · '+Math.abs(p.deltaSeconds)+' s · '+(p.deltaSeconds<0?'street first':p.deltaSeconds>0?'bay first':'tie')).join('   /   ');
-   list.append(instant);
+   const limit=document.createElement('p');
+   limit.textContent=(paired.length===2&&paired[0].deltaSeconds*paired[1].deltaSeconds<0?'Peak order reverses. ':'')+
+    '6-minute bay samples cannot establish cause or travel time.';
+   instant.append(limit);
+   list.prepend(instant);
+  }else if(!current?.done&&preview.observations.length&&preview.limits.length){
+   const note=document.createElement('div');
+   note.className='instantPeaks';
+   note.textContent='Preliminary · '+preview.limits[0];
+   list.prepend(note);
   }
   reveal(rows);
   onChange?.(snapshot(!current?.done),Boolean(current?.done));

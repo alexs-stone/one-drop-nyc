@@ -6,15 +6,43 @@ const chineseCause = /倒灌|倒流|回流|海湾|潮汐|潮位|海水|高潮|�
 const limitation = /\b(?:no (?:\w+ ){0,2}(?:proof|evidence|way)|insufficient|inconclusive|unproven|unknown|uncertain|unable|too (?:coarse|sparse)|whether)\b|\b(?:cannot|could not|can't|couldn't|doesn't|don't|didn't|isn't|wasn't|not|never)\s+(?:(?:conclusively|definitively|necessarily|yet|directly|the|a|been)\s+)*(?:prove|confirm|establish|demonstrate|infer|determine|rule out|mean|imply|show|cause[ds]?|responsible|due to|blocked|clogged|occur|happen|travel time|transit time)\b/i;
 const chineseLimitation = /无法|没有证据|尚不清楚|并非|未知|是否|(?:不能|不足以|未能|尚未|难以|不|未)(?:据此|直接|明确|完全)*(?:证明|证实|确定|判断|推断|排除|代表|等于|表明)/;
 // Keep hypothetical antecedents and model scope with the statement they qualify.
-const conditional = /^(?:if\b|even if\b|assuming\b|suppos(?:e|ing)\b|假设|假如|如果|若)|\s(?:if|assuming)\b[^,，]*$|(?:模拟|模型)中|\b(?:in|under) (?:this|the|a) (?:simulation|model)\b/i;
+const conditional = /^(?:if\b|even if\b|assuming\b|suppos(?:e|ing)\b|假设|假如|如果|若)|\s(?:if|assuming)\b[^,，]*$|(?:模拟|模型)中|\b(?:in|under) (?:(?:this|the|a) (?:simulation|model)s?|simulations|models)\b/i;
 const question = /^(?:was|were|is|are|did|does|do|could|can|would|what|why|how)\b.*\?$|(?:吗|么)[?？]?$/i;
+
+const floodImpact = /\b(?:(?:affect|worsen)(?:s|ed|ing)?|intensif(?:y|ied|ies|ying)|(?:aggravat|exacerbat)(?:e[sd]?|ing)|influenc(?:e[sd]?|ing)|impact(?:s|ed|ing)?|contribut(?:e[sd]?|ing)\s+to)\b/i;
+const streetFlood = /\b(?:flood(?:ing|s)?|inundation|ponding)\b/i;
+const impactNegation = /\b(?:not|never|cannot|hardly|without|neither|nor|\w+n't|unclear|unlikely)\b/i;
+const simulated = /\b(?:simulation|model)\s+(?:shows?|indicates?|suggests?|assumes?)\b|\b(?:simulated|modelled|modeled)\s+(?:flooding|depth|water)\b|模拟(?:显示|结果)|模型(?:显示|预测)|仿真中/i;
+const chineseImpact = /(?:直接|显著)?(?:影响|加剧|加重|促成|助长)(?:了|着|的)?(?:街面|街道|路面|道路)(?:的)?(?:积水|内涝)|(?:街面|街道|路面|道路)(?:积水|内涝).{0,20}(?:影响|加剧|加重|促成|助长)/;
 
 function assertion(clause) {
   const s = clause.trim();
   if (!s || conditional.test(s) || question.test(s)) return false;
+  if (chineseCause.test(s)&&/何时(?:直接)?(?:导致|引发|造成|加重)/.test(s)) return true;
+  // An evidence limitation is valid. A categorical exclusion needs evidence
+  // just as an affirmative attribution does.
+  if (/\b(?:cannot|can't|not|no evidence|never)\s+(?:yet\s+)?(?:infer|prove|tell|determine|establish|confirm|show|that|say|conclude)\b/i.test(s)||
+      /无法|不能(?:断言|证明|确定|排除)|没有证据|尚未证实|是否/.test(s))return false;
+  if (!simulated.test(s) && ((cause.test(s)&&streetFlood.test(s)&&
+      /\b(?:did not|didn't|never|does not|doesn't)\s+(?:directly\s+)?(?:lead to|result in|cause|trigger|explain|worsen|affect|influence)\b/i.test(s))||
+      (chineseCause.test(s)&&/(?:没有|并未|未曾|并不|未|不会|不)(?:直接)?(?:导致|造成|引发|影响|引起|加重)/.test(s))))return true;
   if (limitation.test(s) || chineseLimitation.test(s)) return false;
   if (/\b(?:may|might|could|possibly|perhaps|potentially|hypothetically|hypothesis|hypothetical)\b|\b(?:possible|potential|plausible)\s+(?:cause|factor|explanation|scenario|route)\b/i.test(s) ||
-      /可能(?:是|由|导致|造成|发生|存在|有|的)|或许|也许|假说|猜测/.test(s.replace(/很可能/g, ''))) return false;
+      /可能(?:会|加重|加剧|直接|影响|是|由|导致|造成|发生|存在|有|的)|或许|也许|假说|猜测/.test(s.replace(/很可能/g, ''))) return false;
+
+  if (!simulated.test(s)) {
+    if (cause.test(s) && /\b(?:will|did) (?:directly )?flood (?:the |this )?(?:street|block|road)\b/i.test(s)) return true;
+    const impact = floodImpact.exec(s);
+    if (impact && !impactNegation.test(s.slice(0,impact.index))) {
+      const before = s.slice(0, impact.index);
+      const after = s.slice(impact.index + impact[0].length);
+      if ((cause.test(before) && streetFlood.test(after)) ||
+          (streetFlood.test(before) && cause.test(after) && /^\s+(?:(?:directly|primarily)\s+)?by\b/i.test(after)) ||
+          (streetFlood.test(after) && /\b(?:is|are|was|were)\b/i.test(after) && cause.test(after) && /\b(?:directly|primarily)\s*$/i.test(before))) return true;
+    }
+    if (chineseCause.test(s) && chineseImpact.test(s) &&
+        !/(?:不|未|没)(?:有|能|会|曾|必然|一定|直接|显著)*(?:影响|加剧|加重|促成|助长)|(?:不|未|没)(?:有|曾)?受到|可能/.test(s)) return true;
+  }
 
   if (chineseCause.test(s) &&
       /主因|所致|所造成|归咎于|主要(?:由|是|因为)|(?:是|正是)?因为|由于|导致|造成|引发|的结果|源于|归因|引起|很可能|排除|发生了倒灌|(?:排水口|雨水口|管道|格栅)(?:已经|确实|被)?(?:堵了|堵住了|堵塞了)|(?:证明|证实|确定).*(?:倒灌|倒流|回流|堵塞)|(?:海水|水流|洪水|积水).*(?:经由|通过|沿着).*(?:排水|管道|街)/.test(s)) return true;
@@ -34,13 +62,23 @@ export function unsafeClaim(text) {
   const plain = String(text ?? '').normalize('NFKC').replace(/[*_\x60]/g, '').replace(/’/g, "'")
     // Preserve the subject and predicate around an aside that excludes an alternative.
     .replace(/[,，—–(]\s*(?:not\s+(?!just\b|only\b|merely\b)|而非)[^,，—–()\n]+[,，—–)]/gi, ' ')
-    .replace(/\bnot\s+(?:just|only|merely)\b|不仅仅?|不只是/g, '');
-  return plain.split(/(?<=[。!?！？;；])|\.(?!\d)|\n+|\b(?:but|yet|however|although|though|nevertheless|whereas|despite)\b|但是|然而|可是|不过|但|尽管|虽然/i)
-    .some(sentence => {
+    .replace(/\bnot\s+(?:just|only|merely)\b|不仅仅?|不只是/gi, '');
+  return plain.split(/(?<=[。!?！？;；])|\.(?!\d)|\n+/).some(line=>{
+    const context=cause.test(line)&&streetFlood.test(line);
+    return line.split(/\b(?:but|(?<!not\s)yet|however|although|though|nevertheless|whereas|despite)\b|但是|然而|可是|不过|但|尽管|虽然/i)
+    .some((sentence,index) => {
       const s = sentence.replace(/^[\s,，:：—–]+/, '');
       if (conditional.test(s) || question.test(s)) return false;
+      if (index&&context&&floodImpact.test(s)&&!simulated.test(line)&&
+          /\b(?:it|this flooding|the flood|flooding)\b/i.test(s)&&
+          !/\b(?:may|might|could|possibly|would|whether|hypothesis)\b/i.test(s)&&
+          !limitation.test(s)&&!impactNegation.test(s))return true;
+      // An omitted factor can still be described by an affirmative relative clause.
+      const omitted = s.match(/\b(?:nor\s+(?:does|did|do)\s+\w+|(?:does|did|do)\s+not|(?:doesn't|didn't|don't))\s+account for\s+([^,，]+?)\s+(?:that|which)\s+([^,，]+)/i);
+      if (omitted && floodImpact.test(omitted[2]) && assertion(omitted[1] + ' ' + omitted[2])) return true;
       return assertion(s) || s.split(/[,，:：—–]|\band\b|同时/i).some(assertion);
     });
+  });
 }
 const fields = {
   beforeCm:'starting depth',afterCm:'new depth',referenceCm:'storm baseline',
@@ -50,6 +88,31 @@ const fields = {
   selectedChange:'selected cell', matchesReferenceExceptDrain:'only drainage differs from the storm baseline',
   onlyDrainChanged:'only drainage changed',caseId:'case'
 };
+// Run this on the retained prose before appending verified rows. A replacement
+// measurement must never become the body of a discarded model section.
+export function tidyAnswer(text) {
+  const kept=[];
+  let body=false;
+  for(const line of String(text??'').split(/\r?\n/).reverse()){
+    const raw=line.trim();
+    const plain=raw.replace(/^(?:[-+•*]\s+|\d+[.)]\s+|#{1,6}\s*)/,'').replace(/[*_`]/g,'').trim();
+    if(!plain||/^[-—–=|\s]+$/.test(plain)){
+      if(kept.length&&kept.at(-1)!=='')kept.push('');
+      continue;
+    }
+    if(/^(?:(?:city records|water|atmosphere|street|infrastructure|城市档案|街道|海湾|大气|基础设施)\s*[,，.。:：、|·/&-]?\s*)+$/i.test(plain)){
+      body=false;
+      continue;
+    }
+    const title=/^#{1,6}\s/.test(raw)||/[:：]$/.test(plain)||
+      /^(?:sources?|references?|citations?|来源|资料来源|参考资料|引用|数据来源)$/i.test(plain);
+    if(title&&!body)continue;
+    kept.push(line.trimEnd());
+    body=!title;
+  }
+  return kept.reverse().join('\n').trim();
+}
+
 export function cleanAnswer(text) {
   return text.replace(/\s*\(`?(?:website_undo_scene|beforeCm|afterCm|referenceCm|matchesReferenceExceptDrain is true|onlyDrainChanged is true)`?\)/g,'')
     .replace(/`?\b(?:selectedChange\.)?([a-zA-Z_]+)\b`?/g,(full,key)=>Object.hasOwn(fields,key)?fields[key]:full);
@@ -93,6 +156,9 @@ export function reviewAnswers(engine, currentEvidence=()=>[], missingBay=()=>fal
         /^(?:模拟起点(?:是|为)|(?:my |the )?simulation starts at )\s*\d+(?:\.\d+)?\s*(?:cm|厘米)[.。]?$/i.test(s)&&/模拟|simulation/i.test(question));
       text=[extra,...next,...currentEvidence()].join('\n\n');
     }
+    text=tidyAnswer(text);
+    if(!text&&result.text?.trim())text=currentEvidence().join('\n\n')||
+      (/[\u4e00-\u9fff]/.test(question)?'本轮未返回可核实的说明。':'No verifiable explanation was returned this turn.');
     if (!stale && !blocked && !receiptAnswer && !extra && text === result.text) return result;
     // The presentation, if any, is a validated runtime object. Keep its metadata
     // in history while replacing only the leading answer text.

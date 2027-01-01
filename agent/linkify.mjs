@@ -25,7 +25,7 @@ export function linkify(root, allowed) {
   while ((node = walker.nextNode())) nodes.push(node);
 
   const blocked = /^(?:a|code|pre|script|style|textarea|button|input|select|option|noscript|template)$/i;
-  const candidatePattern = /https?:\/\/[^\s<>"，。！？；：、（）【】《》“”‘’]+/gi;
+  const candidatePattern = /https?:\/\/(?:(?![,;](?=https?:\/\/))[^\s<>"，。！？；：、（）【】《》“”‘’])+/gi;
   const trailing = /[.,!;:)\]]+$/;
   let count = 0;
 
@@ -43,7 +43,7 @@ export function linkify(root, allowed) {
     while ((match = candidatePattern.exec(text))) {
       const start = match.index;
       const before = start ? text[start - 1] : '';
-      if (before && !/[\s(<"（【《“‘，。！？；：、]/u.test(before)) continue;
+      if (before && !/[\s,;(<"（【《“‘，。！？；：、]/u.test(before)) continue;
 
       let candidate = match[0];
       if (!urls.has(candidate)) candidate = candidate.replace(trailing, '');

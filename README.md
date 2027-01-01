@@ -70,6 +70,8 @@ Run `node source/release.browser.cjs --entry-only` to check first visits at four
 
 Run `node source/trial.browser.cjs` to exercise consent, export and local analysis with synthetic input.
 
+After a visitor approves a named archive, the production investigator overlaps its read-only catalog handshake with the three metadata requests. The catalog stays separate until its origin, network, manifest and one read-only action match. The SDK opens a fresh frame for the actual read. The waiting panel shows preliminary comparisons from validated receipts, including sampling limits. Only the final answer counts toward the 20-second target. The app links successful archives from the current turn and removes unsupported attributions and empty source headings. Pattern checks can miss unfamiliar wording.
+
 Run `node source/bridge-cache.browser.cjs` to exercise the official action client across two loopback origins with ordinary browser caching and a simulated 100 ms delay per response. The archive bridge reuses its static code for up to 60 seconds. Every read fetches a fresh record, uses a separate frame and requires a new receipt. This test does not measure model latency or invoke a model.
 
 Run `node source/release.browser.cjs --bridge-test` to delay the Hong Kong infrastructure bridge beyond its connection deadline. The test checks that the visitor can recover just that missing record without changing the agent reply count.

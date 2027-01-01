@@ -97,3 +97,63 @@ test('a delayed read cannot consume a new grant while an older span is closing',
     assert.equal(calls.length,6);span('end',{id:'s3'});
   }
 });
+
+test('catalog starts only after approval and stays isolated on a mismatch or withdrawal',async()=>{
+ for(const mode of ['denied','withdrawn','wrong','failure','write']){
+  const trace=new EventTarget(),lifecycle=new EventTarget(),actions={register:assert.fail};
+  let started=0,asked=0,popups=0,closed=0,rejectConnect;
+  const config={networks:[{name,hocon:'./water.network.json'}],actions:{version:1,bridge:'./bridge/action-bridge.html',agentTools:[mode==='wrong'?'write':'read_record']}};
+  class FakeBridge{
+   async connect(popup){
+    if(popup)popups++;
+    started++;
+    if(mode==='withdrawn')return new Promise((_,reject)=>{rejectConnect=reject});
+   }
+   async request(){
+    asked++;
+    if(mode==='failure')throw Error('unavailable');
+    return [{name:'read_record',effect:'write'}];
+   }
+   dispose(){closed++;rejectConnect?.(Error('aborted'))}
+  }
+  const api=discoveryTransport([{id,name,origin}],async()=>Response.json(config),FakeBridge);
+  api.bind({trace,actions},()=>mode!=='denied',lifecycle);
+  trace.dispatchEvent(new CustomEvent('event',{detail:{kind:'remote_fetch',phase:'start',id:'s3',url:origin+'/'+name,peerOrigin:new URL(origin).host}}));
+  const response=api.request(manifest,omit);
+  if(mode==='withdrawn')lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
+  if(mode==='denied')await response;
+  else await assert.rejects(response,/permission ended|Unexpected archive|unavailable/);
+  assert.equal(started,mode==='denied'?0:1);
+  assert.equal(actions.remoteLoads,undefined);
+  assert.equal(popups,0);
+  if(mode==='withdrawn'){assert.equal(asked,0);assert.ok(closed)}
+ }
+});
+
+test('cached read definition still requires a fresh grant and cancels a pending execute handshake',async()=>{
+ const trace=new EventTarget(),lifecycle=new EventTarget();
+ let allowed=true,execute,connecting,reads=0,frames=0;
+ const actions={register(scope,def,fn){assert.equal(scope.base,origin);execute=fn}};
+ const config={networks:[{name,hocon:'./water.network.json'}],actions:{version:1,bridge:'./bridge/action-bridge.html',agentTools:['read_record']}};
+ class Client{
+  async connect(popup){
+   assert(!popup);
+   if(++frames===2)return new Promise((_,reject)=>{connecting=reject});
+  }
+  async request(type){
+   if(type==='catalog')return [{name:'read_record',availability:'bridge',effect:'read'}];
+   reads++;
+  }
+  dispose(){connecting?.(Error('client closed'))}
+ }
+ const transport=discoveryTransport([{id,name,origin}],async()=>Response.json(config),Client);
+ transport.bind({trace,actions},()=>allowed,lifecycle);
+ const span=phase=>trace.dispatchEvent(new CustomEvent('event',{detail:{kind:'remote_fetch',phase,id:'s3',url:origin+'/'+name,peerOrigin:new URL(origin).host}}));
+ span('start');await transport.request(manifest,omit);span('end');
+ const waiting=execute({},{requestId:'a'});
+ allowed=false;
+ lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
+ await assert.rejects(waiting,/permission ended/);
+ await assert.rejects(execute({},{requestId:'b'}),/permission ended/);
+ assert.equal(frames,2);assert.equal(reads,0);
+});

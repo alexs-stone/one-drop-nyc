@@ -214,3 +214,16 @@ test('an address in a mixed scenario is not a failed archive query',()=>{
  const denied=ledger({rain:rows.rain,drain:rows.drain,street:{state:'deny'}},data);
  assert.match(checkedReport(denied,'Read my current scene and ask City Records','Street sensor measured 80 cm.','ny'),/City Records/);
 });
+
+test('after filtering prose, rebuild dates without orphan headings, stale source lists or attributed flooding',()=>{
+ const corrected=ask('Compare both events and peak times.',
+  'Local rainfall is unknown, nor does it account for tidal backwater and coastal bay levels that directly influence street flooding.\nTiming & Peaks:\n2024 peak 92 cm.\nWhat Remains Unknown:\nAsk for inspection notes.\nSources:\n[City Records](https://example.test/)\nWater');
+ assert.match(corrected,/Evidence check.*withheld/);
+ assert.match(corrected,/What Remains Unknown:\nAsk for inspection notes/);
+ assert.match(corrected,/76 seconds apart.*street first[\s\S]*805 seconds apart.*bay first/);
+ assert.doesNotMatch(corrected,/directly influence|Timing & Peaks|92 cm|Sources:|example\.test/);
+ const records=new Map(['bay','street'].map(k=>[k,{caseId:'york',record:JSON.parse(readFileSync(new URL('../agent/data/'+k+'.json',import.meta.url))).cases.york}]));
+ const y=checkedReport(ledger(rows,records),'York?', 'Observed Events:\nThe barrier opened at 21:45.\nHypothetical Alternative:\nWater\nCity Records','york');
+ assert.doesNotMatch(y,/Observed Events|Hypothetical Alternative|21:45/);
+ assert.match(y,/18:45.*modelled/);
+});

@@ -1,5 +1,5 @@
 import {checkFact,focusSources,yearOf} from './facts.mjs';
-import {unsafeClaim} from '../source/claim-guard.mjs';
+import {unsafeClaim,tidyAnswer} from '../source/claim-guard.mjs';
 import {peakPairs} from './peak-pairs.mjs';
 import {receiptLine} from './progress.mjs';
 
@@ -88,7 +88,7 @@ function cityAnswer(view,asked,draft,city){
  const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label);
  const note=missing.length?(zh?'本轮未获得以下档案 · ':'Unavailable this turn · ')+missing.join(', '):'';
  const facts=replies.map(([id,{record:r}])=>sources[id]+' · '+r.text+' '+r.limit);
- return [note,...prose,...facts].filter(Boolean).join('\n\n')||
+ return [note,tidyAnswer(prose.join('\n\n')),...facts].filter(Boolean).join('\n\n')||
   (zh?'本轮没有可核实该说法的档案。':'No matching archive answered this question.');
 }
 function sourceLine(id,row,year,zh){
@@ -198,5 +198,5 @@ export function checkedReport(view,question,reply,city='ny'){
  if(ids.includes('drain'))lines.push(zh?'登记信息不能证明堵塞，需要同期检查记录。':'An inventory cannot establish a blockage. Request a time-matched inspection.');
  if(!lines.length&&correction)lines.push(zh?'本轮无可核实该说法的记录。':'No record from this request supports that measurement.');
  if(!lines.length)return '';
- return [keep.join('\n'),(zh?'应用核对 · 仅据本轮档案':'App check · current receipts only')+'\n'+lines.join('\n')].filter(Boolean).join('\n\n');
+ return [tidyAnswer(keep.join('\n')),(zh?'应用核对 · 仅据本轮档案':'App check · current receipts only')+'\n'+lines.join('\n')].filter(Boolean).join('\n\n');
 }
