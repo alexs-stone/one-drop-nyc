@@ -158,6 +158,9 @@ export function checkedReport(view,question,reply,city='ny'){
   if(full&&reading.test(part)&&!/\b(?:cannot|request|ask|check|because|inspect|uncertain)\b|不能|无法|建议/i.test(part))continue;
   keep.push(part);
  }
+ const asksForStreet=/city records|floodnet|(?:street|road|beach 84th)\s+(?:water\s+|sampled\s+)?(?:peak|depth|sensor|gauge|record|observation)|(?:observed|measured|historical|actual|recorded).{0,28}(?:street|beach 84th|depth|flood)|(?:市政|城市)档案|街(?:道|站|面)?(?:水深|实测|观测|记录|峰值)|(?:实测|观测).{0,12}(?:水深|积水|街)/i.test(asked);
+ const missingStreet=simulated&&asksForStreet&&!view.records.street&&view.records.rain&&view.records.drain;
+ if(missingStreet)replace.add('street');
  const correction=replace.size>0||causal;
  const pair=pairNeeded||replace.has('pair');
  if(!full&&!pair&&!correction)return '';
@@ -167,8 +170,14 @@ export function checkedReport(view,question,reply,city='ny'){
  else if(pair&&requested.includes(2023)&&!view.pairs.some(p=>p.year===2023))
   lines.push(zh?'缺少 2023 年配对记录，无法判断当年的先后顺序。':'No matched 2023 pair was returned. The order for that event is unknown.');
  const includeAll=full||replace.has('unknown')||pair&&correction;
- const ids=singleSeries&&!pair&&correction?focus:
+ // A street name in a cell address isn't a request for a street reading.
+ // Keep checking all numeric claims, but do not invent a failed lookup.
+ const fieldOnly=simulated&&!pair&&!asksForStreet&&view.records.rain&&view.records.drain&&
+  !view.requests.some(r=>r.id==='street');
+ const ids=fieldOnly&&correction?Object.keys(view.records):
+  singleSeries&&!pair&&correction?focus:
   includeAll?Object.keys(view.records):[...replace].filter(id=>Object.hasOwn(sources,id));
+ if(missingStreet&&!ids.includes('street'))ids.push('street');
  if(pair&&view.pairs.length)for(const id of ['street','bay'])if(!ids.includes(id))ids.push(id);
  for(const id of ids){
   const row=view.records[id];

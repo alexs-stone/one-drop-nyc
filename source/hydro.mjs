@@ -1,7 +1,7 @@
 // An exploratory storage/transfer model. SI units. Each bucket covers one street segment.
 // Every link is evaluated once, conservatively. Split edge sweeps alternate to avoid a
 // persistent preferred direction. The terrain sets spill thresholds, not initial depth.
-export function solve({nodes,edges,forcing,rain=0,tide=0,drain=100,soak=0,shift=0,gate=true}){
+function integrate({nodes,edges,forcing,rain=0,tide=0,drain=100,soak=0,shift=0,gate=true},seed){
  const n=nodes.length,d=new Float64Array(n),out=[],dt=10;
  let seaIn=0,drained=0,rainIn=0;
  const links=edges.map(([i,j])=>[i,j,1/(1/nodes[i].area+1/nodes[j].area)]);
@@ -36,8 +36,28 @@ export function solve({nodes,edges,forcing,rain=0,tide=0,drain=100,soak=0,shift=
       d[i]-=q/nodes[i].area;d[j]+=q/nodes[j].area;
     }
   }
+  if(minute===seed?.minute)d[seed.index]=seed.depthCm/100;
   const volume=d.reduce((sum,h,i)=>sum+h*nodes[i].area,0);
   out.push({depth:Array.from(d),volume,level,intensity:intensity(minute),rainIn,seaIn,drained,rate:(drained-prior)/60});
  }
  return out
+}
+
+export function solve(options){
+ return integrate(options);
+}
+
+// Replace a single storage depth AFTER the chosen minute. Account for the
+// intervention separately from inflow, rainfall and drainage. No live state
+// is written and the next step still uses the original absolute model time.
+export function branchDepth(options,{index,minute,depthCm,minutes=10}){
+ if(!Number.isInteger(index)||index<0||index>=options.nodes.length||
+    !Number.isInteger(minute)||minute<0||!Number.isInteger(minutes)||minutes<1||
+    minutes>30||minute+minutes>=options.forcing.length||
+    !Number.isFinite(depthCm)||depthCm<0||depthCm>1000)throw RangeError('Invalid scenario');
+ const scope={...options,forcing:options.forcing.slice(0,minute+minutes+1)};
+ const base=solve(scope).slice(minute);
+ const branch=integrate(scope,{index,minute,depthCm}).slice(minute);
+ const deltaVolume=(depthCm/100-base[0].depth[index])*options.nodes[index].area;
+ return {base,branch,deltaVolume};
 }

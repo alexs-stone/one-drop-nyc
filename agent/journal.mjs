@@ -227,6 +227,7 @@ export function mountLedger(log,anchor,getCity,chat){
   if(!done&&view.observations.length)line('Local calculation','Preliminary · awaiting archive replies.');
   title.textContent=audit?'Access changed · before and after':
     now.length?'Evidence · '+view.observations.length+' records · '+(done?'check sources':'live'):'';
+  if(audit&&audit.invalid&&!view.pairs.length)title.textContent='Access changed · '+names(audit.lost)+' removed · peak comparison unavailable';
   body.replaceChildren(...content);
  };
  log.watch(draw);

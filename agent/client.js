@@ -348,11 +348,19 @@ async function mount(){
   action.type='button';action.id='testWithdrawal';action.textContent='Remove Water & clear chat';
   proof.append(caption,action);prompts.before(proof);
   const access=mountLedger(log,proof,()=>city,newChat);
+  const finding=document.createElement('section');
+  finding.id='answerFinding';finding.className='peakFinding';finding.hidden=true;
+  proof.before(finding);
+  let removingSource=false;
+  newChat.addEventListener('click',()=>{
+   if(!removingSource)window.dispatchEvent(new Event('drop:clear-sample'));
+  });
   let challenge=false;
   function guide(){
    proof.hidden=true;caption.textContent='';
+   scene.showFinding(finding,[]);
    if(city!=='ny'||activeTurnStale)return;
-   action.hidden=true;
+   action.hidden=true;caption.hidden=false;
    if(newChat.disabled){
     if(by('turnProgress').hidden&&!challenge&&[...by('ns-msgs').querySelectorAll('.ns-msg.user')].at(-1)?.textContent===question){
      caption.textContent='Case file · FloodNet recorded 56.01 cm at 10:28:44 EDT. Waiting for the requested archives.';
@@ -363,6 +371,8 @@ async function mount(){
    if(log.state('street')==='answer'&&log.state('bay')==='answer'&&permissions.has('bay')){
     const pairs=log.snapshot().pairs;
     if(pairs.length){
+     scene.showFinding(finding,pairs);
+     caption.hidden=!finding.hidden;
      for(const pair of pairs){
       const date=document.createElement('b');
       date.textContent=pair.year+' · ';
@@ -456,7 +466,8 @@ async function mount(){
     return;
    }
    const after=city==='ny'?scene.archives().active:window.atlas.snapshot().read;
-   by('ns-newchat').click();
+   removingSource=true;
+   try{newChat.click()}finally{removingSource=false}
    access.removed(key,before,after,hadPair);
    note(key,'Withdrawn · chat cleared. Prior requests cannot be recalled.');
   }

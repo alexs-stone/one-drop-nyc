@@ -101,6 +101,8 @@ test('the comparison uses the same street sensor, the gauge morning window and a
 test('an archive-only investigation has all four citation roots without needing the scene',()=>{
  const n=read('../sites/lab/investigation.network.json');
  const prompt=JSON.stringify(n);
+ // The guest gateway recognizes the investigator by this role sentence.
+ assert.match(prompt,/You guide three historical flood investigations\./);
  assert.match(prompt,/Never combine partners and website actions/);
  assert(!prompt.includes('link from website_read_scene'));
  for(const url of Object.values(sites))assert(prompt.includes(']('+url+'/)'));

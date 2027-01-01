@@ -195,3 +195,22 @@ test('the full four-archive starter must work even with an uninformative draft',
  assert(Object.values(checkAnswer(text)).every(Boolean),text);
  assert.match(text,/Look for a time-matched inspection/);assert.doesNotMatch(text,/2023/);
 });
+
+test('an address in a mixed scenario is not a failed archive query',()=>{
+ const view=ledger({rain:rows.rain,drain:rows.drain},data);
+ for (const question of ['Read my current scene at cell 82 on Beach 84th St. Ask Infrastructure and Atmosphere for inventory and rain.',
+                         '模拟第82格的排水变化，询问雨量与排水口清单。']){
+  const answer=checkedReport(view,question,'Simulation Results (Cell 82, Beach 84th St at 10:54 EDT)\nStarting Scene Depth: 0 cm\nStorm at 65% Capacity: 44.2 cm\nStorm at 30% Capacity: 44.4 cm\nDrainage effect: 0.2 cm\nStreet sensor measured 80 cm.','ny');
+  assert.doesNotMatch(answer,/80 cm|City Records/);
+  assert.match(answer,/44\.2[\s\S]*44\.4[\s\S]*0\.2/);
+  assert.match(answer,/Infrastructure/);assert.match(answer,/Atmosphere/);
+ }
+ for(const asked of ['Street water depth vs simulated depth?', 'Show observed street depth and simulated depth.','实测街道水深与模拟水深如何比较？']){
+  const answer=checkedReport(view,asked,'Inspect the inlet after the storm.','ny');
+  assert.match(answer,/City Records.*(?:unavailable|未取得|没有)/);
+ }
+ const missing=checkedReport(view,'Street depth vs simulated depth?','The street depth was 80 cm.','ny');
+ assert.match(missing,/City Records.*unavailable/);assert.doesNotMatch(missing,/80 cm/);
+ const denied=ledger({rain:rows.rain,drain:rows.drain,street:{state:'deny'}},data);
+ assert.match(checkedReport(denied,'Read my current scene and ask City Records','Street sensor measured 80 cm.','ny'),/City Records/);
+});

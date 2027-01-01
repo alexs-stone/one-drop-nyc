@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
  const {serve}=await import('../serve.mjs');
  const {summary}=await import('./summary.mjs');
  assert(!summary({street:{time:'35:00:00',peakCm:14},bay:{time:'10:40:00',highM:5}}).heading.includes('apart'));
- assert.equal(summary({street:{time:'10:30:00',peakCm:1},bay:{time:'10:28:44',highM:1}}).heading,'Sample peaks 1 min 16 s apart');
+ assert.equal(summary({street:{time:'10:30:00',peakCm:1},bay:{time:'10:28:44',highM:1}}).heading,'20 Sep 2024 · Sample peaks 1 min 16 s apart');
  const b=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--disable-background-networking','--renderer-process-limit=1']});
  let app;
  try{
@@ -29,7 +29,7 @@ const {chromium}=require('playwright');
    assert.ok((await p.innerText('#result-street')).includes('56.01'));
    assert.equal(requests.length,2);assert(!(await finding()).includes('apart'));
    await p.click('#allow-bay');await wait(2);
-   assert.equal(await finding(),'Sample peaks 1 min 16 s apart');
+   assert.equal(await finding(),'20 Sep 2024 · Sample peaks 1 min 16 s apart');
    await p.click('#connectAll');await boundary();
    assert.equal(requests.length,5);
    if(live){
@@ -42,7 +42,16 @@ const {chromium}=require('playwright');
    await p.locator('#seek').evaluate(e=>{e.value=0;e.dispatchEvent(new Event('input'))});
    assert.notEqual(await p.innerText('#now-bay'),prior);
    assert((await p.innerText('#now-street')).includes('08:33:17'));
-   await p.click('#allow-bay');await wait(3);assert(!(await finding()).includes('apart'));
+   if(live){
+    await p.click('#networkFinding button[data-year="2023"][data-station="street"]');
+    assert.equal(await p.innerText('#eventPin'),'2023');await p.click('#links');
+   }
+   await p.click('#allow-bay');await wait(3);
+   if(live){
+    assert.equal(await p.textContent('#networkFinding'),'');
+    assert.equal(await p.innerText('#eventPin'),'2023');
+   }
+   assert(!(await finding()).includes('apart'));
    assert(!(await p.innerText('#network')).includes('1.58 m'));
    assert.equal(await p.getAttribute('#curve','d'),curve);
    await p.click('#toPeak');assert.equal(await p.innerText('#time'),'10:29');

@@ -8,7 +8,12 @@
  <span class="zoomHint"><svg viewBox="0 0 18 24" width="15" height="20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="2" y="1.5" width="14" height="21" rx="7"/><path d="M9 6v5" stroke-linecap="round"/></svg><span>Scroll in for layers</span><span>Pinch to zoom</span></span>
 </div>
 <div class="actions"><button id="links" aria-controls="network" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></svg>Network <b id="siteCount">0/4</b></button><button id="audio" aria-label="Enable ambient sound" title="Enable ambient sound" aria-pressed="false"></button><button id="sources" aria-label="Field notes" title="Field notes"><i data-i="book"></i> <span>Field notes</span></button></div></header>
-<section id="atlas" hidden></section><section id="caseLead"><div><strong>Why did Beach 84th flood?</strong> <span>FloodNet peak 56.01 cm · Trace rain at JFK</span></div>
+<section id="atlas" hidden></section><section id="caseLead"><div><strong>Why did Beach 84th flood?</strong> <span>Beach 84th · 20 Sep 2024 · Trace rain at JFK</span></div>
+<div id="depthCompare" role="group" aria-label="Measured at Beach 84th and simulated at your selected cell">
+<button id="jumpPeak" title="Go to the model minute nearest the observed peak on Beach 84th">Sensor peak ↗<b>56.01 cm</b><small>10:28:44</small></button>
+<button id="sample" aria-controls="info" title="Nearest sensor sample in time. See how the three depths differ.">Nearest sample ↗<b id="observed"></b><small id="at"></small></button>
+<div>Model here<b id="modelDepth"></b><small id="modelLabel"></small></div>
+</div>
 <div class="caseActions"><button id="leadAI" aria-controls="investigator" hidden>Investigate with AI</button><button id="investigate" aria-controls="network">Read 4 · no AI</button><button id="here" hidden>Test here</button></div></section>
 <main>
 <aside id="labpanel">
@@ -33,6 +38,7 @@
  <div id="walkerPin" hidden aria-hidden="true"></div>
  <div id="walkNote" role="status" hidden></div>
  <div id="pins"></div>
+ <section id="focusEvent" hidden aria-label="Selected archive sample"><div role="status"></div><button aria-label="Dismiss sample">×</button></section>
  <div id="meter" hidden><div class="cap">Model</div><strong id="gaugeDepth"></strong>
  <div class="meterbar"><div class="meterfill"></div><div id="stripes"></div><span id="rim">Curb</span><span id="depthTip"></span></div>
  <div id="wet"></div></div>
@@ -56,17 +62,17 @@
  <div id="clock"><span class="cap">Local time · EDT</span><div id="time"></div></div>
  <button id="player" aria-label="Play scenario"></button>
  <div id="chart">
- <div class="pair"><span id="chartTitle"></span><span class="baseline">Storm reference</span><button id="peak">Find peak ↗</button></div>
+ <div class="pair"><span id="chartTitle"></span><span class="baseline">Storm reference</span><button id="peak">Model peak ↗</button></div>
  <div id="plot"><svg viewBox="0 0 1000 72" preserveAspectRatio="none" aria-hidden="true">
  <defs><linearGradient x1="0" x2="0" y1="0" y2="1" id="wash"><stop stop-color="#418e9d" stop-opacity=".38"/><stop offset="1" stop-color="#418e9d" stop-opacity=".025"/></linearGradient></defs>
  <path d="M0 18H1000M0 43H1000M0 70H1000" stroke-dasharray="2 4" stroke="#c9cec6" fill="none"/>
  <path id="shading" fill="url(#wash)"/><path id="reference" stroke-width="1.6" stroke-dasharray="5 4" stroke="#b87341" fill="none" vector-effect="non-scaling-stroke"/>
  <path id="curve" stroke-width="2.2" stroke="#006b75" fill="none" vector-effect="non-scaling-stroke"/></svg>
- <div id="rainMark" title="Rain peak"></div><div id="bayMark" title="Inwood reference high"></div><div id="needle"><b></b></div>
+ <div id="eventPin" hidden></div><div id="rainMark" title="Rain peak"></div><div id="bayMark" title="Inwood reference high"></div><div id="needle"><b></b></div>
  <input type="range" id="seek" min="0" max="300" value="140" step="1" aria-label="Scenario minute"></div>
  <div class="ticks"><span>08:30</span><span>09:30</span><span>10:30</span><span>11:30</span><span>12:30</span><span>13:30</span></div>
  </div>
- <button id="sample" aria-controls="info" title="Compare this sensor reading with the peak and the simulation"><span class="cap">Sensor · 84th ↗</span><strong id="observed"></strong><span id="at"></span></button>
+
 </footer>
 </div>
 <section id="network" aria-label="Investigation network" hidden>
@@ -74,6 +80,7 @@
 <h3>What the records tell us</h3>
 <section id="decision"><div aria-live="polite"><h4 id="finding"></h4><p id="verdict"></p></div>
 <button id="askEvidence" hidden>Ask AI why timing matters ↗</button></section>
+<section class="peakFinding" id="networkFinding" hidden></section>
 <p id="readScope">Reading records here gives AI no access. You choose which sites AI may ask when you send a question.</p>
 <div class="pair netCtas"><button id="connectAll">Connect all</button><button id="removeAll">Remove all</button></div>
 <div id="linkList"></div>
@@ -88,6 +95,13 @@
 <input id="peerUrl" aria-label="Archive origin" type="url" placeholder="https://onedrop-street.pages.dev">
 <p id="peerScope">Discover checks the public manifest. Approve separately to read data. No chat or credentials sent to this host.</p>
 <button id="discover">Discover</button><button id="peerRead" hidden>Allow read</button><button id="forget" hidden>Remove</button><p id="peerStatus" role="status"></p>
+<section id="whatIf" hidden>
+<b id="seedLabel"></b>
+<p>Use only this depth in a copy of the selected Queens cell, at your model time. A different station is a hypothetical input only.</p>
+<button id="runBranch">Run a separate 10 min test</button>
+<button id="clearBranch" hidden>Discard</button>
+<div id="branchResult" role="status" hidden></div>
+</section>
 <div id="peerReview" hidden><p>Optional · review the station, date, depth, time and sample coverage before sending them to AI. The address and agent text stay out. Removing a shared source clears chat and grants.</p>
 <button id="sharePeer">Prepare AI comparison</button></div></details><details><summary>Exchange log</summary><pre id="linkTrace"></pre><button id="exportLog">Save log ↓</button></details>
 </section>

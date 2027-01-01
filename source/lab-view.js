@@ -261,7 +261,7 @@ export function start({pick,layout,staticMode,arrive,focusSite,visit}){
    if(!city&&life&&position<3.72&&(refresh||!prior||prior.position>=3.72||street<1))life.update(current);
    if(street>0||strip){
      if(refresh||!prior||prior.variant!==variant||(!prior.street&&street>0)){
-       world.update(current.f,node,variant,current.flags,0,current.minute,current.params);
+       world.update(current.f,node,variant,current.flags,0,current.minute,current.params,current.observedCm);
        renderer.shadowMap.needsUpdate=true;
      }
      if(strip)localRate=cut.update(sectionPoint,current.f,current.params.drain);

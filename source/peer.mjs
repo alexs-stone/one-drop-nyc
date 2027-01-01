@@ -63,7 +63,9 @@ export function parseReply(v,request){
     typeof d.at!=='string'||!/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(d.at))throw Error('Mismatched reply');
  return {sensor:d.sensor,unit:d.unit,date:d.date,peak:d.peak,at:d.at,synthetic:d.synthetic,...(expected.window?{window:d.window}:{}),...(expected.skill===otherSkill?{station:expected.sensor}:{})};
 }
-export function mountPeer(){
+import {mountBranch} from './branch-view.mjs';
+export function mountPeer(getScenario){
+ const setBranch=mountBranch(getScenario);
  const $=id=>document.getElementById(id),status=$('peerStatus'),input=$('peerUrl'),allow=$('peerRead');
  const kind=$('peerKind'),date=$('peerDate'),review=$('peerReview'),forget=$('forget');
  const example=document.querySelector('meta[name="local-gauge"]')?.content;
@@ -72,7 +74,7 @@ export function mountPeer(){
  const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
  window.dropExtraActive=()=>Boolean(task||origin||status.textContent);
  function reset(){
-  task?.abort();task=origin=item=site=null;withWindow=false;allow.hidden=forget.hidden=review.hidden=true;
+  setBranch(null);task?.abort();task=origin=item=site=null;withWindow=false;allow.hidden=forget.hidden=review.hidden=true;
   status.textContent='';delete status.dataset.result;
   if(shared){const detail={pending};shared=null;pending=false;window.dispatchEvent(new CustomEvent('drop:supplement-removed',{detail}))}
   sync();
@@ -130,7 +132,7 @@ export function mountPeer(){
     origin=url;allow.hidden=false;status.textContent='Read '+(site?site.sensor+' · '+site.date+' UTC':sensor+' · '+day+' EDT')+' · cm'+(withWindow?' + sample window':'')+' from '+url+'?';
    }else{
     item=agent?parseReply(v,request):{date:day,sensor,unit:'cm',peak:validate(v),synthetic:false};
-    showComparison(item,reference[day],true);
+    showComparison(item,reference[day],true);setBranch(item);
     review.hidden=!agent||!window.localStations;
     if(!$('network').hidden)(review.hidden?status:review).scrollIntoView({block:'nearest'});
    }

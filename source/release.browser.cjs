@@ -519,7 +519,15 @@ async function firstVisit(browser){
    await p.goto(lab+'/');
    await p.waitForSelector('#leadAI');await p.evaluate(()=>document.fonts.ready);
    for(const q of ['#caseLead span','#leadAI','#investigate','#here'])await visible(q);
+   for(const id of ['#sample','#jumpPeak','#modelLabel'])await visible(id);
+   assert.match(await p.innerText('#depthCompare'),/56.01 cm[\s\S]*52.10 cm[\s\S]*0.0 cm/);
    await capture('entry');
+   await p.click('#jumpPeak');await visible('#focusEvent button');
+   assert.equal(await p.innerText('#time'),'10:29');
+   assert.equal(await p.innerText('#at'),'10:28:44');
+   assert.equal(await p.innerText('#observed'),'56.01 cm');
+   await p.waitForTimeout(650);await capture('jump');await p.click('#focusEvent button');
+   await p.click('#brand');
    await p.click('#leadAI');await visible('#draftPreview');await visible('#ns-send');
    assert.match(await p.inputValue('#ns-input'),/Beach 84th/);
    await capture('draft');await p.fill('#ns-input','My own question');
@@ -531,6 +539,19 @@ async function firstVisit(browser){
    await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');
    row.findingY=await visible('#decision');await visible('#askEvidence');
    assert.match(await p.textContent('#finding'),/1 min 16 s/);await capture('facts');
+   await visible('#networkFinding');
+   assert.match(await p.innerText('#networkFinding'),/order reversed/);
+   for(const [year,station,minute] of [[2024,'bay','10:30'],[2024,'street','10:29'],[2023,'street','08:55'],[2023,'bay','08:42']]){
+    await p.click('#networkFinding button[data-year="'+year+'"][data-station="'+station+'"]');
+    assert(await p.isHidden('#network'));assert.equal(await p.innerText('#eventPin'),String(year));
+    assert.equal(await p.innerText('#time'),minute);
+    const scene=await p.evaluate(()=>window.dropScene.read());
+    assert.equal(scene.date,'2024-09-20');assert.equal(scene.cell,81);
+    assert.equal(scene.settings.rain,0);assert.equal(scene.time,minute);
+    if(year===2023)assert.match(await p.innerText('#focusEvent'),/2023 peak only.*2024 model/);
+    if(year===2023&&station==='bay'){await p.waitForTimeout(450);await capture('aligned')}
+    await p.click('#links');
+   }
    await p.click('#netClose');await p.click('#askDrop');
    row.inputY=await visible('#ns-input');await visible('#ns-send');await capture('ask');
    await p.click('#closeAsk');await p.click('#links');await p.click('#askEvidence');
@@ -538,6 +559,8 @@ async function firstVisit(browser){
    await visible('#ns-input');assert(await p.isHidden('#network'));
    assert.equal(await p.evaluate(()=>window.dropAiPermCount()),0);
    await p.click('#closeAsk');await p.click('#links');await p.click('#allow-bay');
+   assert.equal(await p.textContent('#networkFinding'),'');
+   assert.equal(await p.textContent('#eventPin'),'');
    assert(await p.isHidden('#askEvidence'));assert(!/apart/.test(await p.textContent('#finding')));
    assert.deepEqual(row.peers.sort(),Object.keys(sites).sort());assert.deepEqual(row.errors,[]);
    row.passed=true;console.log(width,'PASS finding/input',row.findingY,row.inputY);

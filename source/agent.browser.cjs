@@ -158,6 +158,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.deepEqual(rpc.params.message.parts,[{kind:'data',data:{skill:'floodnet_peak',sensor:'Q-beach-84-st-0me680',date:'2023-09-29',unit:'cm',window:true}}]);
  assert.match(await p.innerText('#peerStatus'),/08:35:00 EDT.*08:15:00–08:35:00 EDT.*2 samples[\s\S]*08:55:25 EDT.*170 samples/);
  assert.equal(model.length,initial);assert.equal(await p.innerText('#siteCount'),'0/4');
+ const original=await p.evaluate(()=>window.dropScene.read());
+ await p.click('#runBranch');
+ assert.match(await p.innerText('#branchResult'),/Synthetic input[\s\S]*39.50[\s\S]*11:04/);
+ assert.deepEqual(await p.evaluate(()=>window.dropScene.read()),original);
+ assert.equal(model.length,initial);assert.equal(addon.length,2);
+ await shot('external-branch');
+ await p.click('#clearBranch');assert.equal(await p.textContent('#branchResult'),'');
  await shot('external-conflict');await p.click('#sharePeer');
  assert.match(await p.innerText('#attachedReading'),/Synthetic example.*39.5 cm/);assert.equal(model.length,initial);
  const prepared=await p.inputValue('#ns-input');assert.doesNotMatch(prepared,/39.5|Synthetic example/);
@@ -185,6 +192,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.match(await p.innerText('#peerStatus'),/GBLIV-7.*UTC/);assert.equal(addon.filter(a=>a.method==='POST').length,2);
  await p.click('#peerRead');await p.waitForSelector('#sharePeer');
  assert.match(await p.innerText('#peerStatus'),/18.2 cm[\s\S]*Different station/);assert.doesNotMatch(await p.innerText('#peerStatus'),/42.29|Conflict/);
+ const unchanged=await p.evaluate(()=>window.dropScene.read());
+ await p.click('#runBranch');
+ assert.match(await p.innerText('#branchResult'),/GBLIV-7[\s\S]*18.20/);
+ assert.deepEqual(await p.evaluate(()=>window.dropScene.read()),unchanged);
  await shot('external-station');await p.click('#sharePeer');assert.equal(model.length,previous);
  call('city_records',{request:'Read the 2024 sample.'});call('website_read_record');answer('City Records responded.');answer('Those stations disagree.');
  await p.press('#ns-input','Enter');await(await card('City Records')).locator('[data-d=allow]').click();
@@ -192,6 +203,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.match(await p.innerText('#ns-msgs'),/Different station.*cannot validate/);
  assert.doesNotMatch(await p.innerText('#ns-msgs'),/Those stations disagree/);
  await p.click('#links');await p.click('#forget');await p.click('#netClose');
+ assert(await p.isHidden('#whatIf'));assert.equal(await p.textContent('#branchResult'),'');
  console.log('PASS independent A2A card, per-read consent, no credential forwarding, editable opt-in, conflict and removal');
  await p.click('#askDrop');await p.click('#stormQuestion');
  for(const [k,name,label] of runs.slice(0,3)){
@@ -200,7 +212,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  answer('The two peaks were 37 seconds apart.');await p.click('#ns-send');
  for(const [,,label] of runs.slice(0,3))await(await card(label)).locator('[data-d=allow]').click();
  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
- assert.match(await p.innerText('#proofStep'),/2024.*76 seconds.*street first.*2023.*805 seconds.*bay first/);
+ assert.match(await p.innerText('#answerFinding'),/peak order reversed[\s\S]*2024[\s\S]*Street 10:28:44[\s\S]*Bay 10:30:00[\s\S]*76 s[\s\S]*2023[\s\S]*Bay 08:42:00[\s\S]*Street 08:55:25[\s\S]*805 s/);
+ await p.click('#answerFinding [data-year="2023"][data-station="bay"]');
+ assert.equal(await p.innerText('#time'),'08:42');
+ assert.match(await p.innerText('#focusEvent'),/29 Sep 2023[\s\S]*1.5027 m NAVD88[\s\S]*2024 model/);
+ await p.click('#askDrop');
  assert.doesNotMatch(await p.textContent('#ns-msgs'),/37 seconds/);
  assert.doesNotMatch(await p.textContent('#turnProgress'),/98\.76 cm/);
  await p.click('#evidenceLedger summary');assert.match(await p.innerText('#evidenceLedger'),/Observed[\s\S]*Calculated[\s\S]*Hypothesis[\s\S]*Unresolved/);
@@ -209,6 +225,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.locator('#evidenceLedger summary').scrollIntoViewIfNeeded();
  assert(await p.locator('#evidenceLedger>div').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  await shot('peaks-phone');await p.setViewportSize({width:1440,height:930});await p.click('#testWithdrawal');
+ assert.equal(await p.textContent('#answerFinding'),'');
+ assert.equal(await p.textContent('#eventPin'),'');
  assert.doesNotMatch(await p.textContent('#evidenceLedger'),/10:30:00|NAVD88|76 seconds|805 seconds/);
  assert.match(await p.textContent('#evidenceLedger'),/Access before removal.*Water[\s\S]*No longer verified/);
  call('water',{request:'Recheck Water'});answer('Both peaks are 76 seconds apart.');

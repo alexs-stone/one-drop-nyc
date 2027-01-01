@@ -133,8 +133,12 @@ export function weather(scene,model){
  bar.box([0,0,2.72],.27,.27,.11,'#d56129');
  const pole=bar.mesh(solid());grd.add(pole);
  const float=new T.Mesh(new T.TorusGeometry(.24,.064,8,28),new T.MeshBasicMaterial({color:0xff852d}));grd.add(float);
+ // A separate turquoise ring locates the selected measured street depth.
+ // Bay heights use a different datum and are never placed on this staff.
+ const observed=new T.Mesh(new T.TorusGeometry(.36,.048,8,36),new T.MeshBasicMaterial({color:0x00f6d5}));
+ observed.visible=false;grd.add(observed);
  let storm=0,mode='district',aim,cell,spread=0;
- function update(f,node,view,flags,spacing,minute,params){
+ function update(f,node,view,flags,spacing,minute,params,observedCm){
    mode=view;cell=node;aim=node;spread=spacing;
    storm=f.intensity/120;model.textureWeather.forEach(u=>u.value=storm);
    const cut=view==='slice',stack=view==='stack';
@@ -154,7 +158,10 @@ export function weather(scene,model){
    network.children[1].visible=!!flags[1];
    sky.visible=!stack||flags[0];
    grd.visible=view==='street';grd.position.set(node.x,node.y,.163);
-   float.position.z=f.depth[node.id]+.06;
+   // Both rings are referenced to the same staff zero when comparing.
+   float.position.z=f.depth[node.id]+(Number.isFinite(observedCm)?0:.06);
+   observed.visible=Number.isFinite(observedCm);
+   observed.position.z=observed.visible?observedCm/100:0;
    model.bay.position.z=clamp((f.level-1.05)*.79,-1.6,.84);
    model.light.intensity=2.76-1.12*storm;
    model.ambient.intensity=1.91+.14*storm;

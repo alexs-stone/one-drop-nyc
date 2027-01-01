@@ -2,6 +2,7 @@ import {mountAtlas} from './atlas.js';
 import {normalizeExperiment,nearestInlet} from './experiment.mjs';
 const inlets=Object.entries(D.inlets).map(([id,[x,y]])=>({id,x,y}));
 import {band} from './travel.mjs';
+import {eventDay,modelOffset,renderFinding} from './findings.mjs';
 import {initNetwork} from './network.js';
 import {createAmbience} from './ambient.js';
 const ambience=createAmbience();
@@ -133,7 +134,10 @@ function close(){selectedKey='';$('info').hidden=true}
 function observed(){
  const v=stamp.reduce((a,b)=>Math.abs(a[0]-s.minute)<Math.abs(b[0]-s.minute)?a:b);
  $('observed').textContent=v[2].toFixed(2)+' cm';
- $('at').textContent='Nearest · '+v[1];
+ $('at').textContent=v[1];
+ $('modelDepth').textContent=cm(s.f.depth[s.node.id]);
+ $('modelLabel').textContent=fmt(s.minute)+' · #'+(s.node.id+1);
+ if(selection&&(s.minute!==selection.minute||s.node.id!==M.sites[0]||s.mode!=='street'))clearEvent();
  if($('nearbySample'))$('nearbySample').textContent=v[2].toFixed(2)+' cm · measured at '+v[1];
  if($('real'))$('real').textContent='Nearest FloodNet reading · '+v[2].toFixed(2)+' cm at '+v[1]+' EDT.';
 }
@@ -149,7 +153,50 @@ function staticMode(){
  still=true;$('pins').hidden=true;scale=s.mode='district';modeUI();lab.classList.add('still');
  $('map').setAttribute('aria-label','Still view. Controls update the chart and four model readings.');
 }
-const network=initNetwork({closeNotes(){stop();close()},explore:minute=>{stop();s.minute=minute;location(0,false)}});
+let selection;
+function clearEvent(){
+ selection=null;
+ if(s.observedCm!=null){delete s.observedCm;viewer.update(s)}
+ $('focusEvent').hidden=$('eventPin').hidden=true;
+ $('focusEvent').firstElementChild.replaceChildren();
+ $('eventPin').textContent='';$('eventPin').style.removeProperty('left');
+}
+function locateSample(pair,station,source='network'){
+ const at=pair[station+'Time'],offset=modelOffset(at);
+ if(offset===null||document.body.classList.contains('away'))return;
+ if($('investigator')&&!$('investigator').hidden)$('closeAsk').click();
+ network.hide();stop();viewer.halt?.();lab.classList.remove('adjusting');
+ $('drawer').innerHTML=ico('adjust')+'Factors';
+ clearEvent();
+ s.minute=Math.round(offset);location(0,true);
+ if(station==='street'){s.observedCm=pair.streetValue;viewer.update(s)}
+ selection={minute:s.minute,source,station};
+ const bay=station==='bay',text=$('focusEvent').firstElementChild;
+ const header=document.createElement('b');
+ header.textContent=eventDay(pair.year)+' · '+at+' EDT';
+ const value=bay?'Inwood bay · '+pair.bayValue+' m NAVD88':'Beach 84th · '+pair.streetValue.toFixed(2)+' cm';
+ const note=pair.year===2023?'2023 peak only. Clock aligned to the 2024 model.':'Selected sample. Water in the scene is simulated.';
+ text.replaceChildren(header,document.createTextNode(value+' · '+note));
+ if(!bay&&!still){
+  const key=document.createElement('small');
+  key.textContent='Teal ring = sensor · Orange = model';
+  text.append(key);
+ }
+ $('focusEvent').hidden=$('eventPin').hidden=false;
+ $('focusEvent').lastElementChild.focus({preventScroll:true});
+ $('eventPin').style.left=offset/3+'%';$('eventPin').textContent=pair.year;
+}
+$('focusEvent').lastElementChild.onclick=clearEvent;
+$('jumpPeak').onclick=()=>{
+ const peak=stamp.reduce((a,b)=>a[2]>=b[2]?a:b);
+ locateSample({year:2024,streetTime:peak[1],streetValue:peak[2]},'street','local');
+};
+addEventListener('drop:city',clearEvent);
+addEventListener('drop:clear-sample',()=>{if(selection?.source==='answer')clearEvent()});
+addEventListener('drop:withdraw',e=>{
+ if(selection&&selection.source!=='local'&&selection.station===e.detail)clearEvent();
+});
+const network=initNetwork({closeNotes(){stop();close()},explore:minute=>{stop();s.minute=minute;location(0,false)},locateSample});
 const viewer=start({layout,pick,staticMode,visit(id){
  if(id===s.node.id)return;
  setNode(id);sync();update()
@@ -246,6 +293,7 @@ function modeUI(){
  $('view').classList.toggle('near',s.mode==='street'||s.mode==='slice'||s.mode==='life'||scale==='block');
 }
 function change(mode,zoom){
+ if(mode!=='street'&&selection)clearEvent();
  close();s.mode=mode;scale=zoom==null?mode:band(zoom);viewer.seek(mode,zoom);modeUI();update();
 }
 function setup(){
@@ -381,8 +429,11 @@ if(window.localStations){
   },
   undo(){if(!history.length)return {ok:false,reason:'There is no assistant or command change to undo.'};
    const p=history.pop();return apply(p,project(p))},
+  showFinding:(element,pairs)=>renderFinding(element,pairs,(pair,station)=>locateSample(pair,station,'answer')),
   pause(){stop();viewer.halt?.();network.hide();close()},
   receive:network.receive,remove:key=>window.atlas.city==='ny'?network.remove(key):window.atlas.remove(key),archives:network.snapshot,readArchive:network.readArchive,connectAll:network.connectAll
  });
 }
-mountAtlas(()=>{stop();viewer.halt?.();network.hide();close()});
+mountAtlas(()=>{stop();viewer.halt?.();network.hide();close()},()=>({
+ index:s.node.id,minute:s.minute,options:{...M,...s.params},clock:fmt
+}));

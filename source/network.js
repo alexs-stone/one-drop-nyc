@@ -1,3 +1,5 @@
+import {peakPairs} from '../agent/peak-pairs.mjs';
+import {renderFinding} from './findings.mjs';
 import {summary} from './summary.mjs';
 const spec={
  street:['City Records','84th St · 52 street depths','Street'],
@@ -32,7 +34,7 @@ function validateMain(key,p){
  const [time,high]=p.points.reduce((a,b)=>a[1]>=b[1]?a:b);
  return {time,[key==='street'?'peakCm':'highM']:high,points:p.points};
 }
-export function initNetwork({closeNotes,explore}){
+export function initNetwork({closeNotes,explore,locateSample}){
  const connected={},pending={},error={},trace=[],panel=el('network'),toggle=el('links');
  const secure=location.protocol==='https:';
  const peers=keys.map(k=>window.localStations?.[k]);
@@ -68,7 +70,7 @@ export function initNetwork({closeNotes,explore}){
  function remove(key,allCities=false){
    disconnect(key);delete connected[key];delete error[key];log(key,'Removed');render();
    if(allCities)window.atlas?.clearArchive(key);
-   if(live)window.dispatchEvent(new CustomEvent('drop:withdraw',{detail:key}))
+   window.dispatchEvent(new CustomEvent('drop:withdraw',{detail:key}))
  }
  function connect(key){
    if(preview||connected[key]||pending[key])return;
@@ -142,6 +144,7 @@ export function initNetwork({closeNotes,explore}){
    if(bm!=null)el('bayMark').style.left=bm/3+'%';
    if(preview){el('connectAll').disabled=true;for(const k of keys)el('allow-'+k).disabled=true;el('netExplain').textContent='Open the published investigation to connect the archives.'}
    const finding=summary(connected);
+   renderFinding(el('networkFinding'),peakPairs(connected.street,connected.bay),locateSample);
    el('askEvidence').hidden=!(live&&connected.street&&connected.bay);
    el('stormCompare').hidden=!finding.comparison;el('stormText').textContent=finding.comparison||'';
    el('finding').textContent=finding.heading;el('verdict').textContent=finding.detail;

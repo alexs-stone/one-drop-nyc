@@ -5,7 +5,7 @@ const cities={
  hk:{title:'Can a working drain overflow?',date:'7–8 SEP 2023 · HKT',image:'hk',label:'Hong Kong',choices:['Street view','Below ground'],metric:'158.1 mm',unit:'One hour · Observatory HQ',intro:'Where does the water go when rain arrives faster than it can leave?',states:['Runoff gathers at the kerb. Look below the grate before blaming a blockage.','Water can pool even with a clear inlet when inflow exceeds discharge. This cutaway illustrates one possible path.'],question:'Investigate Hong Kong on 7–8 Sep 2023. Ask Atmosphere and Infrastructure about that event. What can the rain record and the official briefing establish about blockage at a single grate?'},
  york:{title:'Would you open the barrier?',date:'26 DEC 2015 · GMT',image:'yk',label:'York',choices:['Keep closed','Open gate'],metric:'8 of 8',unit:'Pumps running · 18:00 GMT',intro:'The Foss is rising. Water has entered the pumping station. At 18:30, which risk would you take?',states:['Closing keeps the Ouse out, but without pumping the Foss could be trapped.','Opening gives the Foss a route out as levels converge, but lets the Ouse back in if it rises higher.'],question:'Investigate York on 26 Dec 2015. Ask Water and City Records about that event. Compare the river levels, what operators did and the modelled alternative. Which result is hypothetical?'}
 };
-export function mountAtlas(pause){
+export function mountAtlas(pause,getScenario){
  let city='ny',view=0,choice=null,cityGen=0;
  const records=new Map(),active=new Map(),errors=new Map(),box=$('atlas');
  const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
@@ -120,5 +120,5 @@ export function mountAtlas(pause){
    ?'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Load the reference storm (rain 85, tide 25) and set district drain capacity to '+drain+'% at the same cell and minute. Report three separate depths in cm: my starting scene, the storm at 65% and the storm at the new capacity. How much does drainage alone change the storm depth? Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.'
    :'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+drain+'% at the same cell and minute, keeping weather unchanged. Report the simulated depth before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.',projection)}};
  window.atlas={receive,remove,readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},snapshot:()=>({ok:true,city,choice:cities[city]?.choices[choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
- mountPeer()
+ mountPeer(getScenario)
 }
