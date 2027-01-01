@@ -551,6 +551,22 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.click('#ns-newchat');
  assert.equal(await p.textContent('#receiptDesk output'),'');
  console.log('PASS open planning, actual station choices, scoped order, two follow-ups, simultaneous omissions and receipt isolation');
+ for(const [city,name,settings] of [['hk','Hong Kong',{rain:100}],['york','York',{open:false}]]){
+  await p.click('#closeAsk');await p.selectOption('#city',city);
+  const original=await p.evaluate(()=>window.atlas.snapshot().depthCm);
+  await p.click('#askDrop');
+  for(const [action,args,label] of [['compare',{caseCity:city,...settings},'Preview only'],['set',{caseCity:city,...settings},'Applied'],['undo',{},'Undone']]){
+   call('website_'+action+'_scene',args);answer('A fictitious model depth of 989 cm.');
+   await send(action+' this '+name+' scenario.');
+   await p.locator('#ns-msgs .ns-msg.bot').filter({hasText:label+' · '+name+' simulation'}).last().waitFor();
+   await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+   const result=await p.evaluate(()=>window.atlas.snapshot().depthCm);
+   assert.equal(result===original,action!=='set');
+   assert.doesNotMatch(await p.innerText('#ns-msgs'),/989 cm/);
+  }
+ }
+ await p.click('#closeAsk');await p.selectOption('#city','ny');await p.click('#askDrop');
+ console.log('PASS Hong Kong and York tool comparisons, reversible changes and scoped receipts');
  for(const standalone of [false,true]){
   if(standalone){
    await p.goto(sites.street);await p.click('#askDrop');await p.waitForSelector('#ns-key');

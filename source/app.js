@@ -459,7 +459,7 @@ if(window.localStations){
   undo(){if(!history.length)return {ok:false,reason:'There is no assistant or command change to undo.'};
    const p=history.pop();return apply(p,project(p))},
   showFinding:(element,pairs)=>renderFinding(element,pairs,(pair,station)=>locateSample(pair,station,'answer')),
-  pause(){stop();viewer.halt?.();network.hide();close()},
+  pause(){stop();viewer.halt?.();window.atlas?.pause();network.hide();close()},
   challenge:network.challenge,receive:network.receive,remove:key=>window.atlas.city==='ny'?network.remove(key):window.atlas.remove(key),archives:network.snapshot,readArchive:network.readArchive,connectAll:network.connectAll
  });
 }

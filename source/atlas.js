@@ -1,12 +1,13 @@
+import {caseLab} from './case-lab.js';
 import cases from './cases.json';
 import {mountPeer} from './peer.mjs';
 const $=id=>document.getElementById(id);
 const cities={
- hk:{title:'Can a working drain overflow?',date:'7–8 SEP 2023 · HKT',image:'hk',label:'Hong Kong',choices:['Street view','Below ground'],metric:'158.1 mm',unit:'One hour · Observatory HQ',intro:'Where does the water go when rain arrives faster than it can leave?',states:['Runoff gathers at the kerb. Look below the grate before blaming a blockage.','Water can pool even with a clear inlet when inflow exceeds discharge. This cutaway illustrates one possible path.'],question:'Investigate Hong Kong on 7–8 Sep 2023. Ask Atmosphere and Infrastructure about that event. What can the rain record and the official briefing establish about blockage at a single grate?'},
- york:{title:'Would you open the barrier?',date:'26 DEC 2015 · GMT',image:'yk',label:'York',choices:['Keep closed','Open gate'],metric:'8 of 8',unit:'Pumps running · 18:00 GMT',intro:'The Foss is rising. Water has entered the pumping station. At 18:30, which risk would you take?',states:['Closing keeps the Ouse out, but without pumping the Foss could be trapped.','Opening gives the Foss a route out as levels converge, but lets the Ouse back in if it rises higher.'],question:'Investigate York on 26 Dec 2015. Ask Water and City Records about that event. Compare the river levels, what operators did and the modelled alternative. Which result is hypothetical?'}
+ hk:{title:'Can a working drain overflow?',date:'7–8 SEP 2023 · HKT',label:'Hong Kong',choices:['Street view','Below ground'],metric:'158.1 mm',unit:'One hour · Observatory HQ',intro:'Where does the water go when rain arrives faster than it can leave?',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask Atmosphere and Infrastructure about that event. What can the rain record and the official briefing establish about blockage at a single grate?'},
+ york:{title:'Would you open the barrier?',date:'26 DEC 2015 · GMT',label:'York',choices:['Keep closed','Open gate'],metric:'8 of 8',unit:'Pumps running · 18:00 GMT',intro:'The Foss is rising. Water has entered the pumping station. At 18:30, which risk would you take?',question:'Investigate York on 26 Dec 2015. Ask Water and City Records about that event. Compare the river levels, what operators did and the modelled alternative. Which result is hypothetical?'}
 };
 export function mountAtlas(pause,getScenario){
- let city='ny',view=0,choice=null,cityGen=0;
+ let city='ny',choice=null,cityGen=0,lab,modelResult;
  const records=new Map(),active=new Map(),errors=new Map(),box=$('atlas');
  const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
  const draft=(q,projection=null)=>{window.pendingProjection=projection;window.pendingDraft=q;window.dispatchEvent(new Event('drop:draft'))};
@@ -58,31 +59,22 @@ export function mountAtlas(pause,getScenario){
    return row;
   }));
   const n=keys.filter(k=>records.get(k)===city).length;
+  $('caseTally').textContent=n+'/2';
   $('caseCount').textContent=n+'/2 · '+(window.localStations?'Archive reads':'Saved extracts');
   $('caseFinding').textContent=n<2?'':city==='hk'?'Both records fit an overload explanation. To test a specific blockage we would still need a local inspection and time-matched flows.':
-  (choice===null?'Compare both choices. ':choice?'Your choice matches the recorded decision. ':'Your choice differs from the recorded decision. ')+'Only one path happened. The other comes from the inquiry model.';
- }
- function draw(){
-  const m=cities[city];$('caseImage').src=window.CASE_PLATES[m.image+view];$('caseImage').alt=m.label+' · illustrated '+m.choices[view];
-  $('trade').textContent=city==='york'&&choice===null?'Choose a response, then read the inquiry.':m.states[view];
-  [...$('choices').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===choice)));
-  renderRecords()
+  (choice?'The historical decision was to open. ':'Keeping the barrier closed is a counterfactual. ')+'The inquiry’s alternative and this simplified model are separate.';
  }
  function switchCity(){
   if(city===$('city').value)return;
   pause();if(!$('investigator')?.hidden)$('closeAsk')?.click();
   for(const k of [...active.keys()])clear(k);
-  city=$('city').value;cityGen+=1;view=0;choice=city==='hk'?0:null;
-  window.dispatchEvent(new CustomEvent('drop:city',{detail:{city,gen:cityGen}}));
+  city=$('city').value;cityGen+=1;modelResult=null;
   document.body.classList.toggle('away',city!=='ny');box.hidden=city==='ny';
   window.pendingDraft=null;
-  if(!box.hidden){
-   const m=cities[city];
-   box.innerHTML='<figure><img id="caseImage"><figcaption>'+m.label+' · Illustrated reconstruction · No simulated depths</figcaption></figure><article><small>'+m.date+'</small><h2>'+m.title+'</h2><strong>'+m.metric+'</strong><small>'+m.unit+'</small><p>'+m.intro+'</p><div id="choices"></div><p id="trade" aria-live="polite"></p><small id="caseCount"></small><div id="caseRecords"></div><p id="caseStatus" role="status"></p><p id="caseFinding"></p><button id="caseAsk">Ask both archives ↗</button></article>';
-   $('caseAsk').hidden=!window.localStations;$('caseAsk').onclick=()=>draft(m.question);
-   m.choices.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{view=choice=i;draw()};$('choices').append(b)});
-   draw();
-  }
+  if(!box.hidden)lab??=caseLab(box,cities,draft,i=>{choice=i;renderRecords()});
+  lab?.show(city);
+  if(!box.hidden){choice=lab.choice;renderRecords()}
+  window.dispatchEvent(new CustomEvent('drop:city',{detail:{city,gen:cityGen}}));
   window.dispatchEvent(new Event('resize'));window.scrollTo(0,0);$('city').focus({preventScroll:true});
  }
  $('city').onchange=switchCity;
@@ -119,6 +111,13 @@ export function mountAtlas(pause,getScenario){
   $('askField').onclick=()=>{field.close();draft(dry
    ?'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Load the reference storm (rain 85, tide 25) and set district drain capacity to '+drain+'% at the same cell and minute. Report three separate depths in cm: my starting scene, the storm at 65% and the storm at the new capacity. How much does drainage alone change the storm depth? Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.'
    :'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+drain+'% at the same cell and minute, keeping weather unchanged. Report the simulated depth before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.',projection)}};
- window.atlas={receive,remove,readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},snapshot:()=>({ok:true,city,choice:cities[city]?.choices[choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
+ window.atlas={receive,remove,pause:()=>lab?.pause(),
+  action(method,args){
+   if(city==='ny'||!lab)return {ok:false,reason:'Case not active.'};
+   const result=lab.action(method,args);
+   modelResult=result.ok?{...result,method}:null;
+   return result;
+  },
+  takeModel(){const r=modelResult;modelResult=null;return r},readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},snapshot:()=>({ok:true,city,...(city==='ny'?{}:lab.snapshot()),choice:cities[city]?.choices[lab?.choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
  mountPeer(getScenario)
 }

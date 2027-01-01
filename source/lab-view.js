@@ -35,7 +35,7 @@ function aim(cam,{x,y,z,a,p},px,w,h,lift=0){
 }
 // The porch and map are both live 3D models. They share the same cast, time,
 // orthographic scale and screen-space origin throughout their short overlap.
-function porchBlend(){
+export function porchBlend(){
  const target=new T.WebGLRenderTarget(1,1);
  target.texture.colorSpace=T.SRGBColorSpace;
  const screen=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,0,2);
@@ -414,7 +414,7 @@ export function start({pick,layout,staticMode,arrive,focusSite,visit}){
  const countFrame=frameTrial();
  function tick(now){
    requestAnimationFrame(tick);
-   if(!current||document.hidden)return;
+   if(!current||document.hidden||document.body.classList.contains('away'))return;
    if(position!==goal){
      const elapsed=clamp((now-lastMove)/1000,.005,.048);lastMove=now;
      const next=prefers.matches?goal:approach(position,goal,elapsed);

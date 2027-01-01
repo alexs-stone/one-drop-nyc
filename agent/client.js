@@ -205,8 +205,22 @@ async function mount(){
   const selection=document.createElement('div');
   selection.id='choosingArchives';selection.hidden=true;selection.setAttribute('role','status');
   by('turnProgress').before(selection);
+  // A model tool receipt can be shown alongside the separately checked
+  // historical evidence, even when the archive guard removes generated numbers.
+  const checked=log.report;
+  log.report=(q,t,where)=>{
+   const model=window.atlas.takeModel();
+   if(!model||model.city!==where||activeTurnStale)return checked(q,t,where);
+   const archive=log.snapshot().requests.length?checked(q,t,where)||t:'';
+   const tag={read:'Current',compare:'Preview only',set:'Applied',undo:'Undone'}[model.method];
+   const label=where==='hk'?'Hong Kong':'York';
+   const row=tag+' · '+label+' simulation · '+model.place+' · cell '+model.cell+' · '+model.time+'\n'+
+    model.depthCm+' cm modeled · '+model.referenceCm+' cm reference at this minute.';
+   return [row,archive].filter(Boolean).join('\n\n');
+  };
   const runTurn=engine.runTurn.bind(engine);
   engine.runTurn=async(q,options)=>{
+   window.atlas.takeModel();
    const field=fieldDraft?.question===q?fieldDraft:null;
    fieldDraft=null;
    if(field&&(sample!==field||field.applied||city!=='ny'||activeTurnStale||engine.agentRunner||window.dropPeer?.label()))

@@ -10,6 +10,21 @@ const props={
  gate:{type:'boolean',description:'Enable coastal inflow.'},reference:{type:'boolean',description:'When true reset all weather and drain controls to the experiment defaults before applying the other fields.'}
 };
 for(const [key,[minimum,maximum]] of Object.entries(limits))props[key]={type:'integer',minimum,maximum,description:units[key]+'. Multiples of 5 only.'};
+Object.assign(props,{
+ caseCity:{type:'string',enum:['hk','york'],description:'Required for HK or York comparisons and edits. Omit for New York. Use cells 1–28.'},
+ minute:{type:'integer',minimum:0,maximum:120,description:'Minutes from 23:00 HKT (Hong Kong) or 18:00 GMT (York).'},
+ inflow:{type:'integer',minimum:0,maximum:90,description:'York Foss inflow in m³/s.'},
+ pumps:{type:'integer',minimum:0,maximum:8,description:'York running pumps before stopping.'},
+ ouse:{type:'integer',minimum:-50,maximum:100,description:'York Ouse offset in cm, steps of 5.'},
+ stop:{type:'integer',minimum:15,maximum:90,description:'York stop minute, steps of 5.'},
+ open:{type:'boolean',description:'York only. Open the barrier when pumping stops.'}
+});
+for(const [k,max,label] of [['rain',250,'one-hour rainfall in mm, step 0.1'],['drain',180,'inlet capacity in mm/h'],['soak',80,'percent absorbed'],['shift',60,'delay in minutes']]){
+ const prop=props[k];
+ prop.description+=' HK only: 0–'+max+' '+label+'.';
+ prop.maximum=Math.max(max,prop.maximum);
+ if(k==='rain')prop.type='number';
+}
 export function registerActions(registry){
  registry.register({name:'test_sample_sensitivity',effect:'read',
   description:'Requires fresh City Records and Water replies. Use station all and omit sample for a complete challenge, or street/bay with one requested one-based sample. No scene change.',
@@ -23,7 +38,7 @@ export function registerActions(registry){
  ])registry.register({name,effect,description,inputSchema:{type:'object',properties,additionalProperties:false},
   execute:args=>{
    if(window.dropTurnCityStale?.())return {ok:false,reason:'City changed while the turn was in progress.'};
-   if(window.atlas&&window.atlas.city!=='ny')return method==='read'?window.atlas.snapshot():{ok:false,reason:'Only New York has a simulation.'};
+   if(window.atlas&&window.atlas.city!=='ny')return window.atlas.action(method,args);
    const result=window.dropScene?.[method](args)??{ok:false,reason:'The simulation is not available.'};
    return reports.record(method,args,result);
   }});

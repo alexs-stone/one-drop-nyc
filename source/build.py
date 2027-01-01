@@ -11,7 +11,6 @@ for name,weight,sty,file in [('News',400,'normal','newsreader-400'),('News',400,
 plates=['data:image/webp;base64,'+b64(P(name+'.webp')) if P(name+'.webp').exists() else '' for name in ('view','section')]
 script=P(os.environ.get('BUNDLE','bundle.js')).read_text()
 a=P('index.html').read_text().replace('@FONTS@',css).replace('@CSS@',P('main.css').read_text()).replace('@STILLS@',json.dumps(plates)).replace('@SCRIPT@',script.replace('</script','<\\/script'))
-a=a.replace('<!--STATIONS-->','<script>window.CASE_PLATES='+json.dumps({p.stem:'data:image/webp;base64,'+b64(p) for p in sorted(P('plates').glob('*.webp'))})+'</script><!--STATIONS-->')
 licenses=[P('LICENSE'),*fonts.glob('OFL*txt')]
 body,closing,suffix=a.rpartition('</html>')
 assert closing

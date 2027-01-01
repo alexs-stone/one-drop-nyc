@@ -46,7 +46,10 @@ for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
  }
  if(home){
   assert(!/data:(font\/woff2|image\/webp);base64/.test(entry));
-  assert.equal([...entry.matchAll(/assets\/[a-z0-9]{20}\.(woff2|webp)/g)].length,11);
+  // The four Hong Kong and York stills were replaced by live scene geometry.
+  const media=[...entry.matchAll(/assets\/[a-z0-9]{20}\.(woff2|webp)/g)];
+  assert.deepEqual(media.map(m=>m[1]).sort(),['webp','webp',...Array(5).fill('woff2')]);
+  for(const [asset] of media)assert(read(id,asset).length,asset);
   assert.deepEqual(json('_routes.json').include,['/v1/chat/completions']);
  }else{
   const embed=read(id,'embed.html');

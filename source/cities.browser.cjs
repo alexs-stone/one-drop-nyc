@@ -90,7 +90,7 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
    await p.selectOption('#city',city);await p.waitForTimeout(200);
    if(city!=='ny'){
     await p.click('#choices button:last-child');
-    await p.waitForFunction(()=>document.querySelector('#caseImage').naturalWidth>0);
+    await p.waitForFunction(()=>document.querySelector('#caseMap').width>300&&window.atlas.snapshot().kind.includes('simulation'));
     for(const k of await p.locator('#caseRecords button').all())await k.click();
     await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('2/2'));
     assert((await p.innerText('#caseFinding')).length>40);
