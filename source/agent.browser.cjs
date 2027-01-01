@@ -330,7 +330,24 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.match(await p.innerText('#ns-msgs'),/Bay first by 868/);
  assert(model.at(-1).messages.some(m=>m.role==='tool'&&m.content.includes('868 s')));
  assert.equal(await p.inputValue('#omitRow'),'street/10:28:44');
+ const countBeforeAudit=model.length;
+ await p.click('#refute');
+ assert.match(await p.inputValue('#ns-input'),/Challenge my conclusion/);
+ assert.equal(model.length,countBeforeAudit);
+ for(const [k,name,label] of runs.slice(0,2)){
+  call(name,{request:'Get 2024 observations.'});call('website_read_record');answer('Records returned.');
+ }
+ call('website_test_sample_sensitivity',{station:'all'});
+ answer('No findings.');
+ await p.click('#ns-send');
+ for(const [,,label] of runs.slice(0,2))await(await card(label)).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.match(await p.innerText('#ns-msgs'),/Agent tool · current records[\s\S]*2 of 103[\s\S]*868 s[\s\S]*284 s/);
+ assert(model.at(-1).messages.some(m=>m.role==='tool'&&m.content.includes('2 of 103')));
+ assert.match(await p.textContent('#auditResult'),/2 of 103/);
  await p.click('#testWithdrawal');
+ assert.equal(await p.textContent('#auditResult'),'');assert(await p.isHidden('#refute'));
+ console.log('PASS confirmed, fresh two-source challenge tested all samples and removed results');
  assert(await p.isHidden('#nextChecks'));assert(await p.isHidden('#reportDownload'));
  assert.equal(await p.textContent('#testReason'),'');assert.equal(await p.textContent('#omitRow'),'');
  assert.doesNotMatch(await p.innerText('#ns-msgs'),/868/);

@@ -5,6 +5,22 @@ export function discoveryTransport(sites, send, Bridge) {
   const peers = new Map(sites.map(site => [new URL(site.origin).host, site]));
   const active = new Map();
   const readers = new Map();
+  // Pre-connect a new execution frame only after the approved catalog is
+  // validated. Overlap its handshake with archive planning, never a data read.
+  const prepared=new Map();
+  let run;
+  function discard(id){
+    const entry=prepared.get(id);
+    if(entry){prepared.delete(id);entry.client.dispose()}
+  }
+  function prepare(job){
+    const {site,turn,approved}=job;
+    if(!turn||turn!==run||!approved(site.id)||prepared.has(site.id))return;
+    const client=new Bridge(site.origin+'/bridge/action-bridge.html',site.name);
+    const entry={client,turn,ready:client.connect(false)};
+    prepared.set(site.id,entry);
+    entry.ready.catch(()=>{if(prepared.get(site.id)===entry)discard(site.id)});
+  }
   function stop(job, finished = true) {
     job.controller.abort();
     job.pending.clear();
@@ -12,6 +28,7 @@ export function discoveryTransport(sites, send, Bridge) {
   }
   function cancel(event) {
     const id = event.type === 'drop:withdraw' ? event.detail : event.type === 'drop:case-remove' ? event.detail.key : null;
+    for(const key of prepared.keys())if(!id||key===id)discard(key);
     for (const [controller,key] of readers) if (!id || key===id) controller.abort();
     for (const job of active.values()) if (!id || job.site.id === id) stop(job, false);
   }
@@ -19,6 +36,8 @@ export function discoveryTransport(sites, send, Bridge) {
     let turn;
     engine.trace.addEventListener('event', ({detail: span}) => {
       if (span.kind === 'run' && (span.phase === 'start' || span.phase === 'end')) {
+        run=span.phase==='start'?span.id:null;
+        for(const key of prepared.keys())discard(key);
         for (const controller of readers.keys()) controller.abort();
         for (const job of active.values()) if (span.phase === 'start' || job.turn === span.id) stop(job, false);
         if (span.phase === 'start') turn = span.id;
@@ -48,15 +67,17 @@ export function discoveryTransport(sites, send, Bridge) {
   // client directly for these four read-only bridges. Each call owns a fresh
   // client and port. A cancelled connection cannot open a fallback window.
   async function exchange(site, approved, signal, operation, payload) {
-    const client=new Bridge(site.origin+'/bridge/action-bridge.html',site.name);
+    const entry=operation==='execute'&&prepared.get(site.id);
+    if(entry)prepared.delete(site.id);
+    const client=entry?entry.client:new Bridge(site.origin+'/bridge/action-bridge.html',site.name);
     const close=()=>client.dispose();
     const check=()=>{
-      if(signal.aborted||!approved(site.id))throw Error('Archive permission ended.');
+      if(signal.aborted||!approved(site.id)||(entry&&entry.turn!==run))throw Error('Archive permission ended.');
     };
     signal.addEventListener('abort',close,{once:true});
     try{
       check();
-      try{await client.connect(false,signal)}
+      try{await (entry?entry.ready:client.connect(false,signal))}
       catch(error){
         check();
         if(operation!=='catalog')throw error;
@@ -142,6 +163,7 @@ export function discoveryTransport(sites, send, Bridge) {
           (registry.remoteLoads??=new Map()).set(key,Promise.resolve());
           registry.onChange?.();
         }
+        prepare(job);
         return response;
       });
     }

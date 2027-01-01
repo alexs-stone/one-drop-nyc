@@ -1,4 +1,4 @@
-import {requestedTest,runTest,explainTest} from './sensitivity.mjs';
+import {requestedTest,runTest,explainTest,auditSamples,wantsAudit,auditPrompt} from './sensitivity.mjs';
 import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';
 import {advance,canRead,receiptLine} from './progress.mjs';
 import {linkify} from './linkify.mjs';
@@ -11,11 +11,16 @@ export function journal(engine,stations,local){
  const messages=document.getElementById('ns-msgs');
  // Only standalone record pages receive a site-specific bibliography.
  const bibliography=window.recordBibliography||[];
- let current,recommendation;
+ let current,recommendation,completedAudit,started,firstReceipt;
  function test(args){
   if(!current||current.done||window.dropTurnCityStale?.()||window.atlas?.city!=='ny')return null;
   const v=snapshot();
   if(v.requests.some(r=>r.state!=='answer'))return null;
+  if(args?.station==='all'){
+   if(Object.hasOwn(args,'sample'))return null;
+   completedAudit=auditSamples(v.records);
+   return completedAudit?{ok:true,comparison:completedAudit.text}:null;
+  }
   const result=runTest(v.records,args);
   return result?{ok:true,comparison:explainTest(result)}:null;
  }
@@ -24,6 +29,14 @@ export function journal(engine,stations,local){
   recommendation=marker?.[1];
   const clean=marker?t.replace(marker[0],'').trim():t;
   const v=snapshot(),request=requestedTest(q);
+  if(city==='ny'&&wantsAudit(q)){
+   if(window.dropTurnCityStale?.()||v.requests.some(r=>r.state!=='answer')||!v.records.street||!v.records.bay)
+    return 'Challenge unavailable. Two fresh replies from City Records and Water are required. No earlier comparison was used.';
+   const audit=completedAudit||auditSamples(v.records);
+   if(!audit)return 'Challenge unavailable. Both timestamp series are required.';
+   window.dispatchEvent(new Event('drop:audited'));
+   return (completedAudit?'Agent tool · current records':'Local cross-check · current records')+'\n'+audit.text;
+  }
   if(request&&city==='ny'&&!v.requests.some(r=>r.state!=='answer')){
    const r=runTest(v.records,request);
    if(r&&!window.dropTurnCityStale?.())window.dispatchEvent(new CustomEvent('drop:rechecked',{detail:r.omitted}));
@@ -116,6 +129,10 @@ export function journal(engine,stations,local){
   title.textContent=!rows.length?'':current.done?answered+' / '+rows.length+' archives answered':
     complete&&answered?'Writing answer · '+answered+' of '+rows.length+' replies':
     receipts.size+' / '+rows.length+' records verified · '+answered+' replies';
+  if(rows.length&&firstReceipt!=null&&receipts.size){
+   title.dataset.firstReceiptMs=String(Math.round(firstReceipt));
+   if(current.done)title.textContent+=' · first record '+(firstReceipt/1000).toFixed(1)+'s';
+  }else delete title.dataset.firstReceiptMs;
   list.replaceChildren(...rows.map(([id,{state,summary}])=>{
    const row=document.createElement('div'),label=document.createElement('b'),status=document.createElement('span');
    label.textContent=labels[id];status.textContent=states[state];row.dataset.state=state;row.dataset.archive=id;
@@ -170,8 +187,8 @@ export function journal(engine,stations,local){
  const step=(type,id,summary,turn=current?.turn)=>{
   const next=advance(current,{type,id,turn,summary});
   if(next!==current){
-   if(type==='start'){recommendation=null;receipts.clear();records.clear()}
-   if(type==='withdraw'||type==='fail'||type==='deny'){receipts.delete(id);records.delete(id)}
+   if(type==='start'){recommendation=completedAudit=null;started=performance.now();firstReceipt=null;receipts.clear();records.clear()}
+   if(type==='withdraw'||type==='fail'||type==='deny'){completedAudit=null;receipts.delete(id);records.delete(id)}
    current=next;render();
   }
  };
@@ -208,12 +225,12 @@ export function journal(engine,stations,local){
   }
  });
  document.getElementById('ns-newchat').addEventListener('click',()=>{
-  spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
+  completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
+ return {auditPrompt,step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
   const line=receiptLine(id,payload);
-  if(line)receipts.set(id,line);
+  if(line){receipts.set(id,line);firstReceipt??=performance.now()-started}
   if(line)records.set(id,payload);
   step('record',id);
  }};

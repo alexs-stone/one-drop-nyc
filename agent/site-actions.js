@@ -12,8 +12,8 @@ const props={
 for(const [key,[minimum,maximum]] of Object.entries(limits))props[key]={type:'integer',minimum,maximum,description:units[key]+'. Multiples of 5 only.'};
 export function registerActions(registry){
  registry.register({name:'test_sample_sensitivity',effect:'read',
-  description:'Only after two fresh City Records and Water replies. Omit one requested sample on a copy of the 2024 observations. No scene change.',
-  inputSchema:{type:'object',properties:{station:{type:'string',enum:['street','bay']},sample:{type:'integer',minimum:1,maximum:52}},required:['station','sample'],additionalProperties:false},
+  description:'Requires fresh City Records and Water replies. Use station all and omit sample for a complete challenge, or street/bay with one requested one-based sample. No scene change.',
+  inputSchema:{type:'object',properties:{station:{type:'string',enum:['street','bay','all']},sample:{type:'integer',minimum:1,maximum:52}},required:['station'],additionalProperties:false},
   execute:args=>window.dropTestThisTurn?.(args)??{ok:false,reason:'This test requires both replies this turn.'}});
  for(const [name,method,effect,description,properties] of [
   ['read_scene','read','read','Read the current simulated scene, reference and four depth changes. Only for a requested simulation view.',{}],

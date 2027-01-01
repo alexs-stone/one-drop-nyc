@@ -52,3 +52,28 @@ export function runTest(records,{station,sample}){
  const time=records[station]?.points?.[sample-1]?.[0];
  return sensitivity(records.street,records.bay,{station,time});
 }
+
+// Challenge the unmodified public record. Each trial starts from the same two
+// arrays, never from another omission or a coarser teaching view.
+export function auditSamples({street,bay}){
+ const base=sensitivity(street,bay);
+ if(!base)return null;
+ const changed=[],ties=[],total=base.counts.street+base.counts.bay;
+ for(const station of stations){
+  const series=station==='street'?street:bay;
+  for(const [time,value] of series.points){
+   const subset={...series,points:series.points.filter(row=>row[0]!==time)};
+   const [p]=peakPairs(station==='street'?subset:street,station==='bay'?subset:bay);
+   const row={station,time,value,trial:p};
+   if(p.deltaSeconds*base.original.deltaSeconds<0)changed.push(row);
+   else if(p.deltaSeconds===0)ties.push(row);
+  }
+ }
+ const conclusion=changed.length?'The order depends on which samples survive.':'No single omission reversed the order.';
+ const text=['Original · '+order(base.original)+'.',changed.length+' of '+total+' single omissions reverse the order. '+ties.length+' produce a tie.',
+  ...changed.map(r=>'Remove '+r.station+' '+r.time+' EDT → '+order(r.trial)+'.'),
+  conclusion+' The measured values in the original record stay intact. '+sensitivityLimit].join('\n');
+ return {total,changed,ties,text,original:base.original};
+}
+export const wantsAudit=q=>/\bchallenge (?:my|the|this|your) conclusion\b|\btest (?:all|every) (?:\d+ )?single[- ](?:sample )?omissions?\b|逐条排除|挑战结论/i.test(q);
+export const auditPrompt='Challenge my conclusion for Queens on 20 Sep 2024. Ask City Records and Water for fresh records. Test every single omission separately. Which readings reverse the order and what remains uncertain? Do not change the scene.';

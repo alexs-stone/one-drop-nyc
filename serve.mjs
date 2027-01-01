@@ -1,11 +1,14 @@
 import {pages} from './agent/pages.mjs';
 // Each archive is independently addressable. Serve only these published resources.
 import http from 'node:http';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {reader,sites,origins} from './agent/origins.mjs';
 const read=path=>readFile(new URL(path,import.meta.url),'utf8');
+// Packaged offline copies ship the release tables without build caches.
+const tables=existsSync(new URL('build/local-reader/open/v1/tools.json',import.meta.url))?'build/local-reader/':'dist/lab/';
 const mime={html:'text/html',css:'text/css',json:'application/json',js:'text/javascript',mjs:'text/javascript',txt:'text/plain'};
 const publicBundle=/^(?:agent-manifest|links|agent-mcp|[a-z_]+\.network|\.well-known\/nsdeploy(?:-agent)?)\.json$/;
 const runtimePath=/^runtime\/(?:generated\/)?[a-zA-Z0-9_-]+(?:\.[a-z]+)*\.(?:m?js|txt)$/;
@@ -16,6 +19,7 @@ function asset(id,path){
  if(['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs','evidence.mjs','facts.mjs','intent.mjs','sensitivity.mjs','peak-pairs.mjs'].includes(path))return 'agent/'+path;
  if(path==='claim-guard.mjs'||path==='source/claim-guard.mjs')return 'source/claim-guard.mjs';
  if(id==='lab'){
+  if(/^open\/v1\/(?:(?:tools|evidence|peaks|omissions)|drainage\/\d{1,3})\.json$/.test(path))return tables+path;
   if(path==='site-actions.js')return 'agent/'+path;
   if(['scenario.mjs','delta.mjs','cell-report.mjs'].includes(path))return 'source/'+path;
   if(path==='Field-Atlas.html')return path;
@@ -49,7 +53,7 @@ export async function serve(){
     return res.end(JSON.stringify(JSON.parse(await read('sites/'+id+'/record.json')).cases))
    }
    if(!isPage&&!file)return end(404);
-   const cors=publicBundle.test(path)||path==='cases.json';
+   const cors=publicBundle.test(path)||path==='cases.json'||home&&path.startsWith('open/v1/');
    if(cors){
     res.setHeader('Access-Control-Allow-Origin','*');
     res.setHeader('Access-Control-Allow-Methods','GET, HEAD, OPTIONS');

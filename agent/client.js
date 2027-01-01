@@ -301,7 +301,12 @@ async function mount(){
    const loaded=city==='ny'?scene.archives().active:window.atlas.snapshot().read;
    for(const row of panel.querySelectorAll('#turnProgress [data-state=fail]')){
     const id=row.dataset.archive;
-    if(!permissions.has(id)||loaded.includes(id))continue;
+    if(!permissions.has(id))continue;
+    if(loaded.includes(id)){
+     const manual=document.createElement('span');
+     manual.textContent=row.querySelector('b').textContent+' is in Records only. The original AI answer still excludes it.';
+     fallback.append(manual);continue;
+    }
     if(!fallback.childElementCount){
      const label=document.createElement('span');
      label.textContent='A record is missing. Try reading it directly without AI. The original answer stays unchanged.';
@@ -355,6 +360,11 @@ async function mount(){
   next.id='nextChecks';next.hidden=true;proof.after(next);
   const nextTitle=document.createElement('summary'),choices=document.createElement('div');
   next.append(nextTitle,choices);
+  const refute=document.createElement('button');
+  refute.id='refute';refute.type='button';refute.textContent='Challenge my conclusion ↗';
+  refute.title='Review a draft to test every single omission using two fresh replies';
+  refute.hidden=true;next.before(refute);
+  refute.onclick=()=>{if(!newChat.disabled&&!activeTurnStale&&city==='ny'&&log.snapshot().pairs.length)draft(log.auditPrompt)};
   const checks={
    timing:['Test one missing sample','Changing one reading can change the order.',()=>{
     openPanel(false);scene.challenge();
@@ -366,12 +376,12 @@ async function mount(){
    rainfall:['Compare two storms','One airport total cannot explain a street flood.',()=>compare.click()]
   };
   function showNext(){
-   next.hidden=true;choices.replaceChildren();
+   refute.hidden=next.hidden=true;choices.replaceChildren();
    if(city!=='ny'||activeTurnStale||newChat.disabled)return;
    const v=log.snapshot();
    if(!v.ny||v.requests.some(r=>r.state!=='answer'))return;
    const ids=[];
-   if(v.pairs.length)ids.push('timing');
+   if(v.pairs.length){ids.push('timing');refute.hidden=false}
    if(v.records.drain)ids.push('drainage');
    if(v.records.rain&&!v.records.rain.comparison)ids.push('rainfall');
    if(!ids.length)return;

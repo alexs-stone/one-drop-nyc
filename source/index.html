@@ -77,8 +77,9 @@
 </footer>
 </div>
 <section id="network" aria-label="Investigation network" hidden>
-<div class="pair"><span class="cap" id="netMode"></span><button id="netClose" aria-label="Close network"><i data-i="close"></i></button></div>
+<div class="pair"><span class="cap" id="netMode"></span><button id="toolsOpen" hidden aria-haspopup="dialog">Agent Playground ↗</button><button id="netClose" aria-label="Close network"><i data-i="close"></i></button></div>
 <h3>What the records tell us</h3>
+<section id="resumeStudy" hidden><b>Reproduce a Queens study</b><p id="resumeText"></p><button id="resumeApply">Apply these settings</button></section>
 <section id="decision"><div aria-live="polite"><h4 id="finding"></h4><p id="verdict"></p></div>
 <button id="askEvidence" hidden>Ask AI why timing matters ↗</button></section>
 <section class="peakFinding" id="networkFinding" hidden></section>
@@ -87,16 +88,25 @@
 <div class="sleeve">
 <div class="testBtns"><button id="omit-street">Omit street high</button><button id="omit-bay">Omit bay high</button><button id="restoreTest">Restore</button></div>
 <div aria-live="polite"><strong id="testHeadline"></strong><div id="testCaption"></div><div id="testTie"></div></div>
+<div id="coverage"></div>
 <div class="testPlot"><button id="locate-street"></button><div id="rail-street"></div>
 <button id="locate-bay"></button><div id="rail-bay"></div></div>
 <div class="testAxis"><span>10:10</span><span>10:30</span><span>10:50 EDT</span></div>
-<small>Peak rings · × omitted · Zoomed in on 40 minutes. Tap a time to locate it in 3D.</small>
+<small>10:10–10:50 EDT · Rings mark highs, × marks a removal. Shading marks time between samples. Tap a time for 3D.</small>
 <label>Test a different omission<select id="omitRow"></select></label>
 <details><summary>Why did it change?</summary><p id="testReason"></p></details>
 <button id="askTest" hidden>Ask AI to recheck ↗</button>
+<details id="cadenceBox"><summary>What if we sampled less often?</summary>
+<label>Keep the first available reading per interval<select id="cadence"><option value="0">All retained samples</option><option value="6">6 minutes</option><option value="12">12 minutes</option><option value="30">30 minutes</option></select></label>
+<div id="cadencePlot"></div><p id="cadenceText" aria-live="polite"></p>
+<label class="guideLine"><input type="checkbox" id="guide"> Show hypothetical linear interpolation</label>
+<small>08:30–13:30 EDT · Thin the retained samples from 08:30. Empty intervals stay empty. Dashed lines are estimates only and never enter the calculation.</small></details>
+<button id="auditTest" hidden>Challenge my conclusion ↗</button>
+<div id="auditResult" hidden></div>
 <small>Copy only · Original records and model inputs stay unchanged. A gap cannot prove cause.</small>
 </div></details>
 <button id="reportDownload" hidden>Download field report ↓</button>
+<button id="copyStudy" hidden>Copy experiment link</button><small id="copyNote" role="status"></small>
 <p id="readScope">Reading records here gives AI no access. You choose which sites AI may ask when you send a question.</p>
 <div class="pair netCtas"><button id="connectAll">Connect all</button><button id="removeAll">Remove all</button></div>
 <div id="linkList"></div>
@@ -122,5 +132,19 @@
 <div id="peerReview" hidden><p>Optional · review the station, date, depth, time and sample coverage before sending them to AI. The address and agent text stay out. Removing a shared source clears chat and grants.</p>
 <button id="sharePeer">Prepare AI comparison</button></div></details><details><summary>Exchange log</summary><pre id="linkTrace"></pre><button id="exportLog">Save log ↓</button></details>
 </section>
+<dialog id="toolBench" aria-labelledby="toolsHeading">
+<div class="pair"><span class="cap">ONE DROP　 /　 PUBLIC DATA</span><button id="toolsClose" aria-label="Close playground">×</button></div>
+<h2 id="toolsHeading">Agent Playground</h2>
+<p>Read the Queens snapshots just as another agent would. No AI, keys or session data. Nothing is sent until you run a tool.</p>
+<form id="toolForm">
+<label>Public tool<select id="whichTool"><option>test_sample_sensitivity</option><option>compare_peak_times</option><option>get_flood_evidence</option><option>compare_drainage_scenario</option></select></label>
+<fieldset id="toolSample"><label>Archive<select id="toolStation"><option value="street">Street</option><option value="bay">Bay</option></select></label>
+<label>Sample · EDT<input id="toolTime" type="time" step="1" value="10:28:44" required></label></fieldset>
+<fieldset id="toolStorm" disabled hidden><label>Cell<input id="toolCell" type="number" min="1" max="94" value="82" required></label><label>Time · EDT<input id="toolMinute" type="time" value="10:54" min="08:30" max="13:30" required></label><label>Drain %<input id="toolDrain" type="number" min="0" max="150" step="5" value="30" required></label></fieldset>
+<button id="runTool">Run tool →</button><a href="/open/v1/tools.json" rel="noreferrer" target="_blank">Tool directory ↗</a>
+</form>
+<section id="toolOutcome" hidden><strong id="toolSummary" role="status"></strong><div id="toolViz"></div><button id="toolScene" hidden>Show model in 3D</button></section>
+<pre id="toolRequests"></pre><details id="toolRaw" hidden><summary>Returned JSON</summary><pre id="toolJson"></pre></details>
+</dialog>
 <!--STATIONS--><script>window.PLATES=@STILLS@;
 @SCRIPT@</script></body></html>

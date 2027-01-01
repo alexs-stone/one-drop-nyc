@@ -157,3 +157,23 @@ test('cached read definition still requires a fresh grant and cancels a pending 
  await assert.rejects(execute({},{requestId:'b'}),/permission ended/);
  assert.equal(frames,2);assert.equal(reads,0);
 });
+test('new frame overlaps planning, without a read until asked, and expires on withdrawal',async()=>{
+ const trace=new EventTarget(),lifecycle=new EventTarget();
+ let execute,connects=0,reads=0,closed=0,allowed=true;
+ const actions={register(scope,def,fn){execute=fn}};
+ const config={networks:[{name,hocon:'./water.network.json'}],actions:{version:1,bridge:'./bridge/action-bridge.html',agentTools:['read_record']}};
+ class Client{
+  async connect(){connects++}
+  async request(type){if(type==='catalog')return [{name:'read_record',availability:'bridge',effect:'read'}];reads++;return 'ok'}
+  dispose(){closed++}
+ }
+ const t=discoveryTransport([{id,name,origin}],async()=>Response.json(config),Client);
+ t.bind({trace,actions},()=>allowed,lifecycle);
+ const ev=(kind,phase,n)=>trace.dispatchEvent(new CustomEvent('event',{detail:{kind,phase,id:n,url:origin+'/'+name,peerOrigin:new URL(origin).host}}));
+ ev('run','start','s1');ev('remote_fetch','start','s2');await t.request(manifest,omit);ev('remote_fetch','end','s2');
+ assert.equal(connects,2);assert.equal(reads,0);
+ assert.equal(await execute({},{requestId:'a'}),'ok');assert.equal(connects,2);assert.equal(closed,2);
+ ev('run','end','s1');ev('run','start','s3');ev('remote_fetch','start','s4');await t.request(manifest,omit);ev('remote_fetch','end','s4');
+ assert.equal(connects,3);allowed=false;lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
+ assert.equal(closed,3);assert.equal(reads,1);
+});

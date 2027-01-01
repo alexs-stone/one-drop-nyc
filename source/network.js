@@ -171,6 +171,7 @@ export function initNetwork({closeNotes,explore,locateSample}){
    if(open){panel.scrollTop=0;render();el('netClose').focus({preventScroll:true})}
  }
  toggle.onclick=()=>show(panel.hidden);
+ if(live&&location.hash.startsWith('#queens='))queueMicrotask(()=>{if(!el('resumeStudy').hidden)show(true)});
  el('netClose').onclick=()=>{show(false);toggle.focus()};
  el('connectAll').onclick=()=>keys.forEach(connect);
  el('removeAll').onclick=()=>keys.forEach(k=>{if(pending[k]||connected[k]||error[k]||window.dropHasAiPerm?.(k)||window.atlas?.hasRecord?.(k))remove(k,true)});

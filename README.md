@@ -10,9 +10,13 @@ On September 20, 2024, the highest sample on Beach 84th Street came just 76 seco
 
 Choose **Read 4 · no AI → Challenge this finding → Omit street high**. The order changes from street first by 76 seconds to bay first by 868 seconds. Two remaining street samples tie at 54.31 cm. The calculation uses the earlier time. Pick any of 103 observations, locate the retained peak in 3D, or restore the full record. No observations or model inputs are overwritten. A missing-sample experiment cannot establish cause.
 
-**Download field report** saves a printable, script-free HTML snapshot of the current Queens evidence, a separate model comparison and the sources. Downloaded copies stay with their owners. Removing either timing source clears the in-app test and disables new reports.
+Open **What if we sampled less often?** to see both measurement series and the time between observations. Keep the first remaining sample in each 6, 12 or 30 minute interval from 08:30 EDT. Empty intervals stay empty. The optional dashed lines illustrate linear interpolation and never affect the result.
 
-**Ask AI to recheck** drafts a question using a sample number. The investigator needs new replies from City Records and Water. After an investigation, an agent can recommend a next check using the available evidence. One Drop offers local choices when there is no model suggestion. Nothing is sent or applied just by showing a suggestion.
+While a sample is omitted, choose **Ask AI to recheck**. Review and send the draft. The investigator needs new replies from City Records and Water. For a broader test, **Challenge my conclusion** drafts a request for two fresh records and checks every single omission separately against the original series. Two omissions reverse the order. The panel distinguishes a tool request by the agent from a calculation by the app. Suggestions never send a question or change the scene.
+
+Return to **Network** and select the omission and interval you want to share. **Download field report** saves a printable, script-free page with source coverage, counterexamples and a separate model comparison. **Copy experiment link** includes public test and model settings only. Opening it requires the recipient to read Street and Water and apply the settings manually. Choose **Restore** to return to all samples. Removing either timing source clears the in-app test and disables new reports. Existing downloads remain with their owners.
+
+Try the [Agent Playground](https://onedrop-nyc.pages.dev/#playground) to run a read-only tool against the public snapshots. Inspect the GET requests and JSON, compare peaks or apply a drainage example to the model. No model call or archive permission is needed.
 
 **For other agents** · [Four public read-only tools](archive-kit/reader/README.md) · [Machine-readable directory](https://onedrop-nyc.pages.dev/open/v1/tools.json). The static snapshot has no access to user sessions or chat. Try `node archive-kit/reader/example.mjs` against the public release.
 
@@ -51,7 +55,7 @@ The [optional first-visit study](https://onedrop-nyc.pages.dev/trial) uses a bef
 
 On a slow connection, the records panel shows which requests are still waiting. Cancel an individual read or choose **Retry missing** when the other requests finish. A manual retry keeps the records that already arrived. Individual record reads have a 20-second limit. A full AI investigation can take longer.
 
-With **Ask AI**, each approved archive shows a short reading from its public record while the other agents finish. These readings belong to the current question. A declined or unavailable archive contributes no preview. The final answer replaces the waiting state. Expand the archive count to inspect each reply.
+With **Ask AI**, each approved archive shows a short reading from its public record while the other agents finish. These readings belong to the current question. A declined or unavailable archive contributes no preview. The final answer replaces the waiting state. Expand the archive count to inspect each reply. The elapsed time to the first valid record is separate from the final answer time. A manual read after a timeout can fill the local view without changing the AI answer or its citations.
 
 If an approved source fails to return a record, choose **Read** next to its name to open the evidence directly. This only reads the missing file. It does not grant new AI access, contact the model or change its earlier answer. A declined source has no recovery shortcut.
 
@@ -72,7 +76,7 @@ Visit `http://127.0.0.1:49731/` with ports `49731–49735` available. The local 
 
 Run `npm run release` to build five production trees under `dist/` (this does not deploy them). The public guest router uses a private Cloudflare service binding; this repository contains no provider credentials.
 
-After the release build, verify the static tables with `node --test deploy/reader.test.mjs`. For browser checks run `node source/release.browser.cjs` with Playwright Chromium installed or `CHROME_BIN` pointing to Chromium. The default suite serves the compiled files in an isolated browser and simulates model calls. Use `--city-only` to check draft and evidence isolation, or `--trial-only` for cancellation, selective retry and the frame counter. The separate `--live` mode uses the public model and records both functional results and the stricter four-request overlap target.
+After the release build, verify the static tables with `node --test deploy/reader.test.mjs`. For the playground, sampling and offline print checks run `node source/study.browser.cjs`. For the full browser suite run `node source/release.browser.cjs` with Playwright Chromium installed or `CHROME_BIN` pointing to Chromium. The default suite serves the compiled files in an isolated browser and simulates model calls. Use `--city-only` to check draft and evidence isolation, or `--trial-only` for cancellation, selective retry and the frame counter. The separate `--live` mode uses the public model and records both functional results and the stricter four-request overlap target.
 
 Run `node source/release.browser.cjs --speed-only` to exercise the compiled investigation with a scripted model and a 350 ms delay on each archive configuration file. Add `--phone` for a 390 × 844 viewport. This verifies that the three files per site start together after consent, each is fetched once, all four readings are visible during synthesis and withdrawal clears the conversation. Set `RELEASE_REPORT` to save the trace at a chosen path. Timings start at the first model request and include consent. Scripted runs do not measure hosted model performance.
 

@@ -1,3 +1,4 @@
+import {mountPlayground} from './playground.mjs';
 import {mountAtlas} from './atlas.js';
 import {normalizeExperiment,nearestInlet} from './experiment.mjs';
 const inlets=Object.entries(D.inlets).map(([id,[x,y]])=>({id,x,y}));
@@ -444,3 +445,5 @@ if(window.localStations){
 mountAtlas(()=>{stop();viewer.halt?.();network.hide();close()},()=>({
  index:s.node.id,minute:s.minute,options:{...M,...s.params},clock:fmt
 }));
+
+mountPlayground();
