@@ -13,6 +13,9 @@ function validate(key,p){
  if(!result||!p?.comparison)return result;
  const c=p.comparison;
  if(key==='rain'&&Number.isFinite(c.mm)&&c.mm>=0)return {...result,comparison:{mm:c.mm}};
+ if(('first' in Object(c)||'last' in Object(c))&&
+   (![c.first,c.last].every(t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(t))||
+   c.first>c.at||c.at>c.last||c.n<new Set([c.first,c.at,c.last]).size||c.n>seconds(c.last)-seconds(c.first)+1))return null;
  if(['street','bay'].includes(key)&&Number.isFinite(c.value)&&c.value>=0&&Number.isInteger(c.n)&&c.n>0&&/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(c.at))
   return {...result,comparison:{at:c.at,value:c.value,n:c.n}};
  return null;

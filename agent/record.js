@@ -1,3 +1,9 @@
+// Standalone chats receive only their own turn's successful, local tool result.
+let localTurn;
+export function beginLocalRead(){
+ localTurn={};
+ return localTurn;
+}
 const slot=t=>t.split(':').reduce((a,n)=>60*a+Number(n),0);
 export function readRecord(record,args={}){
  if(Object.hasOwn(args,'caseId')){
@@ -35,6 +41,7 @@ export function registerRecord(registry,reader){
   async execute(args){
    // One read per grant. Allow slow mobile links to finish without issuing
    // a second request or substituting a bundled value for missing evidence.
+   const turn=localTurn;
    let r;
    try{r=await fetch(new URL('/record.json',import.meta.url),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(20000)})}
    catch{return {ok:false,reason:'Record timed out or disconnected.'}}
@@ -42,6 +49,8 @@ export function registerRecord(registry,reader){
    let record;
    try{record=await r.json()}catch{return {ok:false,reason:'Record unreadable.'}}
    const result=readRecord(record,args);
+   const payload=args.caseId?{caseId:args.caseId,record:record.cases[args.caseId]}:args.compare?record.payload:{...record.payload,comparison:undefined};
+   if(!reader&&result.ok&&turn&&turn===localTurn)Object.assign(turn,{key:record.key,payload});
    if(result.ok&&reader&&parent!==window){
     // The runtime disposes its one-use bridge immediately after execute resolves.
     // Keep the frame alive until its parent validates both the frame and the record.
@@ -50,7 +59,7 @@ export function registerRecord(registry,reader){
      const done=ok=>{clearTimeout(limit);channel.port1.close();resolve(ok)};
      const limit=setTimeout(()=>done(false),2500);
      channel.port1.onmessage=e=>done(e.data===true);
-     parent.postMessage({type:'drop:archive',key:record.key,payload:args.caseId?{caseId:args.caseId,record:record.cases[args.caseId]}:args.compare?record.payload:{...record.payload,comparison:undefined}},reader,[channel.port2]);
+     parent.postMessage({type:'drop:archive',key:record.key,payload},reader,[channel.port2]);
     });
     if(!accepted)return {ok:false,reason:'The investigation did not accept this record.'};
    }

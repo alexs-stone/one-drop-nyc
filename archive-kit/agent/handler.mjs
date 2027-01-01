@@ -19,11 +19,14 @@ export function selectPeak(rows){
 }
 export async function handle(request,series,{station,synthetic=true}={}){
  const siteSkill='street_depth_peak_utc',skills=[],extensions=[];
- if(series)skills.push({id:skill,name:'Sampled maximum',description:'Maximum of the supplied EDT readings for Beach 84th.',tags:['water']});
+ if(series){
+  skills.push({id:skill,name:'Sampled maximum',description:'Maximum of the supplied EDT readings for Beach 84th.',tags:['water']});
+ }
  if(station){
   skills.push({id:siteSkill,name:'Station maximum',description:'Maximum street depth for one UTC day.',tags:['water']});
   extensions.push({uri:'urn:one-drop:street-depth:1',required:false,params:{sensor:station.sensor,date:station.date}});
  }
+ if(skills.length)extensions.push({uri:'urn:one-drop:sample-window:1',required:false});
  const {origin,pathname}=new URL(request.url);
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(pathname==='/.well-known/agent-card.json'&&request.method==='GET')return json({
@@ -51,12 +54,17 @@ export async function handle(request,series,{station,synthetic=true}={}){
  if(!keys(packet.params,'message')||!keys(m,'kind|messageId|parts|role')||
   m.role!=='user'||m.kind!=='message'||typeof m.messageId!=='string'||!m.messageId||
   !Array.isArray(m.parts)||m.parts.length!==1||!keys(part,'data|kind')||part.kind!=='data'||
-  !keys(q,'date|sensor|skill|unit')||q.unit!=='cm')return fail(-32602,'Unsupported query');
+  !(keys(q,'date|sensor|skill|unit')||keys(q,'date|sensor|skill|unit|window')&&q.window===true)||q.unit!=='cm')return fail(-32602,'Unsupported query');
  const local=series&&q.skill===skill&&q.sensor===sensor&&['2023-09-29','2024-09-20'].includes(q.date);
  const other=station&&q.skill===siteSkill&&q.sensor===station.sensor&&q.date===station.date;
  if(!local&&!other)return fail(-32602,'Unsupported query');
  let sample;
  try{sample=selectPeak(other?station.rows:series[q.date])}catch{return fail(-32001,'No verified sample set')}
+ const data={sensor:q.sensor,unit:q.unit,date:q.date,...sample,synthetic:synthetic!==false};
+ if(q.window===true){
+  const rows=other?station.rows:series[q.date];
+  data.window={start:rows.reduce((a,p)=>p.at<a?p.at:a,rows[0].at),end:rows.reduce((a,p)=>p.at>a?p.at:a,rows[0].at),count:rows.length,zone:other?'UTC':'EDT'};
+ }
  return json({jsonrpc:'2.0',id,result:{kind:'message',messageId:crypto.randomUUID(),role:'agent',
-  parts:[{kind:'data',data:{sensor:q.sensor,unit:q.unit,date:q.date,...sample,synthetic:synthetic!==false}}]}});
+  parts:[{kind:'data',data}]}});
 }

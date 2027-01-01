@@ -77,7 +77,7 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
    await p.click('#discover');await p.waitForSelector('#peerRead');
    assert.deepEqual(files,['/.well-known/one-drop.json']);await p.click('#peerRead');
    await p.waitForFunction(()=>document.querySelector('#peerStatus').textContent.includes('Conflicts'));
-   assert.match(await p.innerText('#peerStatus'),/39.5 cm.*42.29 cm/);
+   assert.match(await p.innerText('#peerStatus'),/39.5 cm[\s\S]*42.29 cm/);
    assert.deepEqual(files,['/.well-known/one-drop.json','/comparison.json']);
    assert.equal(await p.innerText('#siteCount'),'0/4');await p.click('#forget');assert.equal(await p.innerText('#peerStatus'),'');
    console.log('PASS generated standalone HTTPS fixture, consent before read, disagreement isolated and removable');

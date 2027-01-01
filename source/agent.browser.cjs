@@ -9,6 +9,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  b=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--disable-background-networking','--renderer-process-limit=2']});
  const p=await b.newPage({viewport:{width:1440,height:930},reducedMotion:'reduce'});
  const errors=[],requests=[],model=[],script=[],unexpected=[],key='AIza'+'test-only-placeholder'.padEnd(35,'_');
+ // The official runtime stores a loopback-only key cookie on each
+ // standalone site's own host. Distinguish it from the investigator key.
+ const archiveKey='AIza'+'standalone-fixture'.padEnd(35,'_');
  p.setDefaultTimeout(9500);
  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')console.log('console',m.text().slice(0,120))});
  await p.route('**/*',async route=>{
@@ -18,7 +21,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    addon.push({method:req.method(),url:u.pathname,body:req.postData()});return route.continue();
   }
   if(Object.values(origins).includes(u.origin)){
-   requests.push(u.href);if(u.origin!==reader&&(req.headers().authorization||JSON.stringify(await req.allHeaders()).includes(key)))errors.push('Credential on peer request');
+   requests.push(u.href);
+   const headers=JSON.stringify(await req.allHeaders());
+   if(req.headers().authorization||u.origin!==reader&&headers.includes(key)||u.origin!==sites.street&&headers.includes(archiveKey))errors.push('Credential on peer request');
    return route.continue();
   }
   if(!/^https?:$/.test(u.protocol))return route.continue();
@@ -147,10 +152,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.equal(addon.length,0);await p.click('#discover');await p.waitForSelector('#peerRead');
  assert.deepEqual(addon.map(a=>a.url),['/.well-known/agent-card.json']);
  await p.click('#peerRead');await p.waitForSelector('#sharePeer');
- assert.match(await p.innerText('#peerStatus'),/Synthetic example.*39.5 cm.*Conflicts.*42.29/);
+ assert.match(await p.innerText('#peerStatus'),/Synthetic example.*39.5 cm[\s\S]*Conflicts.*42.29/);
  assert.equal(addon.filter(a=>a.method==='POST').length,1);
  const rpc=JSON.parse(addon.find(a=>a.method==='POST').body);
- assert.deepEqual(rpc.params.message.parts,[{kind:'data',data:{skill:'floodnet_peak',sensor:'Q-beach-84-st-0me680',date:'2023-09-29',unit:'cm'}}]);
+ assert.deepEqual(rpc.params.message.parts,[{kind:'data',data:{skill:'floodnet_peak',sensor:'Q-beach-84-st-0me680',date:'2023-09-29',unit:'cm',window:true}}]);
+ assert.match(await p.innerText('#peerStatus'),/08:35:00 EDT.*08:15:00–08:35:00 EDT.*2 samples[\s\S]*08:55:25 EDT.*170 samples/);
  assert.equal(model.length,initial);assert.equal(await p.innerText('#siteCount'),'0/4');
  await shot('external-conflict');await p.click('#sharePeer');
  assert.match(await p.innerText('#attachedReading'),/Synthetic example.*39.5 cm/);assert.equal(model.length,initial);
@@ -169,7 +175,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.click('#ns-send');await(await card('City Records')).locator('[data-d=allow]').click();
  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
  const clientResult=await p.innerText('#ns-msgs');
- assert.match(JSON.stringify(model[initial].messages),/Synthetic example.*39.5 cm/);assert.match(clientResult,/Conflict.*42.29 cm/);assert.doesNotMatch(clientResult,/Both readings agree/);
+ assert.match(JSON.stringify(model[initial].messages),/Synthetic example.*39.5 cm/);assert.match(clientResult,/Conflict.*42.29 cm/);assert.match(clientResult,/08:35:00 EDT.*2 samples[\s\S]*08:55:25 EDT.*170 samples/);assert.doesNotMatch(clientResult,/Both readings agree/);
  assert(!JSON.stringify(model.slice(initial)).includes(host));assert.equal(addon.filter(a=>a.method==='POST').length,2);
  await p.fill('#ns-input','My unrelated draft');await p.click('#links');await p.click('#forget');
  assert.equal(await p.inputValue('#ns-input'),'My unrelated draft');await p.click('#netClose');await p.click('#askDrop');await p.fill('#ns-input','');await p.click('#links');
@@ -178,7 +184,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.selectOption('#peerKind','city');await p.click('#discover');await p.waitForSelector('#peerRead');
  assert.match(await p.innerText('#peerStatus'),/GBLIV-7.*UTC/);assert.equal(addon.filter(a=>a.method==='POST').length,2);
  await p.click('#peerRead');await p.waitForSelector('#sharePeer');
- assert.match(await p.innerText('#peerStatus'),/18.2 cm.*Different station/);assert.doesNotMatch(await p.innerText('#peerStatus'),/42.29|Conflict/);
+ assert.match(await p.innerText('#peerStatus'),/18.2 cm[\s\S]*Different station/);assert.doesNotMatch(await p.innerText('#peerStatus'),/42.29|Conflict/);
  await shot('external-station');await p.click('#sharePeer');assert.equal(model.length,previous);
  call('city_records',{request:'Read the 2024 sample.'});call('website_read_record');answer('City Records responded.');answer('Those stations disagree.');
  await p.press('#ns-input','Enter');await(await card('City Records')).locator('[data-d=allow]').click();
@@ -251,6 +257,37 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.equal(await p.locator('.ns-consent [data-d=allow]').count(),0);assert.equal(await p.locator('#permissions button').count(),0);
  console.log('PASS removing pending access cancels the request, drops late output and sends no Water read');
  assert.deepEqual(script,[]);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+ // Exercise a wrong host answer with an otherwise useful follow-up.
+ await p.click("#netClose");await p.click("#askDrop");
+ for(const standalone of [false,true]){
+  if(standalone){
+   await p.goto(sites.street);await p.click('#askDrop');await p.waitForSelector('#ns-key');
+   await p.fill('#ns-key',archiveKey);
+   await Promise.all([p.waitForEvent('load'),p.click('#ns-apply')]);
+   await p.waitForSelector('#ns-input:enabled');
+  }else{
+   call('city_records',{request:'Read the street peak.'});
+  }
+  call('website_read_record');
+  if(!standalone)answer('The street reached 80 cm.');
+  answer('It reached 80 cm. Request the original time series.');
+  const reply=()=>p.waitForResponse(r=>r.url().endsWith('/chat/completions'));
+  await Promise.all([reply(),send('How deep did the water get on Beach 84th?')]);
+  if(!standalone)await(await card('City Records')).locator('[data-d=allow]').click();
+  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+  const text=await p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last().innerText();
+  assert.match(text,/Request the original time series/);assert.match(text,/56\.01 cm/);
+  assert.doesNotMatch(text,/80 cm/);
+  await shot(standalone?'standalone-correction':'host-correction');
+  answer('It was 56.01 cm.');
+  await Promise.all([reply(),send('Without reading anything again, repeat the depth.')]);
+  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+  const follow=JSON.stringify(model.at(-1).messages);
+  assert.doesNotMatch(follow,/80 cm/);assert.match(follow,/Request the original time series/);
+  assert.doesNotMatch(await p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last().innerText(),/56\.01 cm/);
+ }
+ assert.deepEqual(script,[]);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+ console.log('PASS wrong depth replaced in host and standalone chat, good next step and reviewed history preserved');
  console.log('PASS signed two-date comparison, withdrawal timeline, re-denial, immediate field preview and no scene mutation');
  }catch(e){
   console.error('Diagnostic',errors,unexpected,'turns',model.length,'remaining',script.map(s=>s.name||s.answer),await p.locator('#ns-msgs').innerText().catch(()=>'' ).then(t=>t.slice(-490)));

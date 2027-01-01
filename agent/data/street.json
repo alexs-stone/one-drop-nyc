@@ -229,7 +229,9 @@
     "comparison": {
       "at": "08:55:25",
       "value": 42.29,
-      "n": 170
+      "n": 170,
+      "first": "06:51:28",
+      "last": "23:12:18"
     }
   },
   "comparisonURL": "https://data.cityofnewyork.us/resource/aq7i-eu5q.json?%24where=flood_start_time%20between%20%272023-09-29T04%3A00%3A00%27%20AND%20%272023-09-30T04%3A00%3A00%27&%24limit=500"

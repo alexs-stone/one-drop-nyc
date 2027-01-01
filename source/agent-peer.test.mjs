@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import agent from '../archive-kit/agent/index.mjs';
 import {selectPeak} from '../archive-kit/agent/handler.mjs';
 import {peakQuery,parseReply,validateCard,compareSupplement} from './peer.mjs';
+import {readFileSync} from 'node:fs';
+import {archivePeak,reference,comparePeaks} from './peak-profile.mjs';
 const host='https://gauge.example';
 async function send(q){
  const r=await agent.fetch(new Request(host+'/a2a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)}));
@@ -17,9 +19,9 @@ test('public A2A example handles both dates with separate synthetic results',asy
  for(const [date,peak] of [['2023-09-29',39.5],['2024-09-20',54.1]]){
   const q=peakQuery(date),out=parseReply(await send(q),q);
   assert.equal(out.peak,peak);assert.equal(out.synthetic,true);
-  const saved=date==='2023-09-29'?42.29:56.01;
+  const saved=reference[date];
   assert.match(compareSupplement(out,saved),/Conflict/);
-  assert.match(compareSupplement({...out,peak:saved},saved),/Agrees/);
+  assert.match(compareSupplement({...out,peak:saved.peak},saved),/different peak times/);
   assert.match(compareSupplement(out),/No verified comparison/);
  }
 });
@@ -50,7 +52,8 @@ test('an external station stays contextual, including on the same day with an eq
  assert.throws(()=>parseReply({...reply},q));
 });
 test('changed primary record cannot turn a stored conflict into agreement',()=>{
- const response=compareSupplement({date:'2023-09-29',peak:39.5,synthetic:true},39.5);
+ const altered={...reference['2023-09-29'],peak:39.5};
+ const response=compareSupplement({...altered,synthetic:true},altered);
  assert.match(response,/Source conflict.*39.5 cm this turn.*42.29 cm/);
  assert.doesNotMatch(response,/Agrees/);
 });
@@ -63,4 +66,47 @@ test('project demo homepage labels ownership and uses the same synthetic service
  assert.match(html,/\?example=gauge/);assert.doesNotMatch(html,/<script/);
  const card=await (await demo.fetch(new Request(host+'/.well-known/agent-card.json'))).json();
  validateCard(card,host);
+});
+
+test('saved and fresh profiles agree with both original sample series',()=>{
+ const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url)));
+ const street=read('../agent/data/street.json').payload;
+ const prior=read('./map-input/storm-20230929.json').street;
+ for(const [date,ref] of Object.entries(reference)){
+  assert.deepEqual(archivePeak(street,date),ref);
+  const series=date.startsWith('2023')?prior:street;
+  const calculated=archivePeak(series,'2024-09-20');
+  assert.deepEqual({...calculated,date},ref);
+ }
+ assert.equal(archivePeak({points:street.points},'2023-09-29'),undefined);
+});
+test('equal numbers alone cannot earn agreement, in the status or an attachment',async()=>{
+ const date='2024-09-20',ref=reference[date],q=peakQuery(date);
+ const reply=await send(q);
+ function incoming(change){
+  Object.assign(reply.result.parts[0].data,{peak:ref.peak,at:ref.at},change);
+  return parseReply(reply,q);
+ }
+ const late=incoming({at:'23:59:59'});
+ assert.equal(comparePeaks(late,ref).state,'conflict');
+ assert.match(compareSupplement(late,ref),/23:59:59.*10:28:44.*different peak times/);
+ const equal=incoming({});
+ assert.equal(comparePeaks(equal,ref).state,'partial');
+ assert.equal(comparePeaks({...equal,window:ref.window},ref).state,'match');
+ for(const change of [{count:51},{start:'09:20:00'},{end:'13:21:00'}])
+  assert.equal(comparePeaks({...equal,window:{...ref.window,...change}},ref).state,'partial');
+ for(const change of [{date:'2025-10-11'},{sensor:'other'},{unit:'ft'}])
+  assert.equal(comparePeaks({...ref,...change},ref).state,'context');
+ assert.equal(comparePeaks(equal).state,'context');
+ assert.equal(comparePeaks(ref,{...ref,at:'10:29:00'}).state,'conflict');
+});
+test('window must be negotiated, possible and bound to the requested clock',async()=>{
+ const date='2024-09-20',q=peakQuery(date,null,true),reply=await send(q);
+ const d=reply.result.parts[0].data;
+ const original=d.window;
+ assert.deepEqual(parseReply(reply,q).window,{start:'10:18:00',end:'10:46:30',zone:'EDT',count:2});
+ for(const patch of [{zone:'UTC'},{start:'11:00:00'},{end:'10:45:00'},{count:1},{count:9999},{count:2.5},{text:'fake'}]){
+  d.window={...original,...patch};assert.throws(()=>parseReply(reply,q));
+ }
+ delete d.window;assert.throws(()=>parseReply(reply,q));
 });

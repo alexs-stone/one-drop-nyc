@@ -5,7 +5,7 @@ const ids={city_records:'street',water:'bay',atmosphere:'rain',infrastructure:'d
 const labels=sources;
 const states={plan:'Queued',ask:'Permission',allow:'Reading…',record:'Summarizing…',answer:'Answered',deny:'Declined',fail:'Unavailable',withdraw:'Withdrawn'};
 
-export function journal(engine,stations,review){
+export function journal(engine,stations,local){
  const byHost=new Map(stations.map(([id,o])=>[new URL(o).host,id]));
  const messages=document.getElementById('ns-msgs');
  // Only standalone record pages receive a site-specific bibliography.
@@ -47,7 +47,17 @@ export function journal(engine,stations,review){
 
  }
  new MutationObserver(citations).observe(document.getElementById('ns-newchat'),{attributes:true,attributeFilter:['disabled']});
- if(!stations.length)return;
+ if(!stations.length){
+  let turn={};
+  engine.trace.addEventListener('event',({detail:e})=>{
+   if(e.kind==='run'&&e.phase==='start')turn=local.beginLocalRead();
+  });
+  return {report(q,t){
+   const {key,payload}=turn;
+   const view=key?ledger({[key]:{state:'answer'}},new Map([[key,payload]])):ledger({},new Map());
+   return checkedReport(view,q,t,payload?.caseId);
+  }};
+ }
  const box=document.createElement('details'),title=document.createElement('summary'),list=document.createElement('div');
  box.id='turnProgress';box.hidden=true;title.setAttribute('aria-live','polite');
  box.append(title,list);
@@ -127,18 +137,17 @@ export function journal(engine,stations,review){
    const id=byHost.get(e.peerOrigin);
    if(spans.get(e.parent)!==id)return;
    const ok=e.status==='ok'&&current.rows[id]?.state==='record'&&e.responsePreview?.trim();
-   // The compact source log is also a factual surface. For Queens, use
+   // The compact source log is also a factual surface. Always use
    // the literal verified sample even when a peer's prose contains an error.
    const literal=receipts.get(id);
-   const summary=literal&&(!records.get(id)?.caseId||review?.unsafeClaim(e.responsePreview))
-    ?literal:review?.cleanAnswer(e.responsePreview||'')??e.responsePreview;
+   const summary=literal||'';
    step(ok?'answer':'fail',id,summary);
   }
  });
  document.getElementById('ns-newchat').addEventListener('click',()=>{
   spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report:(q,t)=>checkedReport(snapshot(),q,t),watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
+ return {step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report:(q,t,city)=>checkedReport(snapshot(),q,t,city),watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
   const line=receiptLine(id,payload);
   if(line)receipts.set(id,line);

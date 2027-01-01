@@ -1,3 +1,5 @@
+import {checkFact,focusSources,yearOf} from './facts.mjs';
+import {unsafeClaim} from '../source/claim-guard.mjs';
 import {peakPairs} from './peak-pairs.mjs';
 import {receiptLine} from './progress.mjs';
 
@@ -40,10 +42,7 @@ export function ledger(rows,records,pending=false){
   if(accepted.drain)limits.push('An inventory cannot establish a blockage. Look for a time-matched inspection or flow measurement.');
  }
  for(const r of Object.values(accepted))if(r.caseId&&r.record?.limit)limits.push(r.record.limit);
- const streetPeaks={};
- if(accepted.street?.points?.length)streetPeaks['2024-09-20']=accepted.street.points.reduce((a,b)=>a[1]>=b[1]?a:b)[1];
- if(accepted.street?.comparison)streetPeaks['2023-09-29']=accepted.street.comparison.value;
- return {streetPeaks,ny,requests,observations,pairs,comparison,hypothesis,limits};
+ return {records:accepted,ny,requests,observations,pairs,comparison,hypothesis,limits};
 }
 
 export function sections(view){
@@ -59,35 +58,136 @@ export function evidenceText(view){
  return sections(view).filter(([,lines])=>lines.length).map(([title,lines])=>title+' · '+lines.join('\n')).join('\n\n');
 }
 
-// The numerical answer to a peak / causation inquiry comes from validated
-// receipts, even if an otherwise fluent summary invents a value or a cause.
-export function checkedReport(view,question,reply){
- if(!view)return '';
- const asked=String(question);
+// Each accepted line is independent of the model's citations and earlier turns.
+// Keep the interpretation separate from the archive values it relies on.
+const sequence=/谁先|哪个先|先到峰|先达峰|先后|早于|晚于|(?:street|bay).{0,30}(?:before|after|earlier|later|first)|(?:first|before|after|earlier|later).{0,30}(?:street|bay)|(?:peak|crest).{0,25}(?:first|earlier|later)/i;
+const gap=/both peaks|peak times|gap in seconds|time (?:difference|gap)|seconds? apart|gap between|gap (?:of|is|was)|峰值相差|时间差|两峰|相隔|间隔|相差|传播时间/i;
+const twoDates=/both (?:dates|events|years|storms)|two (?:storms|events|years)|历年|两年|两场|往年|跨年|两次|2023.*2024|2024.*2023/i;
+const modelScope=/my current .*scene|simulat|drain capacity|cell \d|模型格|模拟|场景|场景格|试算/i;
+const sceneLine=/\b(?:scene|scenarios?|simulation|simulated|baseline|storm|cell|prior settings|starting depth|new depth|drain capacity|district drainage|drainage effect|change in depth|depth change|previous settings)\b|模拟|试算|场景|基准|模型格|格点/i;
+const observation=/actual(?:ly)?|real.world|field reading|观测值|实际|真实|实况|observed|recorded|historical|measured|archive|floodnet|inwood|usgs|jfk|airport|city records|atmosphere|infrastructure|mapped inlets|street peak|bay (?:elevation|peak)|NAVD|\b20(?:23|24)\b|实测|观测|历史|档案|机场|记录|排水口数量/i;
+const reading=/\d|\b(?:trace|zero|one|two|three|four|five|six|seven|eight|nine|ten|twenty|hundred)\b|[零一二三四五六七八九十百千万两]+(?:个|处|座|米|秒|厘米|公分|毫米)|痕量|微量/i;
+function sentences(draft){
+ // Never evaluate the contents of Markdown targets as dates or measurements.
+ // The journal supplies fresh citations for exactly the archives that answered.
+ return draft.replace(/\[([^\]\n]*)\]\(https?:\/\/[^)\n]+\)/gi,'$1')
+  .replace(/https?:\/\/[^\s）)]+/gi,'').split(/(?<=[。！？!?;；])|(?<=\.)(?=\s|$)|\n+/)
+  .map(s=>s.trim()).filter(Boolean);
+}
+function cityAnswer(view,asked,draft,city){
+ const replies=Object.entries(view.records).filter(([,r])=>r.caseId===city);
  const unavailable=view.requests.some(r=>['deny','fail','withdraw'].includes(r.state));
- const gap=/peak times?|time (?:difference|gap)|seconds apart|gap between|峰值时间|峰值相差|时间差|两峰|相隔|间隔/i;
- const cause=/cause|culprit|explain the .*flood|backflow|blame|proof|why .*flood|倒灌|归因|主因|原因|引发|导致/i;
- const priorStudy=/2023|both (?:dates|events|years)|two (?:storms|events)|历年|两年|两场|往年|跨年|两次/i.test(asked);
- const order=/\b(?:peaks?|peaked|crest(?:ed)?|(?:street|bay) (?:was |came )?(?:first|earlier|later))\b|峰|谁先|哪个先|先后顺序/i;
- const peakStudy=cause.test(asked)||priorStudy||order.test(asked)||/compare .*storm/i.test(asked);
- const unverifiedTime=/\b(?:seconds? apart|gap (?:of|is|was)|time difference|peaks? (?:were|are))\b|相差|传播时间|\b(?:76|805)\s*(?:seconds?|s\b|秒)|七十六秒/i.test(reply);
- const specificScene=/my current .*scene|simulat|drain capacity|cell \d|模型格|模拟/i.test(asked);
- const sequencing=/谁先|哪个先|先到峰|先达峰|先后|早于|晚于|(?:street|bay).{0,28}(?:before|after|earlier|later|first)|(?:first|before|after|earlier|later).{0,28}(?:street|bay)|(?:peak|crest).{0,28}(?:first|earlier|later)/i;
- if(specificScene&&(sequencing.test(asked)||sequencing.test(reply)||gap.test(asked)||unverifiedTime)){
-  const note=/[\u4e00-\u9fff]/.test(asked)?'模拟中的峰值顺序需要两条同一时间窗的完整模拟序列。实测记录不能代替模拟结果。':'A simulated peak order needs two simulated time series over the same window. Historical samples cannot establish that order.';
-  return [note,view.ny?'Historical records only\n'+evidenceText(view):''].filter(Boolean).join('\n\n');
- }
- if(!view.ny){
-  if(gap.test(asked)||unverifiedTime||sequencing.test(asked)||sequencing.test(reply)||!specificScene&&(priorStudy||order.test(asked)||order.test(reply))||unavailable&&peakStudy)
-   return /[\u4e00-\u9fff]/.test(asked)?'本轮缺少配对记录，无法核实峰值、先后顺序或时间差。':'App check · This request lacks both records needed to verify the peaks, their order or the gap.';
-  return '';
- }
- if(!unavailable&&!gap.test(asked)&&!unverifiedTime&&!((peakStudy||order.test(reply)||sequencing.test(asked)||sequencing.test(reply))&&!specificScene))return '';
+ const lines=sentences(draft);
+ // The two inquiry files contain quotations, not the NYC sensor schema.
+ // Attribute numerical evidence verbatim, including modelled vs observed scope.
+ const prose=unavailable?[]:lines.filter(s=>!reading.test(s)&&!unsafeClaim(s)&&
+   !/\b(?:Queens|JFK|FloodNet|NAVD88)\b|纽约|皇后区/i.test(s)&&
+   !(/closed|关闭/i.test(s)&&/actually|observed|实测|实际/i.test(s)&&!/never|not |假设|未/i.test(s)));
+ if(!unavailable&&prose.length===lines.length)return '';
  const zh=/[\u4e00-\u9fff]/.test(asked);
- const note=unavailable?(zh?'部分档案未返回，未采用原始回答。':'Some records were unavailable. The draft answer was replaced.'):'';
- const missingPrior=priorStudy&&!view.pairs.some(p=>p.year===2023);
- const prior=missingPrior?(zh?'缺少 2023 年配对记录，无法比较两次事件的先后顺序。':'No matched 2023 pair was returned. The two events cannot be compared.'):'';
- const explanation=view.pairs.length===2&&view.comparison.length===3
-  ?(zh?'两个事件的采样顺序相反，单凭时间无法推断水从哪里来。':'The peaks switch order. Timing alone cannot establish which way the water moved.'):'';
- return [(zh?'应用核对 · 仅据本轮档案计算':'App calculation · current receipts only'),note,prior,explanation,evidenceText(view)].filter(Boolean).join('\n\n');
+ const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label);
+ const note=missing.length?(zh?'本轮未获得以下档案 · ':'Unavailable this turn · ')+missing.join(', '):'';
+ const facts=replies.map(([id,{record:r}])=>sources[id]+' · '+r.text+' '+r.limit);
+ return [note,...prose,...facts].filter(Boolean).join('\n\n')||
+  (zh?'本轮没有可核实该说法的档案。':'No matching archive answered this question.');
+}
+function sourceLine(id,row,year,zh){
+ const lead=sources[id]+' · ';
+ if(id==='drain')return lead+(zh?row.ids.length+' 个登记排水口，状况未知。':receiptLine(id,row));
+ const prior=year===2023;
+ if(prior&&!row.comparison)return '';
+ const date=zh?(prior?'2023 年 9 月 29 日':'2024 年 9 月 20 日'):dates[year];
+ if(id==='rain')return lead+date+' · JFK '+(zh?'日降雨量 ':'daily ')+(prior?row.comparison.mm+' mm':zh?'微量':'trace');
+ const [at,value]=prior?[row.comparison.at,row.comparison.value]:row.points.reduce((a,b)=>a[1]>=b[1]?a:b);
+ const site=id==='street'?'Beach 84th':'Inwood';
+ return lead+date+' · '+site+' '+(zh?'采样峰值 ':'sample maximum ')+value+(id==='street'?' cm':' m NAVD88')+' · '+at+' EDT';
+}
+export function checkedReport(view,question,reply,city='ny'){
+ if(!view)return '';
+ const asked=String(question),draft=String(reply||''),zh=/[\u4e00-\u9fff]/.test(asked);
+ if(city!=='ny')return cityAnswer(view,asked,draft,city);
+ const unavailable=view.requests.some(r=>['deny','fail','withdraw'].includes(r.state));
+ if(unavailable){
+  const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label).join(', ');
+  return [(zh?'本轮未取得档案 · ':'Records unavailable this turn · ')+missing,evidenceText(view)].filter(Boolean).join('\n\n');
+ }
+ const controls=/\b(?:controls?|undo)\b|撤销/i.test(asked)&&!observation.test(asked);
+ const simulated=modelScope.test(asked)||controls;
+ const pairQuestion=sequence.test(asked)||gap.test(asked);
+ if(simulated&&(pairQuestion||/(?:peak|crest|峰)/i.test(draft)&&(sequence.test(draft)||gap.test(draft))))
+  return zh?'模拟中的峰值顺序需要两条同一时间窗的完整模拟序列。实测记录不能代替模拟结果。':'A simulated peak order needs two simulated time series over the same window. Historical samples cannot establish that order.';
+ const both=twoDates.test(asked);
+ const questionYear=yearOf(asked);
+ // A stray historical heading must not replace the question's event.
+ const requested=both?[2024,2023]:[questionYear===2023?2023:2024];
+ if(!questionYear&&!both&&yearOf(draft)===2023)requested.push(2023);
+ const focus=focusSources(asked);
+ const singleSeries=focus.length===1&&!pairQuestion;
+ const pairNeeded=pairQuestion||both&&!singleSeries&&/peak|order|earlier|street.*bay|峰|先后|对比|both (?:events|dates)/i.test(asked);
+ const full=pairNeeded&&(/both peaks|all four|4.site|four.site|四站|四个档案/i.test(asked)||both);
+ const keep=[],replace=new Set();
+ let causal=false,activeYear;
+ for(const part of sentences(draft).flatMap(line=>{
+  if(!simulated||!sceneLine.test(line)||!observation.test(line))return [line];
+  // Split only across explicit scope changes. Keep hypothesis clauses intact.
+  return line.split(/[,，]\s*(?=(?:(?:but|while|the|and)\s+|而|但|街道)*(?:actual|observed|recorded|historical|simulat|实测|实际|历史|模拟|观测))/i);
+ })){
+  const year=yearOf(part);
+  if(year)activeYear=year;
+  if(/^[#*\s]*(?:in\s+)?20\d\d\s*年?[\s*.:：。]*$/i.test(part)){
+   replace.add('unknown');continue;
+  }
+  if(unsafeClaim(part)){
+   causal=true;
+   if(/rain|airport|dry|jfk|雨|机场/i.test(part))replace.add('rain');
+   if(/drain|inlet|grate|堵塞|排水口/i.test(part))replace.add('drain');
+   continue;
+  }
+  // A mention of a model in the question never authorizes an unlabelled
+  // historical measurement. Only a clearly scoped scene line can bypass it.
+  if(simulated&&!observation.test(part)&&!sequence.test(part)&&!gap.test(part)&&
+     (sceneLine.test(part)||controls&&!view.requests.length&&!/street|bay|rain|inlet|街|湾|雨|排水/i.test(part))){
+   keep.push(part);continue;
+  }
+  if(activeYear&&questionYear&&!both&&activeYear!==questionYear&&reading.test(part)){
+   replace.add('unknown');continue;
+  }
+  const context=questionYear&&!both?null:activeYear;
+  const issue=checkFact(part,asked,view,context);
+  if(issue!=='ok'){replace.add(issue);continue}
+  if(full&&reading.test(part)&&!/\b(?:cannot|request|ask|check|because|inspect|uncertain)\b|不能|无法|建议/i.test(part))continue;
+  keep.push(part);
+ }
+ const correction=replace.size>0||causal;
+ const pair=pairNeeded||replace.has('pair');
+ if(!full&&!pair&&!correction)return '';
+ const lines=[];
+ if(causal)lines.push(zh?'证据核对 · 已隐藏超出记录范围的归因。现有记录无法确定积水主因或传播路径。':'Evidence check · A causal claim was withheld. These records cannot establish a cause or a flow path.');
+ if(pair&&!view.pairs.length)lines.push(zh?'本轮缺少配对记录，无法核实先后顺序或时间差。':'This request lacks both records needed to verify peak order or a gap.');
+ else if(pair&&requested.includes(2023)&&!view.pairs.some(p=>p.year===2023))
+  lines.push(zh?'缺少 2023 年配对记录，无法判断当年的先后顺序。':'No matched 2023 pair was returned. The order for that event is unknown.');
+ const includeAll=full||replace.has('unknown')||pair&&correction;
+ const ids=singleSeries&&!pair&&correction?focus:
+  includeAll?Object.keys(view.records):[...replace].filter(id=>Object.hasOwn(sources,id));
+ if(pair&&view.pairs.length)for(const id of ['street','bay'])if(!ids.includes(id))ids.push(id);
+ for(const id of ids){
+  const row=view.records[id];
+  for(const year of id==='drain'?[2024]:requested){
+   const line=row&&sourceLine(id,row,year,zh);
+   if(line)lines.push(line);
+   else lines.push(sources[id]+' · '+year+(zh?' 年没有本轮可核实的读数。':' reading unavailable this turn.'));
+  }
+ }
+ if(pair||full){
+  const pairs=view.pairs.filter(p=>requested.includes(p.year));
+  for(const p of pairs)lines.push(zh?p.year+' 年 · '+(p.deltaSeconds<0?'街道先达峰':p.deltaSeconds>0?'海湾先达峰':'同时达峰')+' · 相差 '+Math.abs(p.deltaSeconds)+' 秒':describePair(p));
+  if(pairs.length===2&&pairs[0].deltaSeconds*pairs[1].deltaSeconds<0)
+   lines.push(zh?'两次事件的采样峰值顺序相反。':'The order of the sampled peaks reverses between events.');
+  if(pairs.length)lines.push(zh?'海湾每 6 分钟采样一次。时间差不能证明因果或传播时间。':'With 6-minute bay sampling, the gap cannot prove a cause or travel time.');
+ }
+ if(ids.includes('rain'))lines.push(zh?'机场日雨量无法排除街区局地降雨。':'A daily airport reading cannot rule out local rain.');
+ if(ids.includes('drain'))lines.push(zh?'登记信息不能证明堵塞，需要同期检查记录。':'An inventory cannot establish a blockage. Request a time-matched inspection.');
+ if(!lines.length&&correction)lines.push(zh?'本轮无可核实该说法的记录。':'No record from this request supports that measurement.');
+ if(!lines.length)return '';
+ return [keep.join('\n'),(zh?'应用核对 · 仅据本轮档案':'App check · current receipts only')+'\n'+lines.join('\n')].filter(Boolean).join('\n\n');
 }

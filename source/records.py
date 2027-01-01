@@ -55,6 +55,8 @@ def write_stations():
     at,peak=max(storm['points'],key=lambda r:r[1])
     payload['comparison']={'at':at,'value':peak,'n':len(storm['points'])}
     value=f"{peak} {'cm' if key=='street' else 'm NAVD88'} at {at} EDT · {len(storm['points'])} samples"
+    first,last=storm['points'][0][0],storm['points'][-1][0]
+    payload['comparison'].update(first=first,last=last)
     if key=='bay':value+=' · 05:36–11:30 morning window'
    comparison='<details><summary>29 Sep 2023 · Storm comparison</summary><p>'+escape(value)+'</p><a href="'+escape(storm['url'])+'" target="_blank" rel="noreferrer">Comparison source ↗</a></details>'
   fields=dict(key=key,name=name,place=loc,by=by,unit=unit,detail=detail,url=read('map-input/records.json')['queries'][src],color=color)

@@ -493,5 +493,10 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
 #field .fieldDelta{margin:10px 0;padding:9px 12px;background:#dfefe8;border-radius:9px;color:#144e46;font:600 13px/1.45 Geist,sans-serif;font-variant-numeric:tabular-nums}
 #extra label:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0}
 #extra select{min-width:0;max-width:68%;font:inherit;border:1px solid var(--rule);border-radius:7px;background:white;color:var(--ink);padding:6px}
-#peerStatus[data-result]{border-left:3px solid var(--sea);padding:9px;background:#e6f2ec}
+#peerStatus b,#peerStatus span{display:block;margin-bottom:5px}
+#peerStatus span{padding-bottom:6px;border-bottom:1px solid #173d3526}
+#peerStatus b{font-size:14px}
+#peerStatus[data-result]{font-variant-numeric:tabular-nums;border-left:3px solid var(--sea);padding:9px;background:#e6f2ec}
+#peerStatus[data-result=partial]{border-color:#81752c;background:#f9f5db;color:#544717}
+#peerStatus[data-result=context]{border-color:#60737b;background:#edf2f3;color:#334f59}
 #peerStatus[data-result=conflict]{border-color:#a66328;background:#fff1dc;color:#683812}

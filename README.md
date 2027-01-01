@@ -27,11 +27,13 @@ The initial FloodNet clue is already in the case file. Only approved archive rec
 
 **Compare 2023** asks for both events. Open **Evidence** to see the local timestamps, signed order, observations, calculations, a hypothesis and unresolved questions. In 2024 the street sample came first by 76 seconds. In 2023 the bay sample came first by 805 seconds. Only complete pairs appear. Neither offset is a travel time. Preliminary calculations can appear during synthesis and disappear if a reply fails.
 
-The app reconstructs peak comparisons from this turn’s validated data. It can replace a model draft after missing evidence, an unsupported causal assertion or a conflicting supplement. This is application logic. The language checks cover specific English and Chinese claims and can miss paraphrases. The city cases, local simulation and external station context are distinct.
+Try asking **How deep did the water get on Beach 84th?**, then **Which record would help check for a blockage?** The model chooses tools and explains the evidence. The app checks archive claims against this turn’s receipts, including the station, date, units, sample time and reading. It can correct one sentence while preserving an explanation or next step. A labeled app calculation supplies peak comparisons. Hong Kong and York use separate source excerpts. The local simulation cannot establish an observed peak order.
+
+The [optional gauge](archive-kit/agent/README.md) offers sample coverage with consent. For the same site, date and units, equal depths at different peak times conflict. Missing coverage permits at most partial agreement. Matching endpoints and sample count do not guarantee identical samples or establish authenticity. A different site stays separate.
 
 High bay water can suppress gravity drainage. The model has no reverse flow through pipes. Direct coastal exchange is separate. Drain capacity applies across the district and the model has no field calibration. Do not use this illustration to diagnose a blockage or make safety decisions.
 
-One Drop applies an English and Chinese wording check to final chat text before display and updates the corresponding chat history. When it detects a strong unsupported cause, it labels the intervention and shows available receipts. After Water is refused or unavailable in Queens, the answer uses a missing-source notice and only successful current receipts. This is a limited rule-based check. It can miss claims or flag correct language. Check the original records.
+One Drop applies an English and Chinese wording check to final chat text before display and updates the corresponding chat history. When it detects an unsupported cause, it labels the intervention. A refused or unavailable archive triggers a stricter rebuild using only successful current receipts. The original model output may still appear in the runtime’s technical trace. This is a limited rule-based check. It can miss claims or flag correct language. Check the original records.
 
 ## Test the experience
 

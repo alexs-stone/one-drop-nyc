@@ -103,9 +103,9 @@ async function mount(){
   }
   status.hidden=true;
   // A shortcut to the official settings form. Never read or copy the visitor's key.
-  const log=journal(engine,stations,guardrails);
+  const log=journal(engine,stations,scene?null:await import('./record.js'));
   guardrails.reviewAnswers(engine,log?.verifiedRows,()=>scene&&window.atlas.city==='ny'&&
-   ['deny','fail','withdraw'].includes(log.state('bay')),(q,t)=>scene&&window.atlas.city==='ny'&&log.report(q,t),()=>scene?window.dropPeer?.take(()=>log.snapshot()):null);
+   ['deny','fail','withdraw'].includes(log.state('bay')),(q,t)=>log.report(q,t,window.atlas?.city),()=>scene?window.dropPeer?.take(()=>log.snapshot()):null);
   if(engine.publisherFundedLLM){
    panel.querySelector('.ai-copy').textContent='Guest AI · Google Gemini receives questions and tool results via One Drop. No personal details. Trial caps lifted for judging. Provider limits apply. Your key goes directly to your provider.';
   }else if(engine.byokKey&&engine.byokKey!=='demo'){
