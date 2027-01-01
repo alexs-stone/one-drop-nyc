@@ -64,12 +64,7 @@ test('a failed, redirected, empty or oversized transfer cannot become a normal r
 });
 
 test('publisher verifies the exact release and caller, even if the host claims success',async t=>{
- const window={},oldWindow=globalThis.window,oldParent=globalThis.parent;
- globalThis.window=globalThis.parent=window;
- t.after(()=>{
-  if(oldWindow===undefined)delete globalThis.window;else globalThis.window=oldWindow;
-  if(oldParent===undefined)delete globalThis.parent;else globalThis.parent=oldParent;
- });
+ mockFrame(t);
  let definition;
  registerRecord({register:d=>definition=d},reader,site.integrity);
  assert.deepEqual(definition.slyData,{reads:[transferKey]});
@@ -85,3 +80,29 @@ test('publisher verifies the exact release and caller, even if the host claims s
  assert.equal((await definition.execute({})).trace,true);
  assert.equal(network.mock.callCount(),1);
 });
+
+test('a city transfer requires one exact publisher-pinned case and no other arguments',async t=>{
+ mockFrame(t);
+ const bytes=Buffer.from(JSON.stringify({key:'rain',name:'Atmosphere',cases:{hk:{text:'HQ · 雨量'}}})).toString('base64');
+ const pin='sha256-'+createHash('sha256').update(bytes).digest('base64');
+ let definition;
+ registerRecord({register:d=>definition=d},reader,site.integrity,pin);
+ const network=t.mock.method(globalThis,'fetch',async()=>response());
+ const read=(args,value=bytes,callerOrigin=reader,other={})=>definition.execute(args,{callerOrigin,slyData:{dropCaseV1:value,...other}});
+ assert.equal((await read({caseId:'hk'})).text,'HQ · 雨量');
+ for(const args of [{},{caseId:'hk',compare:false},{caseId:'york'},{caseId:'ny'},{time:'09:00'}])
+  assert.equal((await read(args)).ok,false);
+ assert.equal((await read({caseId:'hk'},bytes+' ')).ok,false);
+ assert.equal((await read({caseId:'hk'},bytes,site.origin)).ok,false);
+ assert.equal((await read({caseId:'hk'},bytes,reader,{dropRecordV1:text})).ok,false);
+ assert.equal(network.mock.callCount(),0);
+});
+
+function mockFrame(t){
+ const window={},oldWindow=globalThis.window,oldParent=globalThis.parent;
+ globalThis.window=globalThis.parent=window;
+ t.after(()=>{
+  if(oldWindow===undefined)delete globalThis.window;else globalThis.window=oldWindow;
+  if(oldParent===undefined)delete globalThis.parent;else globalThis.parent=oldParent;
+ });
+}

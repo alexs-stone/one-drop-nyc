@@ -1,3 +1,4 @@
+import {surveys,downstream,rainfall,intervalTotal} from './observed.mjs';
 // Two exploratory models, not street surveys. Coordinates are local metres.
 // Four north-south transects, each divided into seven illustrative street cells.
 export const cells=Array.from({length:28},(_,id)=>{
@@ -22,7 +23,7 @@ export const configs={
   controls:[['inflow','Foss inflow',0,90,1,'m³/s'],['pumps','Pumps before stop',0,8,1,''],['ouse','Ouse offset',-50,100,5,'cm'],['stop','Stop after',15,90,5,'min']],
   presets:[['Open',{inflow:42,pumps:8,ouse:0,stop:45,open:true}],['Stay shut',{inflow:42,pumps:8,ouse:0,stop:45,open:false}],['High Ouse',{inflow:42,pumps:8,ouse:60,stop:45,open:true}]]}
 };
-export const reference=city=>({...configs[city].presets[0][1]});
+export const reference=city=>({useGauges:true,...configs[city].presets[0][1]});
 export function localTime(city,minute){
  const t=(configs[city].start+minute)%1440;
  return [Math.floor(t/60),t%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -37,27 +38,30 @@ export function settings(city,prior,changes){
    const [,,lo,hi,step]=spec;
    if(!Number.isFinite(value)||value<lo||value>hi||Math.abs(value/step-Math.round(value/step))>1e-6)
     throw RangeError('Check the range and step for '+key);
-  }else if(city!=='york'||key!=='open'||typeof value!=='boolean')throw RangeError('Unknown scenario input');
+  }else if(typeof value!=='boolean'||(key!=='useGauges'&&(city!=='york'||key!=='open')))throw RangeError('Unknown scenario input');
   next[key]=value;
  }
  return next;
 }
-// Hong Kong. One hypothetical 60-minute raised-cosine storm integrates to
-// exactly the chosen total. The HQ total constrains no individual street.
+// Hong Kong. In record mode distribute each interval uniformly, preserving
+// the measured ratio when the first-hour scenario changes. A delayed storm
+// can extend beyond this two-hour window. Pulse mode uses one synthetic hour.
 // Water supplied to a 70 m² cell drains only while storage is available.
 function runoff(p){
  const depth=cells.map(()=>0);
- let rainIn=0,drained=0;
+ let rainIn=0,drained=0,accumulation=0;
  return Array.from({length:121},(_,minute)=>{
   const t=minute-p.shift-.5;
-  const rain=t>0&&t<60?p.rain*(1-Math.cos(Math.PI*t/30)):0;
+  const rain=p.useGauges?(intervalTotal(rainfall,minute-p.shift)??0)*p.rain/rainfall[0][2]:
+    t>0&&t<60?p.rain*(1-Math.cos(Math.PI*t/30)):0;
   const rates=cells.map(({id,ratio,grate})=>{
    const supply=rain*ratio*(1-p.soak/100)/60000;
    const draw=Math.min(depth[id]+supply,p.drain*grate/60000);
    depth[id]=depth[id]+supply-draw;rainIn+=supply*70;drained+=draw*70;
    return draw*70/60;
   });
-  return {depth:depth.slice(),rain,flow:rates.reduce((a,b)=>a+b,0),rates,rainIn,drained};
+  accumulation+=rain/60;
+  return {depth:depth.slice(),rain,accumulation,flow:rates.reduce((a,b)=>a+b,0),rates,rainIn,drained};
  });
 }
 // York. Ideal reservoir with 240,000 m² effective storage area. Pump rating,
@@ -65,9 +69,10 @@ function runoff(p){
 // Positive gate flow goes from Foss to Ouse. Negative is a reverse exchange.
 // A switch at minute m changes the *next* interval, not the earlier samples.
 function reservoir(p){
- let foss=8.7;
+ let foss=p.useGauges?surveys.york.foss.values[0][1]:8.7;
  return Array.from({length:121},(_,minute)=>{
-  const ouse=8.8+p.ouse/100+minute*.001;
+  // Foss observations after t=0 are held out for comparison.
+  const ouse=(p.useGauges?downstream(minute):8.8+minute*.001)+p.ouse/100;
   const gate=minute>=p.stop&&p.open,pumps=minute<p.stop?p.pumps:0;
   const exchange=gate?190*(foss-ouse):0;
   const flow=4*pumps+exchange;

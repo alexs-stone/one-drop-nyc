@@ -52,6 +52,11 @@ for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
   for(const [asset] of media)assert(read(id,asset).length,asset);
   assert.deepEqual(json('_routes.json').include,['/v1/chat/completions']);
  }else{
+  const compact=head.match(/\n  X-One-Drop-Case: (\S+)\n/)[1];
+  const {key,name,cases}=json('record.json');
+  assert.deepEqual(JSON.parse(Buffer.from(compact,'base64').toString('utf8')),{key,name,cases});
+  assert(compact.length<=1800);
+  assert(read(id,'bridge/action-bridge.html').includes('sha256-'+createHash('sha256').update(compact).digest('base64')));
   const embed=read(id,'embed.html');
   assert.match(entry,/<section id="investigator" aria-label="One Drop assistant">/);
   assert.match(entry,/id="askDrop"[^>]*>AI chat<\/button>/);

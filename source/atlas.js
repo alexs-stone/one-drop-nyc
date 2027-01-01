@@ -118,6 +118,6 @@ export function mountAtlas(pause,getScenario){
    modelResult=result.ok?{...result,method}:null;
    return result;
   },
-  takeModel(){const r=modelResult;modelResult=null;return r},readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},snapshot:()=>({ok:true,city,...(city==='ny'?{}:lab.snapshot()),choice:cities[city]?.choices[lab?.choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
+  takeModel(){const r=modelResult;modelResult=null;return r},readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},get archiveQuestion(){return cities[city]?.question},snapshot:()=>({ok:true,city,...(city==='ny'?{}:lab.snapshot()),choice:cities[city]?.choices[lab?.choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
  mountPeer(getScenario)
 }

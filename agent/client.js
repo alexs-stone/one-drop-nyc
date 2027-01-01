@@ -164,7 +164,7 @@ async function mount(){
    if(!newChat.disabled&&city==='ny')draft(openQuestion);
   };
   const waterQuestion='Request Water again, only Water. Can you establish the exact gap between the peaks?';
-  let challenge=false,waterDraft=false,guided=false,activePlan,fieldDraft,guideTransfers;
+  let challenge=false,waterDraft=false,guided=false,activePlan,fieldDraft,cityDraft,guideTransfers;
   by('leadAI').onclick=()=>{
    openPanel(true);
    const empty=!input.value.trim();
@@ -185,6 +185,10 @@ async function mount(){
    const value=input.value.trim();
    review.hidden=value.length<42;
    review.textContent=review.hidden?'':value;
+   if(cityDraft&&value===cityDraft.question&&cityDraft.city===city){
+    hint.textContent='Two archives in parallel · edit to let AI choose the sources.';
+    return;
+   }
    if(waterDraft&&value===waterQuestion){
     hint.textContent='Water only · review access directly. Edit for open planning.';
     return;
@@ -233,7 +237,10 @@ async function mount(){
    waterDraft=false;
    if(waterOnly&&(permissions.has('bay')||engine.consent.has(new URL(window.localStations.bay).host)))
     throw Error('Water access changed. Remove Water again before this check.');
-   const usePlan=waterOnly||!!field||lookup||guided&&q===question&&city==='ny'&&!engine.agentRunner;
+   const caseCity=cityDraft?.city===city&&city!=='ny'&&q===cityDraft.question&&q===window.atlas.archiveQuestion&&
+    !field&&!activeTurnStale&&!engine.agentRunner&&!window.dropPeer?.label()?city:null;
+   cityDraft=null;
+   const usePlan=!!caseCity||waterOnly||!!field||lookup||guided&&q===question&&city==='ny'&&!engine.agentRunner;
    guided=false;
    log.route(usePlan,waterOnly);
    if(!usePlan){
@@ -245,7 +252,7 @@ async function mount(){
    // Only the unedited guide requests an early file transfer. A remembered
    // SDK permission alone does not opt into this different timing.
    guideTransfers=!waterOnly&&!field&&!lookup&&wireDiscovery?new Set():null;
-   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale&&!options?.signal?.aborted,field,lookup,waterOnly);
+   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city===(caseCity||'ny')&&!activeTurnStale&&!options?.signal?.aborted,field,lookup,waterOnly,caseCity);
    try{
     const result=await runTurn(q,options);
     // Undo and navigation remain available while the archives answer.
@@ -254,7 +261,7 @@ async function mount(){
    }
    finally{guideTransfers=null;activePlan=null;engine.agentRunner=previous}
   };
-  newChat.addEventListener('click',()=>{waterDraft=guided=false;fieldDraft=null});
+  newChat.addEventListener('click',()=>{waterDraft=guided=false;cityDraft=fieldDraft=null});
   const setInput=text=>{
    input.value=text;
    input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -313,6 +320,9 @@ async function mount(){
    if(!window.pendingDraft)return;
    const wasEmpty=!input.value.trim();
    openPanel(true);draft(window.pendingDraft);
+   if(wasEmpty&&city!=='ny'&&input.value===window.pendingDraft&&input.value===window.atlas.archiveQuestion){
+    cityDraft={city,question:input.value};previewDraft();
+   }
    if(input.value===window.pendingDraft&&window.pendingProjection&&city==='ny'){
     sample={...window.pendingProjection,question:input.value};
     if(wasEmpty&&!sample.applied){fieldDraft=sample;previewDraft()}
@@ -328,7 +338,7 @@ async function mount(){
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the corresponding bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
   input.addEventListener('input',()=>{
    if(waterDraft){challenge=false;guide()}
-   waterDraft=guided=false;fieldDraft=null;
+   waterDraft=guided=false;cityDraft=fieldDraft=null;
    if(!activeTurnStale)cityNotice.textContent='';
    previewDraft();
   });
@@ -344,7 +354,7 @@ async function mount(){
    if(city==='ny'&&!activeTurnStale&&engine.agentRunner===activePlan&&activePlan&&permissions.has(id))
     log.preview(id,sample,turn);
   },(id,stage,turn)=>{if(!activeTurnStale&&permissions.has(id))log.recover(id,turn)},
-   id=>city==='ny'&&engine.agentRunner===activePlan&&guideTransfers?.delete(id));
+   id=>!activeTurnStale&&engine.agentRunner===activePlan&&guideTransfers?.delete(id)&&city);
   function resetConversation(){
    engine.consent.clear();
    permissions.clear();render();syncPerms();
@@ -440,7 +450,7 @@ async function mount(){
   addEventListener('drop:city',e=>{
    if(city===e.detail.city)return;
    selection.hidden=true;
-   drafts.set(city,input.value);
+   cityDraft=null;drafts.set(city,input.value);
    city=e.detail.city;
    describeCity();resetConversation();setInput(drafts.get(city)||'');
   });

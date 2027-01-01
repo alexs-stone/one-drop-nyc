@@ -18,13 +18,22 @@ const frameCache='private, max-age=60, must-revalidate';
 function recordIntegrity(path){
  return 'sha256-'+createHash('sha256').update(readFileSync(path)).digest('base64');
 }
+// An archive exposes one public city file alongside discovery. The publisher
+// pins the exact bytes in its own action code, never in the investigator.
+function cityFile(out){
+ const {key,name,cases}=JSON.parse(read(out+'record.json'));
+ if(Object.keys(cases).length!==1)throw Error('Expected one historical case per archive.');
+ return Buffer.from(JSON.stringify({key,name,cases})).toString('base64');
+}
 function packArchive(out,write){
  const page=read(out+'bridge/action-bridge.html');
  const tag='<script type="module" src="../runtime/action-bridge.js"></script>';
  const manifest=JSON.parse(read(out+'bridge/agent-manifest.json'));
  if(manifest.actions?.module!=='./bridge-actions.js'||manifest.actions.version!==1||
     manifest.actions.modules||manifest.actions.catalog)throw Error('Unexpected bridge module');
- const adapter=buildSync({define:{ONE_DROP_RECORD_INTEGRITY:JSON.stringify(recordIntegrity(out+'record.json'))},entryPoints:[out+'bridge/bridge-actions.js'],bundle:true,format:'esm',
+ const adapter=buildSync({define:{
+  ONE_DROP_CASE_INTEGRITY:JSON.stringify('sha256-'+createHash('sha256').update(cityFile(out)).digest('base64')),
+  ONE_DROP_RECORD_INTEGRITY:JSON.stringify(recordIntegrity(out+'record.json'))},entryPoints:[out+'bridge/bridge-actions.js'],bundle:true,format:'esm',
   target:'es2022',write:false,minify:true}).outputFiles[0].text;
  write('bridge/bridge-actions.js',adapter);
  // Resolve just the archive's own static manifest and adapter at build time.
@@ -59,11 +68,14 @@ function bulletin(id){
  const [time,value]=payload.points.reduce((a,b)=>a[1]>=b[1]?a:b);
  return '20 Sep 2024 | '+(id==='street'?'Beach 84th':'Inwood')+' | '+time+' EDT | '+value+(id==='street'?' cm':' m NAVD88');
 }
-function headers(home,network,frameHash,preview){
+function headers(home,network,frameHash,preview,city){
+ const exposed=['X-One-Drop-Case',...(preview?['X-One-Drop-Sample']:[])];
+ const cityHeaders=city?'\n  Access-Control-Expose-Headers: '+exposed.join(', ')+
+  '\n  X-One-Drop-Case: '+city+(preview?'\n  X-One-Drop-Sample: '+preview:''):'';
  const discover=['cases.json','comparison.json','agent-manifest.json',network+'.network.json','links.json','agent-mcp.json','.well-known/*','bridge/agent-manifest.json','bridge/bridge-actions.js'];
  const rules=['/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff',
   ...discover.map(p=>'/'+p+'\n  Access-Control-Allow-Origin: *\n  Cache-Control: '+(!home&&p.startsWith('bridge/')?frameCache:'no-cache')+
-   (p==='agent-manifest.json'&&preview?'\n  Access-Control-Expose-Headers: X-One-Drop-Sample\n  X-One-Drop-Sample: '+preview:'')),
+   (p==='agent-manifest.json'?cityHeaders:'')),
   '/record.json\n  Cache-Control: no-store'+(home?'':'\n  Access-Control-Allow-Origin: '+reader),
   '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
   '/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src \'none\'; script-src blob:; connect-src \'none\'; worker-src \'none\''];
@@ -192,7 +204,7 @@ for(const [id,origin] of Object.entries(origins)){
  }
  write('index.html',index);
  write('404.html','<!doctype html><title>Not found</title><a href="/">One Drop</a>');
- write('_headers',headers(home,network,home?null:packArchive(out,write),bulletin(id)));
+ write('_headers',headers(home,network,home?null:packArchive(out,write),bulletin(id),home?null:cityFile(out)));
  if(home&&manifest.llm_router.publisher_funded)write('_routes.json',JSON.stringify({version:1,include:['/v1/chat/completions'],exclude:[]}));
  for(const name of readdirSync(out,{recursive:true,withFileTypes:true})){
   if(name.isSymbolicLink())throw Error('Symlink in release tree');

@@ -130,7 +130,14 @@ async function switchCases(browser){
   console.log('city-isolation PASS · drafts, delayed reply, outgoing history, local removal, global removal, independent errors');
  }finally{resume.resolve();await p.close()}
 }
-async function test(browser,mode,persistent=false){
+// Durations from two individual production runs on aa14797. Offline only.
+// Replay each matching GET, including any standby, and the archive analyses.
+// The old extra record transfer and planning calls are timed only if made.
+const eventDelays={
+ rain:[2816,2810,2816,2922,8,3121,3519],drain:[2896,2896,2895,3436,3,4884,3041],
+ bay:[2876,2869,2872,3122,6,5365,3556],street:[2253,2253,2252,5577,1075,11257,4248]
+};
+async function test(browser,mode,persistent=false,scenario='normal'){
  const {gateway}=await import('../deploy/gateway/request.mjs');
  const {checkAnswer,lacksBayFacts}=await import('./four-evidence.mjs');
  const p=await browser.newPage({...(live&&process.env.OD_VIDEO?{recordVideo:{dir:process.env.OD_VIDEO,size:{width:1400,height:930}}}:{}),viewport:speedOnly&&process.argv.includes('--phone')?{width:390,height:844}:{width:1400,height:930},serviceWorkers:'block',reducedMotion:'reduce'});
@@ -138,6 +145,10 @@ async function test(browser,mode,persistent=false){
  const delayedBridge=bridgeTest&&mode==='hk';
  let bridgeLoads=0,manualReads=0;
  const pair={hk:['rain','drain'],york:['bay','street']}[mode];
+ const timed=scenario==='latency',changed=scenario==='edited';
+ const interrupt=scenario==='revoke'||scenario==='switch';
+ const bridgeRequests={};
+ if(pair){row.profile=scenario;row.manifests=[]}
  const grants=new Set(),clock=()=>Date.now()-start;
  let start=Date.now(),busy=0,turn=0,seq=0,peers=0;
  const scope=mode==='manual'?new Set(Object.keys(sites)):grants;
@@ -151,13 +162,23 @@ async function test(browser,mode,persistent=false){
   return new Response(data(delta,null)+data({},calls?'tool_calls':'stop')+'data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
  };
  async function fake(url,init){
-  const body=JSON.parse(init.body),tools=body.tools.map(t=>t.function.name);
+  const body=JSON.parse(init.body),tools=(body.tools||[]).map(t=>t.function.name);
   assert.equal(body.reasoning_effort,'low');assert.equal(body.max_tokens,4096);
   const results=body.messages.filter(m=>m.role==='tool');
   if(replay){
    const index=Object.keys(sites).findIndex(id=>body.messages[0].content.includes('You are the '+({street:'City Records',bay:'Water',rain:'Atmosphere',drain:'Infrastructure'})[id]+' archivist.'));
    assert.equal(index>=0,tools.includes('website_read_record'));
    await pause(delays[index<0?(results.length?9:0):1+index*2+Number(!!results.length)]);
+  }
+  if(pair&&body.messages[0].content.includes('One Drop archive analyst.')){
+   const evidence=body.messages.at(-1).content;
+   assert(evidence.includes('"caseId":"'+mode+'"')&&!/dropRecordV1|dropCaseV1/.test(evidence));
+   assert.equal(tools.length,0);
+   if(timed){
+    const id=pair.find(id=>body.messages[0].content.startsWith('You are the '+({rain:'Atmosphere',drain:'Infrastructure',bay:'Water',street:'City Records'})[id]+' archivist.'));
+    await pause(eventDelays[id][6]);
+   }
+   return packet(mode==='hk'?'inspection':'levels');
   }
   if(tools.includes('website_read_record')){
    if(!results.length){
@@ -233,7 +254,7 @@ async function test(browser,mode,persistent=false){
     if(row.calls.length>=(live?14:20))throw Error('Request cap');
     const json=req.postDataJSON();
     if(turn===2&&!lacksBayFacts(JSON.stringify(json.messages)))throw Error('Old evidence');
-    const archive=!!json.tools?.some(t=>t.function.name==='website_read_record');
+    const archive=!!json.tools?.some(t=>t.function.name==='website_read_record')||json.messages[0].content.includes('One Drop archive analyst.');
     const item={ms:clock(),archive,turn,tools:json.messages.filter(m=>m.role==='tool').map(m=>m.name)};
     row.calls.push(item);
     if(archive)row.overlap=Math.max(row.overlap,++busy);
@@ -247,6 +268,25 @@ async function test(browser,mode,persistent=false){
    if(req.method()!=='GET')throw Error('Unexpected operation');
    if(id!=='lab'){
     if(!scope.has(id))throw Error('Unapproved contact '+id);
+    if(pair){
+     if(timed){
+      const [manifest,network,links,bridge,second,record]=eventDelays[id];
+      if(u.pathname==='/bridge/action-bridge.html'){
+       const n=bridgeRequests[id]=(bridgeRequests[id]||0)+1;
+       await pause(n===1?bridge:n===2?second:8);
+      }else await pause(u.pathname==='/agent-manifest.json'?manifest:u.pathname==='/links.json'?links:
+       u.pathname.endsWith('.network.json')?network:u.pathname==='/record.json'?record:0);
+     }
+     if(u.pathname==='/agent-manifest.json'){
+      row.manifests.push(id);
+      if(interrupt)await pause(1550);
+      if(id==='drain'&&['damaged','missing'].includes(scenario)){
+       const headers={'Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'X-One-Drop-Case'};
+       if(scenario==='damaged')headers['X-One-Drop-Case']='damaged';
+       return r.fulfill({json:JSON.parse(read(id,'agent-manifest.json')),headers});
+      }
+     }
+    }
     if(delayedBridge&&id==='drain'&&u.pathname==='/bridge/action-bridge.html'&&++bridgeLoads>=2&&(persistent||bridgeLoads===2)){
      // Reproduce a slow second handshake. The first frame advertised the catalog.
      await pause(15500);
@@ -257,7 +297,7 @@ async function test(browser,mode,persistent=false){
     }
     if(mode==='full'&&!published&&configuration.test(u.pathname))await pause(350);
     if(u.pathname==='/record.json'){
-     row.reads.push({id,ms:clock()});
+     row.reads.push({id,ms:clock(),inLab:req.frame()===p.mainFrame()});
      if(mode==='slow'&&id==='bay')await pause(12500);
      if(mode==='timeout'&&id==='bay'){
       await pause(22500);return r.abort().catch(()=>{});
@@ -333,7 +373,7 @@ async function test(browser,mode,persistent=false){
   }
   async function send(q){
    if(q)await p.fill('#ns-input',q);
-   else if(!turn)await p.click(mode==='storm'?'#stormQuestion':'#jointQuestion');
+   else if(!turn&&!pair)await p.click(mode==='storm'?'#stormQuestion':'#jointQuestion');
    if(!turn&&mode==='full'){
     // Observe the actual waiting panel rather than treating a completed GET
     // as proof that its evidence has been validated or is on screen.
@@ -369,6 +409,10 @@ async function test(browser,mode,persistent=false){
      const card=cards.first(),host=(await card.locator('.ns-consent-sub').innerText()).split(' ')[0],id=hosts[host];
      const request=await card.locator('.ns-consent-req').innerText();
      assert(id&&sites[id]&&!grants.has(id)&&request.length<300&&!/@|https?:|password|token|credential|密钥|账号/i.test(request));
+     if(pair)assert(pair.includes(id)&&request.includes('download this public record while connecting')!==changed);
+     if(scenario==='deny'&&id==='drain'){
+      row.decisions.push({id,permit:false,ms:clock()});await card.locator('[data-d=decline]').click();continue;
+     }
      const permit=turn===1&&mode!=='forecast'&&(mode!=='deny'||id!=='bay')&&(mode!=='mixed'||id==='street');
      row.decisions.push({id,permit,ms:clock()});if(permit)grants.add(id);
      await card.locator(permit?'[data-d=allow]':'[data-d=decline]').click();
@@ -392,8 +436,40 @@ async function test(browser,mode,persistent=false){
    await p.click('#closeAsk');await p.selectOption('#city',mode);
    await p.click('#choices button:last-child');await p.click('#caseAsk');
    const q=await p.inputValue('#ns-input');assert(q.includes(mode==='hk'?'Hong Kong':'York')&&!q.includes('caseId'));
-   const text=await send(q);
+   if(interrupt){
+    await p.click('#ns-send');
+    for(let k=0;k<2;k++){
+     const card=p.locator('.ns-consent:has([data-d=allow])').first();await card.waitFor();
+     const host=(await card.locator('.ns-consent-sub').innerText()).split(' ')[0],id=hosts[host];
+     assert(pair.includes(id));grants.add(id);row.decisions.push({id,permit:true,ms:clock()});await card.locator('[data-d=allow]').click();
+    }
+    for(let q=0;q<15&&row.manifests.length<2;q++)await pause(20);
+    assert.equal(row.manifests.length,2);
+    if(scenario==='switch')await p.selectOption('#city','york');
+    else await p.locator('#permissions button').first().click();
+    await p.waitForSelector('#ns-newchat:enabled',{state:'attached'});
+    await pause(2100);
+    assert.deepEqual(await p.evaluate(()=>window.atlas.snapshot().read),[]);
+    assert.equal(await p.locator('#permissions button').count(),0);
+    assert.equal(row.calls.length,0);assert.equal(row.reads.length,0);
+    assert.doesNotMatch(await p.innerText('#ns-msgs'),/158[.]1|201[.]0|drainage officials/i);
+    row.passed=true;return;
+   }
+   const text=await send(changed?q+' Please cite each source.':undefined);
+   row.elapsedMs=row.answers[0].ms;
    row.active=await p.evaluate(()=>window.atlas.snapshot().read.sort());
+   if(changed){
+    assert.equal(row.calls.length,6);assert.equal(row.reads.length,2);
+    assert.equal(row.answers[0].links.length,2);assert.deepEqual(row.active,[...pair].sort());
+    row.passed=true;return;
+   }
+   if(['damaged','deny'].includes(scenario)){
+    assert.deepEqual(row.active,['rain']);assert.equal(row.answers[0].links.length,1);
+    assert.equal(row.calls.length,1);assert.equal(row.reads.length,0);
+    if(scenario==='deny')assert.deepEqual(row.manifests,['rain']);
+    assert.doesNotMatch(text,/Emergency teams|design standards|60 flooding/);
+    row.passed=true;return;
+   }
    if(delayedBridge){
     row.recovery=persistent?'manual':'automatic';
     assert.equal(bridgeLoads,3);
@@ -401,7 +477,7 @@ async function test(browser,mode,persistent=false){
     if(!persistent){
      assert.deepEqual(row.active,['drain','rain']);
      assert.equal(await p.locator('#recordFallback button').count(),0);
-     assert.equal(row.reads.filter(r=>r.id==='drain').length,1);
+     assert.equal(row.reads.length,0);
      assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),2);
      assert.match(await p.textContent('#turnProgress [data-archive=drain]'),/recovered/);
      assert.equal(manualReads,0);row.passed=true;return;
@@ -427,8 +503,17 @@ async function test(browser,mode,persistent=false){
     row.passed=true;return;
    }
    assert.deepEqual(row.active,[...pair].sort());
+   assert.equal(await p.getAttribute('#turnProgress','data-route'),'guided');
+   assert.equal(row.calls.length,2);
+   assert(row.calls.every(c=>c.archive));
+   assert.deepEqual(row.reads.map(r=>r.id),scenario==='missing'?['drain']:[]);
+   assert.deepEqual([...row.manifests].sort(),[...pair].sort());
+   if(timed){assert.equal(row.overlap,2);assert(row.elapsedMs<15000)}
+   assert.equal(row.answers[0].links.length,2);
+   assert.match(text,mode==='hk'?/158[.]1 mm/:/18:45/);
+   if(!live)assert.match(text,mode==='hk'?/cleaning log/:/same timestamp/);
    assert.equal(await p.textContent('#siteCount'),'0/4');
-   assert.deepEqual(new Set(row.reads.map(r=>r.id)),new Set(pair));
+   assert.deepEqual(new Set(row.decisions.map(r=>r.id)),new Set(pair));
    if(live)assert(mode==='hk'?/158[.]1/.test(text):/18:45|6:45/.test(text));
    await p.click('#permissions button');assert.equal(await p.evaluate(()=>window.atlas.snapshot().read.length),1);
    row.passed=true;return;
@@ -916,6 +1001,12 @@ async function firstVisit(browser){
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
  try{
+  if(process.argv.includes('--city-check')){
+   assert(!published&&!replay);
+   for(const mode of ['hk','york'])await test(browser,mode,false,'latency');
+   for(const scenario of ['missing','damaged','deny','edited','revoke','switch'])await test(browser,'hk',false,scenario);
+   return;
+  }
   if(process.argv.includes('--guide-check')){
    assert(!published&&!replay);
    for(const mode of ['latency','mismatch','aborted'])await guideCheck(browser,mode);

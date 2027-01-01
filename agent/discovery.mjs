@@ -6,7 +6,7 @@ import {recordTransfers,transferKey} from './transfer.mjs';
 export function discoveryTransport(sites, send, Bridge) {
   const transfers=recordTransfers(send);
   const standby=new Set();
-  const parallel=new Set();
+  const parallel=new Map(),caseFiles=new Map();
   const peers = new Map(sites.map(site => [new URL(site.origin).host, site]));
   const active = new Map();
   const readers = new Map();
@@ -87,6 +87,7 @@ export function discoveryTransport(sites, send, Bridge) {
   function cancel(event) {
     const id = event.type === 'drop:withdraw' ? event.detail : event.type === 'drop:case-remove' ? event.detail.key : null;
     transfers.clear(id);
+    if(id)caseFiles.delete(id);else caseFiles.clear();
     for(const key of prepared.keys())if(!id||key===id)discard(key);
     for (const [controller,key] of readers) if (!id || key===id) controller.abort();
     for (const job of active.values()) if (!id || job.site.id === id) stop(job, false);
@@ -100,7 +101,7 @@ export function discoveryTransport(sites, send, Bridge) {
         recovered = new Set();
         metadataRetries.clear();
         transfers.clear();
-        parallel.clear();
+        parallel.clear();caseFiles.clear();
         standby.clear();
         for(const key of prepared.keys())discard(key);
         for (const controller of readers.keys()) controller.abort();
@@ -111,7 +112,7 @@ export function discoveryTransport(sites, send, Bridge) {
           // closure, never mutate the entry held by a previously prepared plan.
           for(const [ref,owned] of registrations){
             if(engine.actions.entries.get(ref)!==owned.entry){registrations.delete(ref);continue}
-            owned.entry={...owned.entry,execute:reader(owned.site,approved,onRecover,owned.supportsTransfer)};
+            owned.entry={...owned.entry,execute:reader(owned.site,approved,onRecover,owned.supportsTransfer,owned.supportsCase)};
             engine.actions.entries.set(ref,owned.entry);
           }
         }
@@ -217,7 +218,7 @@ export function discoveryTransport(sites, send, Bridge) {
     }
   }
 
-  function reader(site, approved, onRecover, supportsTransfer) {
+  function reader(site, approved, onRecover, supportsTransfer, supportsCase) {
     const generation = recovered;
     return async (args,{requestId,signal,slyData})=>{
       if(!run || generation!==recovered || signal?.aborted || !approved(site.id))
@@ -227,13 +228,24 @@ export function discoveryTransport(sites, send, Bridge) {
       try{
         const cancel=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
         const data={...slyData};
-        delete data[transferKey];
+        delete data[transferKey];delete data.dropCaseV1;
         if(parallel.has(site.id)){
-          if(!supportsTransfer||Object.keys(args).length)throw Error('Archive transfer not supported.');
-          const text=await transfers.take(site,run,cancel);
-          if(!text||generation!==recovered||cancel.aborted||!approved(site.id))
-            throw Error('Archive transfer expired.');
-          data[transferKey]=text;
+          const scope=parallel.get(site.id);
+          if(scope==='ny'){
+            if(!supportsTransfer||Object.keys(args).length)throw Error('Archive transfer not supported.');
+            const text=await transfers.take(site,run,cancel);
+            if(!text||generation!==recovered||cancel.aborted||!approved(site.id))
+              throw Error('Archive transfer expired.');
+            data[transferKey]=text;
+          }else{
+            if(Object.keys(args).length!==1||!Object.hasOwn(args,'caseId')||args.caseId!==scope||!caseFiles.has(site.id))
+              throw Error('Wrong or expired city transfer.');
+            const file=caseFiles.get(site.id);
+            caseFiles.delete(site.id);
+            // A missing header or older action uses the regular publisher GET.
+            // An invalid supplied file must fail verification, never retry.
+            if(supportsCase&&file!==null)data.dropCaseV1=file;
+          }
         }
         return await exchange(site,approved,cancel,'execute',onRecover,{name:'read_record',args,requestId,slyData:data});
       }finally{readers.delete(controller)}
@@ -290,9 +302,12 @@ export function discoveryTransport(sites, send, Bridge) {
     const options = {credentials:'omit', redirect:'error', signal:job.controller.signal};
     if (u.pathname === '/agent-manifest.json' && !job.started) {
       job.started = true;
-      if(Bridge&&job.registry&&job.turn&&job.turn===run&&job.site.integrity&&job.allowTransfer?.(job.site.id)){
-        transfers.begin(job.site,run);
-        parallel.add(job.site.id);
+      const transferScope=Bridge&&job.registry&&job.turn&&job.turn===run&&job.site.integrity&&job.allowTransfer?.(job.site.id);
+      if(transferScope===true||transferScope==='ny'||(transferScope==='hk'&&['rain','drain'].includes(job.site.id))||
+         (transferScope==='york'&&['bay','street'].includes(job.site.id))){
+        if(transferScope===true||transferScope==='ny')transfers.begin(job.site,run);
+        else options.cache='no-store';
+        parallel.set(job.site.id,transferScope===true?'ny':transferScope);
       }
       const manifest = metadata(job,input,options);
       for (const file of [network, '/links.json']) {
@@ -322,6 +337,14 @@ export function discoveryTransport(sites, send, Bridge) {
         if (entry?.hocon !== './'+scope.network+'.network.json' || data.actions?.bridge !== bridge ||
             data.actions.version !== 1 || data.actions.agentTools?.length !== 1 ||
             data.actions.agentTools[0] !== 'read_record') throw Error('Unexpected archive definition.');
+        // This is untrusted transport. Only the publisher's action can turn
+        // these bytes into a receipt for this grant, turn and exact case.
+        if(transferScope==='hk'||transferScope==='york'){
+          if(job.turn!==run||job.controller.signal.aborted||!job.approved(job.site.id))throw Error('City transfer expired.');
+          const file=response.headers.get('X-One-Drop-Case');
+          if(file!==null&&(!file||file.length>1800))throw Error('Invalid city file.');
+          caseFiles.set(job.site.id,file);
+        }
         // A release-matched public sample can be shown while the SDK loads
         // the bridge. It is never a receipt, an action argument or an answer.
         if(job.site.preview&&job.turn===run&&!job.controller.signal.aborted&&job.approved(job.site.id)&&
@@ -339,9 +362,10 @@ export function discoveryTransport(sites, send, Bridge) {
           // The bridge itself filters callerOrigins before sending the catalog
           // and checks it again when executing. The wire format omits that list.
           const supportsTransfer=definition.slyData?.reads?.includes(transferKey)===true;
-          const ref=registry.register(scope,definition,reader(job.site,job.approved,job.onRecover,supportsTransfer));
+          const supportsCase=definition.slyData?.reads?.includes('dropCaseV1')===true;
+          const ref=registry.register(scope,definition,reader(job.site,job.approved,job.onRecover,supportsTransfer,supportsCase));
           const entry=registry.entries?.get(ref);
-          if(entry)registrations.set(ref,{entry,site:job.site,supportsTransfer});
+          if(entry)registrations.set(ref,{entry,site:job.site,supportsTransfer,supportsCase});
           // Reuse the SDK's successful load for this exact origin and network.
           (registry.remoteLoads??=new Map()).set(key,Promise.resolve());
           registry.onChange?.();

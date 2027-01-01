@@ -11,7 +11,7 @@
     "hk": {
       "source": "Hong Kong Observatory",
       "url": "https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm",
-      "text": "158.1 mm in one hour at Observatory headquarters, 23:00 to midnight HKT on 7 Sep 2023. The two-hour accumulation reached 201.0 mm.",
+      "text": "158.1 mm in one hour at Observatory headquarters, 23:00 to midnight HKT on 7 Sep 2023. From 23:00 to 01:00 the total was 201.0 mm. The second hour alone contributed 42.9 mm by subtraction.",
       "limit": "A point rainfall total cannot establish street depth or rainfall at a specific drain."
     }
   },

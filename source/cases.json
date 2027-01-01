@@ -1,10 +1,10 @@
 {
  "hk": {
-  "rain":{"source":"Hong Kong Observatory","url":"https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm","text":"158.1 mm in one hour at Observatory headquarters, 23:00 to midnight HKT on 7 Sep 2023. The two-hour accumulation reached 201.0 mm.","limit":"A point rainfall total cannot establish street depth or rainfall at a specific drain."},
+  "rain":{"source":"Hong Kong Observatory","url":"https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm","text":"158.1 mm in one hour at Observatory headquarters, 23:00 to midnight HKT on 7 Sep 2023. From 23:00 to 01:00 the total was 201.0 mm. The second hour alone contributed 42.9 mm by subtraction.","limit":"A point rainfall total cannot establish street depth or rainfall at a specific drain."},
   "drain":{"source":"Government briefing · 8 Sep","url":"https://www.info.gov.hk/gia/general/202309/08/P2023090800724.htm","text":"Drainage officials said the system operated to its design standards during exceptional rain. Emergency teams attended more than 60 flooding cases.","limit":"This system-wide statement neither confirms nor excludes a blockage at one grate."}
  },
  "york": {
-  "bay":{"source":"Environment Agency · Appendix B","url":"https://assets.publishing.service.gov.uk/media/5a818ac6e5274a2e8ab548b1/Foss_Barrier_5_May_2016_FINAL.pdf","text":"At 18:00 GMT on 26 Dec 2015 the Ouse stood at 8.8 m and the Foss at 8.7 m above Ordnance Datum (rounded). All eight pumps were running.","limit":"These are river levels relative to a common datum. They do not measure depth inside a property."},
+  "bay":{"source":"Environment Agency · Appendix B","url":"https://assets.publishing.service.gov.uk/media/5a818ac6e5274a2e8ab548b1/Foss_Barrier_5_May_2016_FINAL.pdf","text":"At 18:00 GMT on 26 Dec 2015 the EA gauges read 8.897 m on the Ouse (L2404) and 8.859 m on the Foss (L2471) above Ordnance Datum. Appendix B lists 8.8 m and 8.7 m respectively. The two sources differ. All eight pumps were running.","limit":"These are river levels relative to a common datum. They do not measure depth inside a property."},
   "street":{"source":"Environment Agency · §3.2.2.1","url":"https://www.gov.uk/government/publications/foss-barrier-investigation-report","text":"The decision came at 18:30 GMT. At 18:45 the pumps stopped and the barrier opened. The inquiry modelled a higher peak about 18 hours earlier had it stayed closed.","limit":"The open gate is recorded history. The closed-gate result is a model estimate, never observed. No operating advice."}
  }
 }

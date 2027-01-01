@@ -1,3 +1,4 @@
+import {stationPanel} from './site-records.js';
 import {configs,reference,simulate,settings,localTime,cells} from './basin.mjs';
 import {anchor,band,stops} from './travel.mjs';
 import {caseView} from './case-view.js';
@@ -18,6 +19,7 @@ function shell(){
  <div id="caseOptions">
  <div class="heading"><span class="cap">What if · model only</span><button id="caseReturn">↑ Model</button><button id="caseReset">Reset</button></div>
  <h2 id="caseHeading"></h2>
+ <div id="forcing"><button>Gauge inputs</button><button>Idealized</button></div><small id="forcingNote"></small>
  <div id="casePresets" class="presets"></div>
  <div id="caseFactors"></div>
  <div id="choices"></div>
@@ -39,7 +41,11 @@ function shell(){
  </div>
  <div id="caseFile" tabindex="-1">
  <div class="heading"><span class="cap">Historical evidence</span><button id="caseHide" aria-label="Close records">×</button></div>
- <div id="caseFact"></div><p id="caseIntro"></p>
+ <div id="caseFact"></div>
+ <div id="stationKey"></div><svg id="stationPlot" role="img" aria-label="Gauge samples as dots and simulation as a line" viewBox="0 0 240 80"></svg>
+ <div id="stationReading"></div><div id="stationDiff"></div><div id="stationSteps" aria-label="Jump to a gauge time"></div>
+ <button id="stationOpen">Terrain &amp; observations ↗</button>
+ <p id="caseIntro"></p>
  <div id="caseCount"></div><div id="caseRecords"></div><p id="caseStatus" role="status"></p><p id="caseFinding"></p>
  </div>
  </div>
@@ -50,6 +56,20 @@ function shell(){
  <input id="caseMinute" aria-label="Scenario minute" type="range" min="0" max="120" step="1">
  <div id="caseTicks"></div></div>
  <div id="caseDelta"><span>At this cell · model</span><b></b><small></small></div></div>
+ <dialog id="stationDialog" aria-labelledby="stationTitle">
+  <form method="dialog"><button aria-label="Close site records">×</button></form>
+  <div class="cap">Station records · separate from the street model</div><h2 id="stationTitle"></h2>
+  <div class="surveyLayout">
+   <section><h3>Terrain <small id="terrainSize"></small></h3>
+    <canvas width="640" height="480" id="surveyGrid" tabindex="0" aria-label="Survey terrain. Drag or use arrow keys to move the section."></canvas>
+    <div id="surveyRange"></div><svg id="surveyCut" viewBox="0 0 640 75" aria-label="West to east terrain profile"></svg>
+    <div id="surveyReadout"></div><p>Drag across the grid or use arrow keys for a west–east profile. These elevations cannot resolve curb heights or measure flooding in the scene.</p>
+    <div id="terrainCredit"></div></section>
+   <section><h3>Gauge readings</h3><div id="stationSource"></div>
+    <table id="stationSamples"></table><p>Choose a timestamp to inspect the model at that time. Dots show published observations. The model line changes with your inputs.</p>
+   </section>
+  </div>
+ </dialog>
  <dialog id="caseTrial"><form method="dialog"><button aria-label="Dismiss">×</button></form><div></div></dialog>`;
 }
 function state(city){
@@ -61,6 +81,8 @@ export function caseLab(box,cities,draft,onChoice){
  box.innerHTML=shell();
  const saved={};
  let s,c,hk,playing,undo,view;
+ const station=stationPanel(minute=>{pause();s.minute=minute;showTime()},pause);
+ $('forcing').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>edit({useGauges:i===0}));
  function pause(){
   clearInterval(playing);playing=null;
   $('casePlay').textContent='▶';$('casePlay').setAttribute('aria-label','Play timeline');
@@ -80,6 +102,7 @@ export function caseLab(box,cities,draft,onChoice){
  function showTime(){
   const {minute:m,city,frames,cell,base}=s,f=frames[m],current=level(cell,f),ref=level(cell,base[m]);
   const delta=+(100*(current-ref)).toFixed(1);
+  station.update(m);
   $('caseClock').textContent=localTime(city,m);
   $('caseZone').textContent=hk?(m<60?'7 Sep · HKT':'8 Sep · HKT'):'26 Dec · GMT';
   range('caseMinute',m);
@@ -130,7 +153,7 @@ export function caseLab(box,cities,draft,onChoice){
   if(why!=='view'){
    for(const [k,,,,,unit] of c.controls)range('case-'+k,s.params[k],s.params[k]+' '+unit);
    $('casePresets').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Object.entries(c.presets[i][1]).every(([k,v])=>s.params[k]===v))));
-   graph();
+   graph();station.render(s);
   }
   showTime();
  }
@@ -191,6 +214,7 @@ export function caseLab(box,cities,draft,onChoice){
  }
  function show(city){
   pause();undo=null;
+  if($('stationDialog').open)$('stationDialog').close();
   if($('caseTrial').open)$('caseTrial').close();
   box.classList.remove('fileOpen');
   box.closest('.lab').scrollTop=0;
@@ -204,8 +228,8 @@ export function caseLab(box,cities,draft,onChoice){
   $('caseAsk').hidden=!window.localStations;
   $('caseFactors').innerHTML=c.controls.map(([k,label,min,max,step])=>slider('case-'+k,label,min,max,step)).join('')+button('Undo','caseUndo');
   $('caseUndo').disabled=true;
-  $('caseDisclaimer').textContent=(hk?'The Observatory total drives a synthetic one-hour pulse. Each 70 m² cell has a different catchment and grate. No street rain or pipe survey.':
-   'Initial stages use the rounded 18:00 levels. Constant inflow, 4 m³/s per pump, a rising Ouse and illustrative street thresholds drive a simplified reservoir. This does not reproduce the inquiry forecast.')+
+  $('caseDisclaimer').textContent=(hk?'Gauge mode uses the two hourly totals at HQ. The rain slider rescales both hours. Delayed rain after 01:00 is outside this window. Idealized mode uses a one-hour pulse. Each 70 m² cell has a different catchment and grate. No street rain or pipe survey.':
+   'Gauge mode starts with the 18:00 Foss reading and interpolates the Ouse between samples. Later Foss samples are reserved for comparison. Idealized mode uses approximate starting levels and a linear rise. Inflow, 4 m³/s per pump and street thresholds are assumptions. This does not reproduce the inquiry forecast.')+
    ' The district, cross section and subsurface geometry are schematic. Depths are simulated. Dashed curve = reference. No safety or operating advice.';
   for(const [k] of c.controls){
    const input=$('case-'+k);

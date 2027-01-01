@@ -11,7 +11,7 @@
     "york": {
       "source": "Environment Agency · Appendix B",
       "url": "https://assets.publishing.service.gov.uk/media/5a818ac6e5274a2e8ab548b1/Foss_Barrier_5_May_2016_FINAL.pdf",
-      "text": "At 18:00 GMT on 26 Dec 2015 the Ouse stood at 8.8 m and the Foss at 8.7 m above Ordnance Datum (rounded). All eight pumps were running.",
+      "text": "At 18:00 GMT on 26 Dec 2015 the EA gauges read 8.897 m on the Ouse (L2404) and 8.859 m on the Foss (L2471) above Ordnance Datum. Appendix B lists 8.8 m and 8.7 m respectively. The two sources differ. All eight pumps were running.",
       "limit": "These are river levels relative to a common datum. They do not measure depth inside a property."
     }
   },

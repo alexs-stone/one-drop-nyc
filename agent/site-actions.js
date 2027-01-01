@@ -11,6 +11,7 @@ const props={
 };
 for(const [key,[minimum,maximum]] of Object.entries(limits))props[key]={type:'integer',minimum,maximum,description:units[key]+'. Multiples of 5 only.'};
 Object.assign(props,{
+ useGauges:{type:'boolean',description:'HK and York only. Use recorded inputs or the idealized scenario. Depth remains simulated.'},
  caseCity:{type:'string',enum:['hk','york'],description:'Required for HK or York comparisons and edits. Omit for New York. Use cells 1–28.'},
  minute:{type:'integer',minimum:0,maximum:120,description:'Minutes from 23:00 HKT (Hong Kong) or 18:00 GMT (York).'},
  inflow:{type:'integer',minimum:0,maximum:90,description:'York Foss inflow in m³/s.'},

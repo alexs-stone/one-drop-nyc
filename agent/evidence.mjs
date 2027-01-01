@@ -75,7 +75,7 @@ function sentences(draft){
   .replace(/https?:\/\/[^\s）)]+/gi,'').split(/(?<=[。！？!?;；])|(?<=\.)(?=\s|$)|\n+/)
   .map(s=>s.trim()).filter(Boolean);
 }
-function cityAnswer(view,asked,draft,city){
+function cityAnswer(view,asked,draft,city,guided){
  const replies=Object.entries(view.records).filter(([,r])=>r.caseId===city);
  const unavailable=view.requests.some(r=>['deny','fail','withdraw'].includes(r.state));
  const lines=sentences(draft);
@@ -84,7 +84,7 @@ function cityAnswer(view,asked,draft,city){
  const prose=unavailable?[]:lines.filter(s=>!reading.test(s)&&!unsafeClaim(s)&&
    !/\b(?:Queens|JFK|FloodNet|NAVD88)\b|纽约|皇后区/i.test(s)&&
    !(/closed|关闭/i.test(s)&&/actually|observed|实测|实际/i.test(s)&&!/never|not |假设|未/i.test(s)));
- if(!unavailable&&prose.length===lines.length)return '';
+ if(!guided&&!unavailable&&prose.length===lines.length)return '';
  const zh=/[\u4e00-\u9fff]/.test(asked);
  const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label);
  const note=missing.length?(zh?'本轮未获得以下档案 · ':'Unavailable this turn · ')+missing.join(', '):'';
@@ -103,10 +103,10 @@ function sourceLine(id,row,year,zh){
  const site=id==='street'?'Beach 84th':'Inwood';
  return lead+date+' · '+site+' '+(zh?'采样峰值 ':'sample maximum ')+value+(id==='street'?' cm':' m NAVD88')+' · '+at+' EDT';
 }
-export function checkedReport(view,question,reply,city='ny'){
+export function checkedReport(view,question,reply,city='ny',guided=false){
  if(!view)return '';
  const asked=String(question),draft=String(reply||''),zh=/[\u4e00-\u9fff]/.test(asked);
- if(city!=='ny')return cityAnswer(view,asked,draft,city);
+ if(city!=='ny')return cityAnswer(view,asked,draft,city,guided);
  const unavailable=view.requests.some(r=>['deny','fail','withdraw'].includes(r.state));
  if(unavailable){
   const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label).join(', ');

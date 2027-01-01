@@ -25,7 +25,7 @@ test('two independent 28-cell basins with four distinct transects and local date
 });
 test('Hong Kong shifts the hour without losing rainfall and balances each storage step',()=>{
  for(const shift of [0,30,60]){
-  const frames=simulate('hk',{shift});
+  const frames=simulate('hk',{shift,useGauges:false});
   assert(Math.abs(frames.reduce((sum,f)=>sum+f.rain/60,0)-158.1)<1e-8);
   for(const f of frames){
    const held=f.depth.reduce((sum,h)=>sum+70*h,0);
@@ -43,7 +43,7 @@ test('Hong Kong shifts the hour without losing rainfall and balances each storag
 test('York changes only after switching, obeys reservoir balance, and permits exchange in either direction',()=>{
  const open=simulate('york'),shut=simulate('york',{open:false});
  assert.deepEqual(open.slice(0,45),shut.slice(0,45));
- assert.equal(open[0].foss,8.7);assert.equal(open[0].ouse,8.8);
+ assert.equal(open[0].foss,8.859);assert.equal(open[0].ouse,8.897);
  assert.equal(open[44].pumps,8);assert.equal(open[45].pumps,0);
  assert.equal(open[45].foss,shut[45].foss);assert.equal(shut[45].gate,false);
  assert.equal(open[45].gate,true);assert.equal(shut[45].flow,0);

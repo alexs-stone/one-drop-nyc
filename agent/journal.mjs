@@ -158,7 +158,7 @@ export function journal(engine,stations,local){
    if(r?.omitted&&!window.dropTurnCityStale?.())window.dispatchEvent(new CustomEvent('drop:rechecked',{detail:r.omitted}));
    return r?'App check · current receipts only\n'+explainTest(r):'Two fresh records and a valid sample number are required for this test.';
   }
-  return checkedReport(v,q,clean,city)||(marked?clean||evidenceText(v)||'No verified result this turn.':'');
+  return checkedReport(v,q,clean,city,guided)||(marked?clean||evidenceText(v)||'No verified result this turn.':'');
  }
 
  const receipts=new Map(),previews=new Map();
@@ -324,7 +324,7 @@ export function journal(engine,stations,local){
    if(current.done)title.textContent+=' · first record '+(firstReceipt/1000).toFixed(1)+'s';
   }else delete title.dataset.firstReceiptMs;
   const ny=window.atlas?.city==='ny'&&!window.dropTurnCityStale?.();
-  if(ny&&rows.length){
+  if((ny||guided)&&rows.length){
    title.textContent=(guided?'Guided · ':'Agent selected · ')+title.textContent;
    box.dataset.route=guided?'guided':'agent';
   }else delete box.dataset.route;

@@ -37,28 +37,39 @@ export function readRecord(record,args={}){
 // Only the packed publisher bridge opts into receiving a public record
 // over the SDK's private action channel. The caller cannot supply the pin.
 const releasePin=typeof ONE_DROP_RECORD_INTEGRITY==='string'?ONE_DROP_RECORD_INTEGRITY:null;
-async function verifiedRecord(text,integrity){
+const casePin=typeof ONE_DROP_CASE_INTEGRITY==='string'?ONE_DROP_CASE_INTEGRITY:null;
+async function verifiedRecord(text,integrity,encoded=false){
  if(typeof text!=='string'||!text||text.length>16384)throw Error();
  const bytes=new TextEncoder().encode(text);
  if(bytes.length>16384)throw Error();
  const hash=await crypto.subtle.digest('SHA-256',bytes);
  if('sha256-'+btoa(String.fromCharCode(...new Uint8Array(hash)))!==integrity)throw Error();
+ if(encoded)text=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(text),c=>c.charCodeAt(0)));
  return JSON.parse(text);
 }
-export function registerRecord(registry,reader,integrity=releasePin){
+export function registerRecord(registry,reader,integrity=releasePin,caseIntegrity=casePin){
  registry.register({name:'read_record',description:'Look up this public archive, units, provenance, sampled peak and limits. Optionally ask for the nearest sample to a local HH:MM. Daily flags and inventories have no subdaily data.',
   effect:'read',...(reader?{availability:'bridge',callerOrigins:[reader]}:{}),
-  ...(reader&&integrity?{slyData:{reads:['dropRecordV1']}}:{}),
+  ...(reader&&integrity?{slyData:{reads:caseIntegrity?['dropRecordV1','dropCaseV1']:['dropRecordV1']}}:{}),
   inputSchema:{type:'object',properties:{caseId:{type:'string',enum:['hk','york'],description:'Use alone for Hong Kong (hk) or York (york).'},compare:{type:'boolean',description:'Include 29 Sep 2023 comparison when requested.'},time:{type:'string',description:'Optional HH:MM local time, 08:30 to 13:30.'}},additionalProperties:false},
   async execute(args,context={}){
    // One read per grant. Allow slow mobile links to finish without issuing
    // a second request or substituting a bundled value for missing evidence.
    const turn=localTurn;
    let record;
-   if(Object.hasOwn(context.slyData||{},'dropRecordV1')){
+   const supplied=context.slyData||{};
+   const city=Object.hasOwn(supplied,'dropCaseV1'),full=Object.hasOwn(supplied,'dropRecordV1');
+   if(city||full){
     try{
-     if(!reader||context.callerOrigin!==reader||!integrity||Object.keys(args).length)throw Error();
-     record=await verifiedRecord(context.slyData.dropRecordV1,integrity);
+     if(!reader||context.callerOrigin!==reader||city===full)throw Error();
+     if(city){
+      if(!caseIntegrity||Object.keys(args).length!==1||!Object.hasOwn(args,'caseId')||!['hk','york'].includes(args.caseId))throw Error();
+      record=await verifiedRecord(supplied.dropCaseV1,caseIntegrity,true);
+      if(!record.cases?.[args.caseId])throw Error();
+     }else{
+      if(!integrity||Object.keys(args).length)throw Error();
+      record=await verifiedRecord(supplied.dropRecordV1,integrity);
+     }
     }catch{return {ok:false,reason:'Archive release mismatch.'}}
    }else{
     let r;

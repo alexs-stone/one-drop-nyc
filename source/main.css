@@ -843,3 +843,38 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
 #casePins b{font:12px var(--mono);color:var(--sea)}
 #casePins button:hover{background:#ffdfa9}
 @media(max-width:620px){#casePins button span{display:none}#casePins button{min-height:27px;padding:2px 4px}#casePins b{font-size:10px}}
+
+/* Timestamped gauge readings stay separate from the model and chat receipts. */
+#forcing{display:flex;gap:3px;margin-top:15px;background:#e3ede6;border-radius:22px;padding:3px}
+#forcing button{flex:1;white-space:nowrap;font-size:12px;min-height:30px;padding:2px 5px}
+#forcing button[aria-pressed=true],#stationSteps button[aria-pressed=true]{background:var(--sea);color:white}
+#forcingNote{display:block;font-size:11px;line-height:1.35;color:var(--muted);margin:5px 1px}
+#caseFile #caseFact{margin:12px 0 10px}
+#stationPlot,#surveyCut{display:block;width:100%;max-height:110px;margin:4px 0}
+#stationKey,#stationReading,#stationDiff,#surveyRange,#surveyReadout{font:11px/1.45 var(--mono);color:var(--sea)}
+#stationKey span{color:#4851ae}
+#stationKey em,#stationDiff{color:#9c4621;font-style:normal}
+#stationSteps{display:grid;gap:3px;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0}
+#stationSteps button,#stationSamples button{font:11px var(--mono);min-height:26px;padding:4px;border-radius:5px;color:var(--sea);background:#e3ede6}
+#stationSteps button:hover,#stationSamples button:hover{background:#c6ddd1}
+#stationOpen{padding:0;font-weight:600;font-size:13px;min-height:32px;color:var(--sea);text-decoration:underline;text-underline-offset:4px}
+#caseFile #caseCount{margin-top:9px}
+#stationDialog{border:none;padding:clamp(14px,3vw,31px);width:min(854px,95%);max-height:90dvh;background:var(--paper);color:var(--ink);border-radius:19px;font-size:13px;line-height:1.5;overflow:auto;overscroll-behavior:contain}
+#stationDialog::backdrop{background:#092d31a8}
+#stationDialog form{float:right}
+#stationDialog form button{width:34px;min-height:34px;font-size:22px;background:#e2eae4}
+#stationDialog h2{font:36px/1.1 var(--serif);letter-spacing:-1px;margin:7px 0 15px}
+#stationDialog h3{font:20px/1.25 var(--serif);letter-spacing:-.4px;margin:0 0 8px}
+#terrainSize{display:inline-block;margin-left:6px;letter-spacing:normal}
+#terrainSize,#terrainCredit{color:var(--muted);font:11px/1.5 var(--mono)}
+#stationDialog p{margin:9px 0}
+#stationDialog a{color:var(--sea);text-decoration:underline}
+.surveyLayout{display:grid;gap:24px;grid-template-columns:1fr 1fr}
+.surveyLayout section{min-width:0}
+#surveyGrid{width:100%;display:block;border-radius:10px;touch-action:none;cursor:crosshair}
+#surveyRange{margin-top:6px;text-align:center;border-top:5px solid;border-image:linear-gradient(90deg,#135a65,#54968d,#c0d19e,#f0cc96,#b67344) 1}
+#stationSamples{border-collapse:collapse;width:100%;font:12px var(--mono);text-align:right}
+#stationSamples th,#stationSamples td{border-bottom:1px solid var(--rule);padding:5px 2px}
+#stationSamples tr.selected{background:#dbebe2}
+#stationSamples td:first-child,#stationSamples th:first-child{text-align:left}
+@media(max-width:670px){.surveyLayout{grid-template-columns:1fr}#stationDialog h2{font-size:29px}#stationDialog .cap{max-width:82%}#stationSamples{font-size:10px}}
