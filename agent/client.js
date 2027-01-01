@@ -1,4 +1,4 @@
-import {journal,mountLedger} from './journal.mjs';
+import {journal,mountLedger,guidedRunner} from './journal.mjs';
 import * as guardrails from './claim-guard.mjs';
 
 const by=id=>document.getElementById(id);
@@ -158,7 +158,16 @@ async function mount(){
   by('agent-app').querySelector('[data-ns-slot="chat"]').before(prompts);
   const question='Could the bay explain the Beach 84th flood on 20 Sep 2024? Ask City Records, Water, Atmosphere and Infrastructure. Cite both peaks, times, gap in seconds, datum, sampling interval, JFK rain and inlet count. What remains unknown?';
   by('leadAI').hidden=false;
-  by('leadAI').onclick=()=>{openPanel(true);draft(question)};
+  let guided=false;
+  by('leadAI').onclick=()=>{
+   openPanel(true);
+   const empty=!input.value.trim();
+   draft(question);
+   if(empty&&city==='ny'){
+    guided=true;
+    hint.textContent='Four reads first · AI compares replies. Edit for open planning.';
+   }
+  };
   by('askEvidence').onclick=()=>{openPanel(true);draft('Compare the street and bay peak times in Queens on 20 Sep 2024 using City Records and Water. Why does the sampling interval matter? Can we tell whether water flowed back into the street?')};
   const input=by('ns-input');
   const review=document.createElement('div');
@@ -175,6 +184,17 @@ async function mount(){
   const drafts=new Map();
   const newChat=by('ns-newchat'),send=by('ns-send');
   let city=window.atlas.city,activeTurnStale=false;
+  const runTurn=engine.runTurn.bind(engine);
+  engine.runTurn=async(q,options)=>{
+   const usePlan=guided&&q===question&&city==='ny'&&!engine.agentRunner;
+   guided=false;
+   if(!usePlan)return runTurn(q,options);
+   const previous=engine.agentRunner;
+   engine.agentRunner=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale);
+   try{return await runTurn(q,options)}
+   finally{engine.agentRunner=previous}
+  };
+  newChat.addEventListener('click',()=>{guided=false});
   const setInput=text=>{
    input.value=text;
    input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -240,7 +260,7 @@ async function mount(){
   addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
-  input.addEventListener('input',()=>{if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
+  input.addEventListener('input',()=>{guided=false;if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
   const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
   window.dropHasAiPerm=k=>permissions.has(k)||log.state(k)==='ask';
   window.dropAiPermCount=()=>stations.filter(([k])=>window.dropHasAiPerm(k)).length;
@@ -376,12 +396,19 @@ async function mount(){
    rainfall:['Compare two storms','One airport total cannot explain a street flood.',()=>compare.click()]
   };
   function showNext(){
-   refute.hidden=next.hidden=true;choices.replaceChildren();
+   refute.hidden=next.hidden=true;refute.textContent="Challenge my conclusion ↗";choices.replaceChildren();
    if(city!=='ny'||activeTurnStale||newChat.disabled)return;
    const v=log.snapshot();
    if(!v.ny||v.requests.some(r=>r.state!=='answer'))return;
    const ids=[];
-   if(v.pairs.length){ids.push('timing');refute.hidden=false}
+   if(v.pairs.some(p=>p.year===2024)){
+    ids.push('timing');
+    const risk=log.risk();
+    if(risk){
+     const detail=document.createElement('small');detail.textContent=risk;
+     refute.append(detail);refute.hidden=false;
+    }
+   }
    if(v.records.drain)ids.push('drainage');
    if(v.records.rain&&!v.records.rain.comparison)ids.push('rainfall');
    if(!ids.length)return;

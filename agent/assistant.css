@@ -133,3 +133,4 @@
 }
 #attachedReading:not([hidden]){display:flex;align-items:center;gap:8px;background:#fff2d9;color:#573e20;padding:8px 10px;font-size:12px}
 #attachedReading button{margin-left:auto;padding:6px;border-radius:8px;color:#135a51;background:white;border:1px solid #a9bfb8}
+#refute small{display:block;margin-top:4px;font-weight:400;font-size:12px;line-height:1.4;white-space:normal}

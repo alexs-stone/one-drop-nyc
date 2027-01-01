@@ -8,10 +8,11 @@
  <span class="zoomHint"><svg viewBox="0 0 18 24" width="15" height="20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="2" y="1.5" width="14" height="21" rx="7"/><path d="M9 6v5" stroke-linecap="round"/></svg><span>Scroll in for layers</span><span>Pinch to zoom</span></span>
 </div>
 <div class="actions"><button id="links" aria-controls="network" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></svg>Network <b id="siteCount">0/4</b></button><button id="audio" aria-label="Enable ambient sound" title="Enable ambient sound" aria-pressed="false"></button><button id="sources" aria-label="Field notes" title="Field notes"><i data-i="book"></i> <span>Field notes</span></button></div></header>
-<section id="atlas" hidden></section><section id="caseLead"><div><strong>56 cm of water. Why here?</strong> <span>Beach 84th · 20 Sep 2024 · Trace rain at JFK</span></div>
+<section id="atlas" hidden></section><section id="caseLead"><div><strong>56 cm of water. Why here?</strong> <span>Beach 84th · 20 Sep 2024 · Trace rain at JFK</span>
+<button id="leadChallenge" aria-controls="network">Can one reading flip the result? <small>Read 2 · no AI ↗</small></button></div>
 <div id="depthCompare" role="group" aria-label="Measured at Beach 84th and simulated at your selected cell">
 <button id="jumpPeak" title="Go to the model minute nearest the observed peak on Beach 84th">Sensor peak ↗<b>56.01 cm</b><small>10:28:44</small></button>
-<button id="sample" aria-controls="info" title="Nearest sensor sample in time. See how the three depths differ.">Nearest sample ↗<b id="observed"></b><small id="at"></small></button>
+<button id="sample" aria-controls="info" title="Nearest sensor sample in time. See how the three depths differ.">Compare depths ↗<b id="observed"></b><small id="at"></small></button>
 <div>Model here<b id="modelDepth"></b><small id="modelLabel"></small></div>
 </div>
 <div class="caseActions"><button id="leadAI" aria-controls="investigator" hidden>Investigate with AI</button><button id="investigate" aria-controls="network">Read 4 · no AI</button><button id="here" hidden>Test here</button></div></section>

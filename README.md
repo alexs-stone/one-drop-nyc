@@ -8,7 +8,9 @@ On September 20, 2024, the highest sample on Beach 84th Street came just 76 seco
 
 ## Challenge one observation
 
-Choose **Read 4 · no AI → Challenge this finding → Omit street high**. The order changes from street first by 76 seconds to bay first by 868 seconds. Two remaining street samples tie at 54.31 cm. The calculation uses the earlier time. Pick any of 103 observations, locate the retained peak in 3D, or restore the full record. No observations or model inputs are overwritten. A missing-sample experiment cannot establish cause.
+Choose **Can one reading flip the result?** to read only City Records and Water, then **Omit street high**. The order changes from street first by 76 seconds to bay first by 868 seconds. Two remaining street samples tie at 54.31 cm. The calculation uses the earlier time. Pick any of 103 observations, locate the retained peak in 3D, or restore the full record. No observations or model inputs are overwritten. A missing-sample experiment cannot establish cause.
+
+Choose **Compare depths** to return to the Beach 84th model cell. The two rulers share a scale, with separate observation and model clocks. The offset is measured from the selected model minute to the nearest FloodNet reading. The simulation is an experiment, so the difference is not a calibration score.
 
 Open **What if we sampled less often?** to see both measurement series and the time between observations. Keep the first remaining sample in each 6, 12 or 30 minute interval from 08:30 EDT. Empty intervals stay empty. The optional dashed lines illustrate linear interpolation and never affect the result.
 
@@ -93,6 +95,10 @@ Run `node source/release.browser.cjs --bridge-test` to delay the Hong Kong infra
 ## Adapting the investigation
 
 Use the public record examples in `agent/data/` as fixtures. For each new case keep a source URL, location, unit, timestamp, and datum; derive summaries from original samples and retain the sampling interval. `source/records.py` generates the four archives. Adjust validation counts and time windows in `source/network.js` and evidence comparisons in `source/summary.mjs` for new data. Test a missing station and revoked consent before enabling a new origin.
+
+**How the first question works.** The unedited **Investigate with AI** draft uses an explicit four-site plan. After Send, the SDK asks permission for each archive. The app shows validated records as they arrive. Up to four archive agents summarize their own records in parallel and the investigator interprets the replies. The timing check compares the observed gap against the actual bay cadence. A proposed challenge waits for your approval. Edit the question or open Ask AI to let the agent choose its tools instead.
+
+**Reproducing a claim.** Teachers, students and data journalists can check the date, station, time window and quantity against the current replies. The 29 Sep 2023 event has summary peaks only. No individual omission is possible on that date. The regression suite includes 100 independently written bilingual questions, synthetic model drafts, missing permissions and additional time windows. These checks measure software behavior. They provide no evidence about human learning outcomes.
 
 Each of the five websites exposes a specialized Agentic Web agent (`investigation`, `city_records`, `water`, `atmosphere`, `infrastructure`). The investigator accepts four named peers; arbitrary remote websites remain outside this deployment's trust boundary.
 

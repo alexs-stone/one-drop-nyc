@@ -29,7 +29,7 @@ export function reportHTML(records,result,scene,{minutes=0,audit}={}){
   if(ties[id].length>1)copy.push('Equal highs at '+ties[id].join(' and ')+'. Earliest used.');
  }
  if(minutes)copy.push(v.caption+'. Retain the first available reading per bin after any removal. No interpolation.');
- copy.push(test.changed.length+' out of '+test.total+' single omissions reverse the original order. This is not a probability.');
+ copy.push('20 Sep 2024 only · '+test.changed.length+' out of '+test.total+' single omissions reverse the original order. This is not a probability.');
  for(const c of test.changed)copy.push(c.station+' '+c.time+' removed → '+order(c.trial)+'.');
  line('03  /  Counterexamples · '+(audit?'fresh two-source check':'local calculation'),copy.join('\n'));
  line('04  /  Still unknown',sensitivityLimit+' Check local rainfall, pipe connections and a time-matched inspection.');

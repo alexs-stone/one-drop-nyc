@@ -1,4 +1,5 @@
-import {requestedTest,runTest,explainTest,auditSamples,wantsAudit,auditPrompt} from './sensitivity.mjs';
+export {guidedRunner} from './guided.mjs';
+import {experimentScope,scopeLimit,timingRisk,requestedTest,runTest,explainTest,auditSamples,wantsAudit,auditPrompt} from './sensitivity.mjs';
 import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';
 import {advance,canRead,receiptLine} from './progress.mjs';
 import {linkify} from './linkify.mjs';
@@ -28,16 +29,19 @@ export function journal(engine,stations,local){
  const messages=document.getElementById('ns-msgs');
  // Only standalone record pages receive a site-specific bibliography.
  const bibliography=window.recordBibliography||[];
- let current,recommendation,completedAudit,started,firstReceipt;
+ let question,current,recommendation,completedAudit,started,firstReceipt;
  function test(args){
-  if(!current||current.done||window.dropTurnCityStale?.()||window.atlas?.city!=='ny')return null;
+  if(experimentScope(question)!=="series"||!current||current.done||window.dropTurnCityStale?.()||window.atlas?.city!=='ny')return null;
   const v=snapshot();
   if(v.requests.some(r=>r.state!=='answer'))return null;
   if(args?.station==='all'){
+   if(!wantsAudit(question))return null;
    if(Object.hasOwn(args,'sample'))return null;
    completedAudit=auditSamples(v.records);
    return completedAudit?{ok:true,comparison:completedAudit.text}:null;
   }
+  const ask=requestedTest(question);
+  if(!ask||ask.station!==args?.station||ask.sample!==args?.sample)return null;
   const result=runTest(v.records,args);
   return result?{ok:true,comparison:explainTest(result)}:null;
  }
@@ -45,9 +49,13 @@ export function journal(engine,stations,local){
   const {clean,recommendation:next,marked}=nextCheck(t);
   recommendation=next;
   const v=snapshot(),request=requestedTest(q);
-  if(city==='ny'&&wantsAudit(q)){
+  if(city==='ny'&&(request||wantsAudit(q))){
+   const scope=experimentScope(q);
+   if(scope!=='series')return scopeLimit(scope,window.dropTurnCityStale?.()?[]:v.pairs);
    if(window.dropTurnCityStale?.()||v.requests.some(r=>r.state!=='answer')||!v.records.street||!v.records.bay)
     return 'Challenge unavailable. Two fresh replies from City Records and Water are required. No earlier comparison was used.';
+  }
+  if(city==='ny'&&wantsAudit(q)){
    const audit=completedAudit||auditSamples(v.records);
    if(!audit)return 'Challenge unavailable. Both timestamp series are required.';
    window.dispatchEvent(new Event('drop:audited'));
@@ -63,7 +71,19 @@ export function journal(engine,stations,local){
 
  const receipts=new Map();
  const records=new Map();
- const snapshot=(provisional=false)=>ledger(current?.rows,records,provisional);
+ const snapshot=(provisional=false)=>{
+  const v=ledger(current?.rows,records,provisional);
+  if(!summaryTurn())return v;
+  v.pairs=v.pairs.filter(p=>p.year===2023);
+  v.comparison=v.pairs.map(p=>'29 Sep 2023 · '+Math.abs(p.deltaSeconds)+' s · '+(p.deltaSeconds>0?'bay first':p.deltaSeconds<0?'street first':'tie'));
+  v.observations=Object.keys(v.records).map(id=>receipts.get(id)).filter(Boolean);
+  v.limits=['Only summary peaks are available for this event.'];
+  v.hypothesis='';
+  return v;
+ };
+ function summaryTurn(){
+  return (wantsAudit(question)||requestedTest(question))&&experimentScope(question)==='summary';
+ }
  function comparison(){
   const v=snapshot();
   return v.pairs.length?v.comparison.slice(0,v.pairs.length).join(' · ')+'. 6-minute bay sampling cannot establish travel time.':'';
@@ -180,7 +200,7 @@ export function journal(engine,stations,local){
   if(arrivals&&pins&&window.localStations&&window.atlas){
    arrivals.replaceChildren();pins.replaceChildren();
    arrivals.hidden=pins.hidden=true;
-   if(!current?.done&&window.atlas.city==='ny'&&preview.ny&&!window.dropTurnCityStale?.()){
+   if(!summaryTurn()&&!current?.done&&window.atlas.city==='ny'&&preview.ny&&!window.dropTurnCityStale?.()){
     arrivals.hidden=false;
     const head=document.createElement('b');head.textContent='Archive samples · provisional';
     arrivals.append(head);
@@ -213,7 +233,7 @@ export function journal(engine,stations,local){
   if(e.kind==='run'){
    if(e.phase==='start'){
     const before=current;step('start',null,null,e.id);
-    if(before!==current){spans.clear();shown=false;box.open=false}
+    if(before!==current){question=e.input;spans.clear();shown=false;box.open=false}
    }
    if(e.phase==='end'&&current?.turn===e.id){step('end',null,null,e.id);box.open=false}
    return;
@@ -243,11 +263,13 @@ export function journal(engine,stations,local){
  document.getElementById('ns-newchat').addEventListener('click',()=>{
   completedAudit=null;spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {auditPrompt,step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
+ return {risk:()=>experimentScope(question)==='series'?timingRisk(snapshot().records):'',auditPrompt,step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report,test,recommendation:()=>recommendation,watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
-  const line=receiptLine(id,payload);
+  const c=payload.comparison;
+  const line=summaryTurn()?(['street','bay'].includes(id)&&c?
+   labels[id]+' · 29 Sep 2023 · '+c.at+' EDT · '+c.value+(id==='street'?' cm':' m NAVD88'):''):receiptLine(id,payload);
   if(line){receipts.set(id,line);firstReceipt??=performance.now()-started}
-  if(line)records.set(id,payload);
+  if(line||summaryTurn())records.set(id,payload);
   step('record',id);
  }};
 }

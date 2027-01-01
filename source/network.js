@@ -44,7 +44,7 @@ export function initNetwork({closeNotes,explore,locateSample}){
  const preview=location.protocol!=='file:'&&!live;
  const embedded=!!window.embeddedStations;
  const test=mountChallenge(connected,locateSample);
- let cursor=144;
+ let cursor=144,challengePending=false;
  const url=k=>live?window.localStations[k]+'/':'stations/'+k+'.html';
  const coords=key=>live?url(key):embedded?'Embedded HTML':url(key);
  el('readScope').hidden=!live;
@@ -70,7 +70,7 @@ export function initNetwork({closeNotes,explore,locateSample}){
   if(p){clearTimeout(p.timeout);clearTimeout(p.wait);p.port.close();p.frame.remove();delete pending[k]}
  }
  function remove(key,allCities=false){
-   disconnect(key);delete connected[key];delete error[key];log(key,'Removed');render();
+   challengePending=false;disconnect(key);delete connected[key];delete error[key];log(key,'Removed');render();
    if(allCities)window.atlas?.clearArchive(key);
    window.dispatchEvent(new CustomEvent('drop:withdraw',{detail:key}))
  }
@@ -83,6 +83,7 @@ export function initNetwork({closeNotes,explore,locateSample}){
    const job=pending[key]={frame,port};
    const fail=()=>{
     if(pending[key]!==job)return;
+    if(key==='street'||key==='bay')challengePending=false;
     disconnect(key);error[key]=true;log(key,'No valid response');render();
    };
    if(secure){
@@ -146,6 +147,10 @@ export function initNetwork({closeNotes,explore,locateSample}){
    if(bm!=null)el('bayMark').style.left=bm/3+'%';
    if(preview){el('connectAll').disabled=true;for(const k of keys)el('allow-'+k).disabled=true;el('netExplain').textContent='Open the published investigation to connect the archives.'}
    test.refresh();
+   if(challengePending&&!panel.hidden&&connected.street&&connected.bay){
+    challengePending=false;
+    test.open();
+   }
    const finding=summary(connected);
    renderFinding(el('networkFinding'),peakPairs(connected.street,connected.bay),locateSample);
    el('askEvidence').hidden=!(live&&connected.street&&connected.bay);
@@ -166,10 +171,16 @@ export function initNetwork({closeNotes,explore,locateSample}){
    if(live)window.dispatchEvent(new Event('drop:evidence'))
  }
  function show(open){
-   if(open)closeNotes();
+   if(open)closeNotes();else challengePending=false;
    panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
    if(open){panel.scrollTop=0;render();el('netClose').focus({preventScroll:true})}
  }
+ el('leadChallenge').disabled=preview;
+ el('leadChallenge').onclick=()=>{
+  show(true);
+  challengePending=true;
+  connect('street');connect('bay');render();
+ };
  toggle.onclick=()=>show(panel.hidden);
  if(live&&location.hash.startsWith('#queens='))queueMicrotask(()=>{if(!el('resumeStudy').hidden)show(true)});
  el('netClose').onclick=()=>{show(false);toggle.focus()};

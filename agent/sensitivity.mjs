@@ -48,7 +48,7 @@ export function requestedTest(q){
  return m?{station:m[1].toLowerCase(),sample:Number(m[2])}:null;
 }
 export function runTest(records,{station,sample}){
- if(!stations.includes(station)||!Number.isInteger(sample))return null;
+ if(!completeSeries(records)||!stations.includes(station)||!Number.isInteger(sample))return null;
  const time=records[station]?.points?.[sample-1]?.[0];
  return sensitivity(records.street,records.bay,{station,time});
 }
@@ -56,6 +56,7 @@ export function runTest(records,{station,sample}){
 // Challenge the unmodified public record. Each trial starts from the same two
 // arrays, never from another omission or a coarser teaching view.
 export function auditSamples({street,bay}){
+ if(!completeSeries({street,bay}))return null;
  const base=sensitivity(street,bay);
  if(!base)return null;
  const changed=[],ties=[],total=base.counts.street+base.counts.bay;
@@ -69,11 +70,50 @@ export function auditSamples({street,bay}){
    else if(p.deltaSeconds===0)ties.push(row);
   }
  }
- const conclusion=changed.length?'The order depends on which samples survive.':'No single omission reversed the order.';
- const text=['Original · '+order(base.original)+'.',changed.length+' of '+total+' single omissions reverse the order. '+ties.length+' produce a tie.',
+ const conclusion=changed.length?'Revised conclusion · The order depends on which samples survive. The original lead is not robust to missing data.':'No single omission reversed the order.';
+ const text=['20 Sep 2024 · 08:30–13:30 EDT · Original · '+order(base.original)+'.',changed.length+' of '+total+' single omissions reverse the order. '+ties.length+' produce a tie.',
   ...changed.map(r=>'Remove '+r.station+' '+r.time+' EDT → '+order(r.trial)+'.'),
   conclusion+' The measured values in the original record stay intact. '+sensitivityLimit].join('\n');
  return {total,changed,ties,text,original:base.original};
 }
 export const wantsAudit=q=>/\bchallenge (?:my|the|this|your) conclusion\b|\btest (?:all|every) (?:\d+ )?single[- ](?:sample )?omissions?\b|逐条排除|挑战结论/i.test(q);
 export const auditPrompt='Challenge my conclusion for Queens on 20 Sep 2024. Ask City Records and Water for fresh records. Test every single omission separately. Which readings reverse the order and what remains uncertain? Do not change the scene.';
+
+// The archive includes two summary peaks for 2023, but a full series for
+// just one event. Apply the same boundary at dispatch and at presentation.
+import {dateFits,stations as requestedStations} from './intent.mjs';
+export function experimentScope(question){
+ const q=String(question||'').normalize('NFKC');
+ if(!q.trim()||requestedStations(q).elsewhere||/\b(?:Hong Kong|York(?! City)|Brooklyn|London|Manhattan|Bronx|Jersey|Paris|Boston|Miami|live|tomorrow|today)\b|约克|香港|今天/i.test(q.replace(/New York/ig,'')))return 'outside';
+ if(/2023/.test(q)&&/2024/.test(q)){
+  const remainder=q.replace(/29\s+Sep(?:tember)?\s*,?\s*2023|Sep(?:tember)? 29,? 2023|2023[-/]09[-/]29|2023年9月29日|2023/gi,'');
+  return dateFits(remainder,'2024')?'both':'outside';
+ }
+ if(/2023/.test(q))return dateFits(q,'2023')?'summary':'outside';
+ if(/both (?:dates|events|years)|两年/i.test(q))return 'both';
+ if(/\d:\d\d|\d+[点时]|中午|午前|下午|上午|此前|以前|之后|期间仅|\b(?:before|after|noon|midnight|morning|afternoon|evening|until|between|earlier than|later than|\d+\s*(?:a|p)\.?m\.?)\b/i.test(q))return 'outside';
+ return dateFits(q,'2024')?'series':'outside';
+}
+export function scopeLimit(scope,pairs){
+ if(scope==='outside')return 'Challenge unavailable for that place, date or window. The only full test covers Beach 84th and Inwood, 20 Sep 2024, 08:30–13:30 EDT.';
+ const prior=pairs.find(p=>p.year===2023),main=pairs.find(p=>p.year===2024);
+ const summary='29 Sep 2023 · '+(prior?order(prior)+' (sampled peaks). ':'Two fresh peak summaries were not returned. ')+
+  'Only peak summaries are available. No individual omission test can be made for this event.';
+ return scope==='both'?summary+'\n20 Sep 2024 · '+(main?order(main)+'. ':'Fresh pair unavailable. ')+'Only this event has a full series. Ask to test it separately.':summary;
+}
+const toSeconds=time=>time.split(':').reduce((sum,v)=>sum*60+Number(v),0);
+export function completeSeries({street,bay}){
+ return [street,bay].every((record,i)=>record?.points?.length===(i?51:52)&&valid(record.points)&&
+  record.points.every(([at],j)=>at>='08:30:00'&&at<='13:30:00'&&(!i||toSeconds(at)===30600+j*360)));
+}
+export function timingRisk(records){
+ if(!completeSeries(records))return '';
+ const {original,ties}=sensitivity(records.street,records.bay);
+ const times=records.bay.points.map(([t])=>toSeconds(t));
+ const interval=Math.min(...times.slice(1).map((v,i)=>v-times[i]));
+ const gap=Math.abs(original.deltaSeconds);
+ const tied=stations.filter(id=>ties[id].length>1);
+ if(tied.length)return 'Equal highs at '+tied.map(id=>ties[id].join(' and ')).join(', ')+'. Test which timestamp matters.';
+ if(gap>=interval)return '';
+ return 'Peak gap '+gap+' s · bay samples '+interval+' s apart. What if the '+original.streetTime+' street reading were missing?';
+}

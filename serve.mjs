@@ -16,7 +16,7 @@ function asset(id,path){
  const root='sites/'+id+'/';
  if(publicBundle.test(path)||/^bridge\/(?:action-bridge\.html|agent-manifest\.json|bridge-actions\.js)$/.test(path))return root+path;
  if(runtimePath.test(path))return 'agent/vendor/'+path;
- if(['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs','evidence.mjs','facts.mjs','intent.mjs','sensitivity.mjs','peak-pairs.mjs'].includes(path))return 'agent/'+path;
+ if(['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs','guided.mjs','evidence.mjs','facts.mjs','intent.mjs','sensitivity.mjs','peak-pairs.mjs'].includes(path))return 'agent/'+path;
  if(path==='claim-guard.mjs'||path==='source/claim-guard.mjs')return 'source/claim-guard.mjs';
  if(id==='lab'){
   if(/^open\/v1\/(?:(?:tools|evidence|peaks|omissions)|drainage\/\d{1,3})\.json$/.test(path))return tables+path;

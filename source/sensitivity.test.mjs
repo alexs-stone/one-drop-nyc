@@ -60,3 +60,34 @@ test('replay accepts public settings only, never a question or permissions',()=>
    assert.equal(parseRecipe(bad),null,bad);
  assert.deepEqual(parseRecipe(recipe({},0)),{omission:'',minutes:0});
 });
+
+import {experimentScope,scopeLimit,timingRisk} from '../agent/sensitivity.mjs';
+test('challenges bind event, source, complete ordered series and time span',()=>{
+ const q='Challenge my conclusion for ';
+ for(const date of ['29 Sep 2023','2023-09-29','2023年9月29日']){
+  assert.equal(experimentScope(q+date),'summary');
+  const t=scopeLimit('summary',peakPairs(street,bay));
+  assert.match(t,/Bay first by 805/);assert.doesNotMatch(t,/2024|103|868/);
+ }
+ assert.equal(experimentScope(q+'2023 and 2024'),'both');
+ assert.match(scopeLimit('both',peakPairs(street,bay)),/805 s[\s\S]*76 s/);
+ for(const date of ['2025','2024-09-21','Beach 86th','Hong Kong','before 10:54 EDT','29 Sep 2024'])
+  assert.equal(experimentScope(q+date),'outside',date);
+ assert.equal(experimentScope(auditPrompt),'series');
+ for(const broken of [bay.points.slice(1),bay.points.slice().reverse(),[['08:31:00',1],...bay.points.slice(1)]]){
+  const r={street,bay:{points:broken}};
+  assert.equal(auditSamples(r),null);assert.equal(runTest(r,{station:'street',sample:18}),null);
+  assert.equal(timingRisk(r),'');
+ }
+ assert.match(timingRisk({street,bay}),/76 s.*360 s.*10:28:44/);
+ const shifted=structuredClone(bay);
+ shifted.points[40][1]=2;assert.equal(timingRisk({street,bay:shifted}),'');
+});
+test('omit is an action, never a street address',()=>{
+ assert.equal(experimentScope('On 20 Sep 2024. Omit street sample #18 in a copy.'),'series');
+});
+test('event identity precedes window validation',()=>{
+ assert.equal(experimentScope('2023年9月29日10:00逐条排除'),'summary');
+ for(const q of ['2024年9月20日中午以前逐条排除','Challenge my conclusion before noon on 20 Sep 2024.'])
+  assert.equal(experimentScope(q),'outside');
+});

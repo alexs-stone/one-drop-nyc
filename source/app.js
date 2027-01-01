@@ -1,3 +1,4 @@
+import {compareAt} from './paired.mjs';
 import {mountPlayground} from './playground.mjs';
 import {mountAtlas} from './atlas.js';
 import {normalizeExperiment,nearestInlet} from './experiment.mjs';
@@ -111,7 +112,8 @@ function details(key){
  if(key==='bay')text=head+'<h3>Coastal boundary</h3><p>Inwood reference '+M.forcing[s.minute].toFixed(2)+' m NAVD88. With the selected offset the external stage is '+s.f.level.toFixed(2)+' m.</p><p>Inwood is outside the district. This is an assumed boundary, never a reading at a house.</p>';
  if(key==='pipe')text=head+'<h3>Drainage</h3><p>The pipe illustrates this cell. Only street depth is shown to scale. The bay column is a schematic indicator of downstream pressure. Outlet flow depends on available water, the capacity slider and downstream pressure. It stops if the bay reaches the local water surface.</p><p>Overland flow and the two assumed coastal openings operate separately. The actual pipe route and dimensions are unknown.</p>';
  if(key==='life')text=head+'<h3>Along the curb</h3><p>This is an original illustration of the selected street depth. The dog shifts from walking to paddling between 18.5 and 28.5 cm. At 42 cm two fictional fish join the scene.</p><p>The animation follows the current road and minute. Change the time or rainfall to see the animal respond. The thresholds are artistic choices and do not describe safe depths. Never enter floodwater.</p>';
- if(key==='readings')text=head+'<h3>Why three depths?</h3>'+
+ if(key==='readings')text=head+'<h3>Beach 84th · same scale</h3>'+
+  pairedRulers()+
   '<p><b>56.01 cm · recorded peak</b><br>Highest Beach 84th sensor sample at 10:28:44 EDT on 20 Sep 2024.</p>'+
   '<p><b id="nearbySample"></b><br>The sensor reading closest in time, from the same fixed spot. This timestamp can differ from the slider.</p>'+
   '<p><b>'+cm(h)+' · simulation at '+fmt(s.minute)+'</b><br>Cell '+(node.id+1)+' · '+labels[node.road]+'. This value follows you and your settings. It does not reconstruct the flood.</p>'+
@@ -132,8 +134,21 @@ function details(key){
  if(isInlet)$('objectRead').onclick=()=>{close();$('links').click();const b=$('allow-drain');if(!network.snapshot().active.includes('drain'))b.click()};
 }
 function close(){selectedKey='';$('info').hidden=true}
+function pairedRulers(){
+ const pair=compareAt(O.points,s.minute,s.f.depth[M.sites[0]]);
+ if(!pair)return '<p>No matching sensor series.</p>';
+ const {observedCm,modelCm,time,scaleCm,offsetSeconds:offset}=pair;
+ const diff=Math.abs(offset);
+ const lag=diff?Math.floor(diff/60)+'m '+diff%60+'s '+(offset>0?'later':'earlier'):'at the same time';
+ const gauge=(kind,title,clock,value,decimals)=>'<div class="depthColumn '+kind+'"><b>'+title+'</b><time>'+clock+'</time>'+
+  '<div class="ruler"><i style="height:'+100*value/scaleCm+'%"></i></div><strong>'+value.toFixed(decimals)+' cm</strong></div>';
+ return '<div class="sampleLag">Sensor reading '+lag+' · EDT</div><div id="pairedDepth">'+gauge('measured','Sensor',time,observedCm,2)+
+  '<div class="ticks">'+[scaleCm,scaleCm/2,0].map(t=>'<span>'+t+'</span>').join('')+'</div>'+
+  gauge('simulated','Model',fmt(s.minute),modelCm,1)+'</div>'+
+  '<p>The sensor samples at irregular intervals. The model runs in whole minutes at the same location. Their difference does not measure model error.</p>';
+}
 function observed(){
- const v=stamp.reduce((a,b)=>Math.abs(a[0]-s.minute)<Math.abs(b[0]-s.minute)?a:b);
+ const v=stamp.reduce((a,b)=>Math.abs(a[0]-s.minute)<=Math.abs(b[0]-s.minute)?a:b);
  $('observed').textContent=v[2].toFixed(2)+' cm';
  $('at').textContent=v[1];
  $('modelDepth').textContent=cm(s.f.depth[s.node.id]);
@@ -278,6 +293,7 @@ function update(){
  $('position').textContent='Cell '+(node.id+1)+' · '+node.z.toFixed(2)+' m';
  network.update(minute);
  if(window.dropScene)window.dispatchEvent(new Event('drop:tick'));
+ if(selectedKey==='readings'&&s.node.id!==M.sites[0])close();
  observed();if(selectedKey&&['readings','life','pipe','bay','read','layer0','layer1','layer2','layer3'].includes(selectedKey)){
   const scroll=$('info').scrollTop;details(selectedKey);$('info').scrollTop=scroll;
  }
@@ -367,7 +383,7 @@ $('peak').onclick=()=>{stop();s.minute=frames.reduce((n,f,i)=>f.depth[s.node.id]
 $('motion').onclick=()=>{if(s.motion)stop();s.motion=!s.motion;s.forced=s.motion;sync();update()};
 $('home').onclick=viewer.reset;$('plus').onclick=()=>viewer.zoom(1.35);$('minus').onclick=()=>viewer.zoom(.735);
 $('pan').onclick=()=>pressed($('pan'),viewer.pan());
-$('sample').onclick=()=>{stop();if(selectedKey==='readings')close();else details('readings')};
+$('sample').onclick=()=>{stop();if(selectedKey==='readings')close();else {location(0,false);details('readings')}};
 $('sources').onclick=()=>selectedKey==='notes'?close():details('notes');
 $('close').onclick=close;
 $('reset').onclick=()=>{s.params={...opening};active='';recompute()};

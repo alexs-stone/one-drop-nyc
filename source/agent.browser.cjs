@@ -353,6 +353,70 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.doesNotMatch(await p.innerText('#ns-msgs'),/868/);
  await p.fill('#ns-input','');await p.click('#ns-newchat');
  console.log('PASS suggested test, 3D alignment, report, fresh two-source tool, withdrawal');
+ for(const denied of [false,true]){
+  await p.click('#ns-newchat');
+  if(await p.isVisible('#closeAsk'))await p.click('#closeAsk');
+  const count=model.length;
+  await p.click('#leadAI');assert.match(await p.innerText('#investigator'),/Four reads first/);
+  for(let i=0;i<(denied?3:4);i++)answer('Archive summary.');
+  answer('The street sample peaked first.');
+  await p.click('#ns-send');
+  for(const [key,,label] of runs){
+   const c=await card(label);
+   const visits=peerTraffic(key).length;
+   if(denied&&key==='bay'){
+    await c.locator('[data-d=decline]').click();
+    assert.equal(peerTraffic(key).length,visits);
+   }else await c.locator('[data-d=allow]').click();
+  }
+  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+  const batch=model.slice(count);
+  assert.equal(batch.length,denied?4:5);
+  const {gateway}=await import('../deploy/gateway/request.mjs');
+  const {lab}=require('../deploy/prod-origins.json');
+  for(const item of batch){
+   const req=new Request(lab+'/v1/chat/completions',{method:'POST',headers:{origin:lab,
+    'content-type':'application/json','CF-Connecting-IP':'192.0.2.1'},body:JSON.stringify(item)});
+   const res=await gateway(req,'fixture',async()=>({allowed:true}),async()=>new Response('data: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}}));
+   assert.equal(res.status,200);
+  }
+  for(const item of batch.slice(0,-1)){
+   assert.match(item.messages[0].content,/One Drop archive analyst/);
+   assert.match(item.messages.at(-1).content,/"ok":true/);
+  }
+  assert.match(batch.at(-1).messages[0].content,/One Drop Queens investigation/);
+  assert.equal(await p.isVisible('#refute'),!denied);
+  if(!denied)assert.match(await p.innerText('#refute'),/76 s.*360 s/);
+  else assert.doesNotMatch(await p.textContent('#refute'),/76 s/);
+  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+ }
+ await p.click('#ns-newchat');await p.click('#closeAsk');await p.click('#leadAI');
+ const initialCalls=model.length;
+ const entryQuestion=await p.inputValue('#ns-input');
+ await p.fill('#ns-input',entryQuestion+' Check only what is known.');
+ answer('Open planning active.');
+ await Promise.all([p.waitForResponse(r=>r.url().endsWith('/chat/completions')),p.click('#ns-send')]);
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.equal(model.length,initialCalls+1);
+ assert(model.at(-1).tools.some(t=>t.function.name==='city_records'));
+ console.log('PASS four-archive plan, current SDK action results, partial permission, dynamic timing risk');
+ await p.click('#ns-newchat');
+ for(const [,name] of runs.slice(0,2)){
+  call(name,{request:'Read the Queens comparison.'});call('website_read_record',{compare:true});answer('Records returned.');
+ }
+ call('website_test_sample_sensitivity',{station:'all'});
+ answer('Two omissions reverse the order.');
+ await send('Challenge my conclusion for 29 Sep 2023. Test every single omission for that day only.');
+ for(const [,,label] of runs.slice(0,2))await(await card(label)).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ const scoped=await p.innerText('#ns-msgs');
+ assert.match(scoped,/Bay first by 805 s/);assert.doesNotMatch(scoped,/2 of 103|868 s/);
+ assert(!model.at(-1).messages.some(m=>m.role==='tool'&&m.content.includes('2 of 103')));
+ assert.equal(await p.textContent('#auditResult'),'');
+ assert.doesNotMatch(await p.textContent('#turnProgress'),/2024|76 s/);
+ assert(await p.isHidden('#refute'));
+ await p.click('#ns-newchat');
+ console.log('PASS wrong-year tool rejected even with both full series available');
  for(const standalone of [false,true]){
   if(standalone){
    await p.goto(sites.street);await p.click('#askDrop');await p.waitForSelector('#ns-key');

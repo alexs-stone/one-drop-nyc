@@ -17,6 +17,28 @@ async function check(browser,width){
   gets.push([id,file]);return r.fulfill({path:target,headers:{'Access-Control-Allow-Origin':'*'},contentType:types[path.extname(file).slice(1)]});
  });
  try{
+  await p.goto(lab+'/');
+  await p.waitForSelector('#leadChallenge');
+  await shot('entry');
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+  assert(!gets.some(([id])=>id!=='lab'));
+  await p.click('#leadChallenge');
+  await p.waitForSelector('#missingTest[open]');
+  assert.deepEqual([...new Set(gets.map(([id])=>id))].sort(),['bay','lab','street']);
+  await p.click('#omit-street');
+  assert.match(await p.innerText('#testHeadline'),/Bay first by 868/);
+  assert.equal(await p.evaluate(()=>window.dropAiPermCount?.()||0),0);
+  await p.click('#netClose');
+  await p.evaluate(()=>window.dropScene.set({site:'86th',time:'10:54',reference:true}));
+  await p.click('#sample');
+  assert.equal(await p.evaluate(()=>window.dropScene.read().site),'84th');
+  assert.match(await p.innerText('#pairedDepth'),/10:59:12[\s\S]*52.10 cm[\s\S]*10:54/);
+  assert.match(await p.innerText('#details'),/5m 12s later/);
+  await shot('pair');
+  assert(await p.locator('#pairedDepth').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await p.click('#close');
+  await p.goto('about:blank');
+  gets.length=0;
   await p.goto(lab+'/#playground');await p.waitForSelector('#toolBench[open]');
   assert(!gets.some(([id,f])=>id!=='lab'||f.startsWith('open/')));
   for(const name of ['test_sample_sensitivity','get_flood_evidence','compare_peak_times','compare_drainage_scenario']){
