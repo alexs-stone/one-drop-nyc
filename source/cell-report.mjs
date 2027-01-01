@@ -25,9 +25,18 @@ export function cellReports(){
  let pending,active=0;
  function record(method,args,result){
   if(!pending||method==='read')return result;
-  pending.line='';
+  pending.line=pending.field='';
   if((method==='set'||method==='compare')&&(pending.requested||Number.isInteger(args?.cell))){
    pending.line=cellReport(result,pending.zh);
+   if(pending.line&&method==='set'){
+    const inlet=result.nearestInlet;
+    const nearest=/^CB\d{6}$/.test(inlet?.id)&&Number.isFinite(inlet.metres)&&inlet.metres>=0
+     ? 'Nearest mapped inlet · '+inlet.id+' · '+inlet.metres+' m from '+result.distanceFrom+'\n':'';
+    const c=result.selectedChange;
+    const change=c.onlyDrainChanged&&!c.matchesReferenceExceptDrain
+     ? 'Drainage alone · '+(c.deltaFromPriorCm>0?'+':'')+c.deltaFromPriorCm.toFixed(1)+' cm vs previous settings.\n':'';
+    pending.field=nearest+change;
+   }
   }
   return result;
  }
@@ -40,7 +49,9 @@ export function cellReports(){
    try{
     const result=await run(question,options);
     if(!result||pending!==turn||!turn.line||!current()||options?.signal?.aborted)return result;
-    const text=[result.text,turn.line].filter(Boolean).join('\n\n');
+    const status=result.fieldTrial==='past'?'Earlier trial · the scene has since changed.':'Undo restores the previous scene.';
+    const lines=result.fieldTrial?[turn.line,turn.field+status,result.text]:[result.text,turn.line];
+    const text=lines.filter(Boolean).join('\n\n');
     const last=engine.history.at(-1);
     if(last?.role==='assistant')last.content=text;
     return {...result,text,presentation:null,privateData:null};

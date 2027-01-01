@@ -163,7 +163,7 @@ async function mount(){
    openPanel(true);
    if(!newChat.disabled&&city==='ny')draft(openQuestion);
   };
-  let guided=false,activePlan;
+  let guided=false,activePlan,fieldDraft;
   by('leadAI').onclick=()=>{
    openPanel(true);
    const empty=!input.value.trim();
@@ -184,6 +184,10 @@ async function mount(){
    const value=input.value.trim();
    review.hidden=value.length<42;
    review.textContent=review.hidden?'':value;
+   if(fieldDraft&&value===fieldDraft.question){
+    hint.textContent='Apply one reversible change, then ask Rain and Inlets together. Edit for open planning.';
+    return;
+   }
    hint.textContent=value?(guided&&value===question?'Four reads first · AI compares replies. Edit for open planning.':'Agent picks sources · review before sending'):'Draft only · review before sending';
   }
   const drafts=new Map();
@@ -194,7 +198,11 @@ async function mount(){
   by('turnProgress').before(selection);
   const runTurn=engine.runTurn.bind(engine);
   engine.runTurn=async(q,options)=>{
-   const usePlan=guided&&q===question&&city==='ny'&&!engine.agentRunner;
+   const field=fieldDraft?.question===q?fieldDraft:null;
+   fieldDraft=null;
+   if(field&&(sample!==field||field.applied||city!=='ny'||activeTurnStale||engine.agentRunner||window.dropPeer?.label()))
+    throw Error('The scene or question changed. Reopen the cell to review a new test.');
+   const usePlan=!!field||guided&&q===question&&city==='ny'&&!engine.agentRunner;
    guided=false;
    log.route(usePlan);
    if(!usePlan){
@@ -203,11 +211,16 @@ async function mount(){
     try{return await runTurn(q,options)}finally{selection.hidden=true}
    }
    const previous=engine.agentRunner;
-   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale);
-   try{return await runTurn(q,options)}
+   engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale&&!options?.signal?.aborted,field);
+   try{
+    const result=await runTurn(q,options);
+    // Undo and navigation remain available while the archives answer.
+    // A completed trial is historical if that exact projection is gone.
+    return field&&result?{...result,fieldTrial:sample===field&&field.applied?'current':'past'}:result;
+   }
    finally{activePlan=null;engine.agentRunner=previous}
   };
-  newChat.addEventListener('click',()=>{guided=false});
+  newChat.addEventListener('click',()=>{guided=false;fieldDraft=null});
   const setInput=text=>{
    input.value=text;
    input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -253,16 +266,22 @@ async function mount(){
   newChat.addEventListener('click',clearProjection);
   addEventListener('drop:city',clearProjection);
   input.addEventListener('input',()=>{if(sample&&input.value!==sample.question&&(!newChat.disabled||input.value.trim()))clearProjection()});
-  addEventListener('drop:tick',()=>{if(!sample||city!=='ny')return;
+  // A scene commit emits a clock tick before its change receipt. Recheck
+  // at the end of this synchronous update, after the expected settings change.
+  addEventListener('drop:tick',()=>{if(sample)queueMicrotask(checkProjection)});
+  function checkProjection(){
+   if(!sample||city!=='ny')return;
    const r=scene.read();
    const expected=sample.applied?sample.actual:sample.settings;
    if(r.cell!==sample.cell||r.time!==sample.time||expected&&Object.keys(expected).some(k=>r.settings[k]!==expected[k]))clearProjection();
-  });
+  }
   function loadDraft(){
    if(!window.pendingDraft)return;
+   const wasEmpty=!input.value.trim();
    openPanel(true);draft(window.pendingDraft);
    if(input.value===window.pendingDraft&&window.pendingProjection&&city==='ny'){
     sample={...window.pendingProjection,question:input.value};
+    if(wasEmpty&&!sample.applied){fieldDraft=sample;previewDraft()}
     showProjection(sample,sample.applied?'Applied locally':'Local preview · model only');
     panel.scrollTop=0;
    }
@@ -273,7 +292,7 @@ async function mount(){
   addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the corresponding bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
-  input.addEventListener('input',()=>{guided=false;if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
+  input.addEventListener('input',()=>{guided=false;fieldDraft=null;if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
   const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
   window.dropHasAiPerm=k=>permissions.has(k)||log.state(k)==='ask';
   window.dropAiPermCount=()=>stations.filter(([k])=>window.dropHasAiPerm(k)).length;

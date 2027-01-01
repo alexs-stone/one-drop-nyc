@@ -221,6 +221,13 @@ function intervalFor(q,times){
  if((/\b(?:between|from)\b/i.test(left)&&/\b(?:and|to)\b/i.test(middle))||/至|到|[–—]|(?:\bto\b|-)\s*$/i.test(middle))return {start:true,end:true};
  return null;
 }
+// Quantifiers belong to the readings, not to a second request for all
+// inlet IDs. Word boundaries also keep "each" from matching "Beach".
+function wantsSeries(q){
+ const english=/\b(?:every|each|all|set of|list)\s+(?:(?:the|street|road|bay|recorded|water|depth)[ -]+)*(?:depths?|readings?|measurements?|observations?|values?|samples?)\b|\b(?:depth[ -]values|readings|measurements|observations|samples)\b/i;
+ const chinese=/(?:所有|全部|每条|每个|列出|汇总|有哪些|完整的?)\s*(?:的|已记录的|街道|街面|道路|海湾|水位|街头)*(?:水深|水位|读数|测量|观测|采样)|(?:水深|水位|读数|采样)(?:数据|记录|观测值)?(?:有哪些|集合|清单)|(?:水深|读数)(?:和|及)各自/;
+ return english.test(q)||chinese.test(q);
+}
 function reading(records,q,zh,times,stats,site,dateContext,clockContext=q){
  if(!dateFits(dateContext,'2024'))return unsupported(zh);
  const explicitZones=zones(clockContext);
@@ -256,9 +263,10 @@ function reading(records,q,zh,times,stats,site,dateContext,clockContext=q){
    const gap=Math.abs(seconds(selected[1][0])-seconds(selected[0][0]));
    return [label(id)+' · '+selected.map(x=>x[0]).join(' / ')+' EDT · '+gap+(zh?' 秒':' seconds')];
   }
-  if(!stat&&!stats.length&&dir==='through'&&/every|each|all |set of|values|measurements|readings|observations|所有|每条|各自|汇总|有哪些|列出/i.test(q)){
+  if(!stat&&!stats.length&&dir==='through'&&wantsSeries(q)){
    const rows=points.filter(([time])=>seconds(time)<=first.t);
-   return [label(id)+' · '+rows.length+' '+(zh?'条记录，含截止时间':'samples through cutoff')+'\n'+rows.map(([time,n])=>time+' EDT · '+value(id,n)).join('\n')];
+   const heading=label(id)+' · '+rows.length+' '+(zh?'条记录，含截止时间':'samples through cutoff');
+   return ['\n'+[heading,...rows.map(([time,n])=>time+' EDT · '+value(id,n))].join('\n')+'\n'];
   }
   if(!stat&&!stats.length)return (dir==='both'?['before','after']:[dir]).map(side=>sampleLine(id,points,first.t,side,zh));
   const selected=points.filter(([at])=>{

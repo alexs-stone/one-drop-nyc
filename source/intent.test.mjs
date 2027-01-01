@@ -71,3 +71,29 @@ test('different clocks keep each station separate and do not suppress IDs',()=>{
   assert.doesNotMatch(answer,/10:54:00/);assert.deepEqual(answer.match(/CB\d+/g),data('drain').ids);
  }
 });
+
+test('a single cutoff reading stays singular when the second request is plural',()=>{
+ const records=view('street','drain');
+ for(const q of [
+  'Ask City Records and Infrastructure. What was the last street reading at or before 10:54 EDT on Beach 84th on 20 Sep 2024 and which inlet IDs are mapped?',
+  'Last street reading by 10:54 EDT and list all inlet IDs.',
+  'What was the latest street depth as of 10:54? Identify each inlet ID.',
+  '截至10:54的最后一条街道水深是多少？列出所有排水口编号。',
+  '请列出每个排水口编号，以及截至10:54的街道最后一条读数。'
+ ]){
+  const text=checkedReport(records,q,'');
+  assert.equal(text.match(/\d\d:\d\d:\d\d EDT · [\d.]+ cm/g)?.length,1,q+' '+text.slice(0,160));
+  assert.match(text,/10:45:31 EDT · 54\.31 cm/);
+  assert.deepEqual(text.match(/CB\d+/g),data('drain').ids);
+  assert.doesNotMatch(text,/samples through|含截止时间|10:59:12/);
+ }
+});
+test('asking for every reading preserves all real samples and the exact cutoff',()=>{
+ for(const q of ['List every street water depth by 10:54 EDT and each inlet ID.',
+  'List the set of street readings through 10:54 EDT.',
+  '截至10:54列出街道读数及排水口编号。','截至10:54的街面水深有哪些？','截至10:54汇总街面水深和排水口编号。']){
+  const text=checkedReport(view('street','drain'),q,'');
+  assert.equal(text.match(/\d\d:\d\d:\d\d EDT · [\d.]+ cm/g)?.length,20,q+' '+text.slice(0,150));
+  assert.doesNotMatch(text,/10:59:12/);
+ }
+});

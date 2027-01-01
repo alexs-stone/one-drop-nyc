@@ -4,6 +4,27 @@ import {experimentScope,scopeLimit,timingRisk,requestedTest,runTest,explainTest,
 import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';
 import {advance,canRead,receiptLine} from './progress.mjs';
 import {linkify} from './linkify.mjs';
+// The answer and chat history keep the entire requested series. Collapse
+// only a paragraph with the exact shape of our own dated receipt list.
+function foldSeries(bubble){
+ for(const p of bubble.querySelectorAll(':scope > p')){
+  if(p.querySelector(':not(br)'))continue;
+  const [heading,...rows]=p.innerText.split('\n');
+  const match=heading.match(/^(?:City Records · Beach 84th|Water · Inwood) · (\d+) (samples through cutoff|条记录，含截止时间)$/);
+  if(!match||rows.length<6||rows.length!==Number(match[1])||
+     !rows.every(line=>/^\d\d:\d\d:\d\d EDT · -?\d+(?:\.\d+)? (?:cm|m NAVD88)$/.test(line)))continue;
+  const zh=match[2].startsWith('条');
+  const details=document.createElement('details'),summary=document.createElement('summary');
+  details.className='sampleHistory';
+  summary.textContent=zh?'展开其余 '+(rows.length-1)+' 条较早记录':'Earlier readings ('+(rows.length-1)+')';
+  const earlier=document.createElement('div');
+  earlier.textContent=rows.slice(0,-1).join('\n');
+  details.append(summary,earlier);
+  p.replaceChildren(heading,document.createElement('br'),(zh?'最后一条 · ':'Last · ')+rows.at(-1));
+  p.after(details);
+ }
+}
+
 const ids={city_records:'street',water:'bay',atmosphere:'rain',infrastructure:'drain'};
 const labels=sources;
 const states={plan:'Queued',ask:'Permission',allow:'Reading…',record:'Summarizing…',answer:'Answered',deny:'Declined',fail:'Unavailable',withdraw:'Withdrawn'};
@@ -156,6 +177,7 @@ export function journal(engine,stations,local){
   const last=[...messages.querySelectorAll('.ns-msg.bot:not(.ns-consent):not(.ns-private-note)')].at(-1);
   if(!last||last===messages.firstElementChild||last.dataset.sourcesChecked)return;
   last.dataset.sourcesChecked='true';
+  foldSeries(last);
   const links=stations.length?stations.filter(([id])=>current?.rows[id]?.state==='answer')
    .flatMap(([,url])=>[url,url+'/']):bibliography;
   const verified=new Set(links.map(s=>new URL(s).href));

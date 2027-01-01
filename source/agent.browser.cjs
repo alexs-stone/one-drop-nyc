@@ -264,9 +264,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.click('#closeAsk');if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#here');await p.click('#askField');
  await p.waitForSelector('#localProjection');assert.match(await p.innerText('#localProjection'),/Local preview.*cell/);
  const projected=await state();assert.equal(projected.settings.drain,65);assert.equal(projected.settings.rain,0);
+ // Editing opts out of the fixed trial and must leave the scene unchanged.
+ await p.fill('#ns-input',(await p.inputValue('#ns-input'))+' Read only. Do not apply.');
+ assert(await p.isHidden('#localProjection'));
  call('infrastructure',{request:'Read the inventory.'});answer('Declined.');
  await p.click('#ns-send');const confirmation=await card('Infrastructure');
- assert(await p.isVisible('#localProjection'));assert.match(await p.innerText('#localProjection'),/Local preview/);
+ assert.equal(await p.getAttribute('#turnProgress','data-route'),'agent');
  await confirmation.locator('[data-d=decline]').click();await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
  await p.fill('#ns-input','A different question');assert(!await p.isVisible('#localProjection'));
  await p.fill('#ns-input','');await p.click('#closeAsk');if(await p.isHidden('#caseExtra'))await p.click('#caseMore');await p.click('#here');
@@ -280,6 +283,58 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.click('#ns-newchat');await p.click('#links');await p.click('#removeAll');
  await p.click('#netClose');await p.click('#askDrop');
  assert.equal(await p.locator('#permissions button').count(),0);
+ // A stale draft must neither apply a change nor fall back to open planning.
+ await p.fill('#ns-input','');await p.click('#closeAsk');await p.click('#here');await p.click('#askField');
+ const oldCount=model.length;
+ await p.evaluate(()=>window.dropScene.set({cell:83,time:'11:04'}));
+ await p.click('#ns-send');
+ await p.getByText(/scene or question changed/).last().waitFor();
+ assert.equal(model.length,oldCount);assert.equal((await state()).cell,83);
+ assert.equal((await state()).settings.drain,65);
+ // The field guide must apply a single reversible change and ask both
+ // permissions before paying for any model planning or synthesis.
+ for(const mode of ['storm','current','declined','undo-pending']){
+  await p.click('#ns-newchat');await p.fill('#ns-input','');await p.click('#closeAsk');
+  const scene=await p.evaluate(wet=>window.dropScene.set({cell:82,time:'10:54',rain:wet?70:0,tide:0,shift:0,drain:65,soak:15,gate:true}),mode==='current');
+  const n=model.length,visits=peerTraffic('drain').length;
+  await p.click('#here');await p.click('#askField');
+  assert.match(await p.innerText('#investigator'),/one reversible change/);
+  assert.equal((await state()).settings.drain,65);
+  answer('Rain record reviewed.');
+  if(mode!=='declined'){answer('Inventory reviewed.');answer('The records cannot prove a blockage.')}
+  await p.click('#ns-send');
+  const rain=await card('Atmosphere');
+  assert.equal(model.length,n);assert.equal(visits,peerTraffic('drain').length);
+  assert.equal(await p.getAttribute('#turnProgress','data-route'),'guided');
+  const changed=await state();
+  assert.equal(changed.settings.drain,30);assert.equal(changed.settings.rain,mode==='current'?70:85);
+  assert.match(await p.innerText('#localProjection'),/Applied locally/);
+  if(mode==='undo-pending')await p.evaluate(()=>window.dropScene.undo());
+  await rain.locator('[data-d=allow]').click();
+  const inlet=await card('Infrastructure');
+  await inlet.locator(mode==='declined'?'[data-d=decline]':'[data-d=allow]').click();
+  await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+  const text=await bubble.innerText();
+  assert.equal(model.length-n,mode==='declined'?1:3,text);
+  assert.match(text,/Model only · Cell 82.*10:54/);assert.match(text,/CB405791.*98.2 m/);
+  if(mode==='undo-pending'){
+   assert.match(text,/Earlier trial/);assert.doesNotMatch(text,/Undo restores/);
+  }else assert.match(text,/Undo restores/);
+  if(mode==='declined'){
+   assert.equal(visits,peerTraffic('drain').length);assert.match(text,/unavailable.*Infrastructure/i);
+   assert.doesNotMatch(text,/10 mapped inlets|[Ii]nventory reviewed/);
+  }else{
+   assert.match(text,/blockage|inlets/i);assert.equal(await bubble.locator('a').count(),2);
+   if(mode==='current')assert.match(text,/Drainage alone/);
+   else assert.match(text,/0.0 cm.*44.2 cm.*44.4 cm.*\+0.2 cm/);
+  }
+  if(mode!=='undo-pending')await p.click('#undoDrop');
+  const restored=await state();
+  for(const key of ['cell','time','depthCm','settings'])assert.deepEqual(restored[key],scene[key]);
+ }
+ await p.click('#ns-newchat');await p.click('#links');await p.click('#removeAll');
+ await p.click('#netClose');await p.click('#askDrop');
+ console.log('PASS guided field trial, zero planning calls, two permissions, same-cell settings, denial and single undo');
  const beforeCancel=peerTraffic('bay').length;
  call('water',{request:'Read Water.'});answer('Stale response that must be discarded');
  await p.fill('#ns-input','Ask Water.');await p.click('#ns-send');await card('Water');
@@ -445,6 +500,22 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await questionFlow([3],'10 inlets are mapped.');
  assert.equal(await p.textContent('#evidenceFollow'),'');
  await p.click('#ns-newchat');
+ const combo='What was the last street reading at or before 10:54 EDT on Beach 84th on 20 Sep 2024 and which inlet IDs are mapped?';
+ for(const all of [false,true]){
+  await p.fill('#ns-input',all?combo.replace('the last street reading','every street reading'):combo);
+  const text=await questionFlow([0,3],'Invented reading of 99.99 cm.');
+  assert.match(text,/10:45:31 EDT · 54\.31 cm/);assert.doesNotMatch(text,/08:33:17|99\.99/);
+  assert.equal(text.match(/CB\d{6}/g)?.length,10);
+  const toggle=bubble.locator('.sampleHistory summary');
+  assert.equal(await toggle.count(),all?1:0);
+  if(all){
+   await toggle.click();
+   assert.equal((await bubble.innerText()).match(/\d\d:\d\d:\d\d EDT · [\d.]+ cm/g).length,20);
+   await toggle.click();assert.doesNotMatch(await bubble.innerText(),/08:33:17/);
+  }
+  await p.click('#ns-newchat');
+ }
+ console.log('PASS one cutoff answer plus ten IDs, full series on demand');
  await p.fill('#ns-input','Omit street sample #18 and bay sample #21 together. Does the peak order change?');
  assert.match(await questionFlow([0,1],'Bay first by 868 seconds.'),/Bay first by 1228 s/);
  await p.click('#ns-newchat');
