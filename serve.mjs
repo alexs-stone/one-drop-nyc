@@ -17,7 +17,7 @@ function asset(id,path){
  if(path==='claim-guard.mjs'||path==='source/claim-guard.mjs')return 'source/claim-guard.mjs';
  if(id==='lab'){
   if(path==='site-actions.js')return 'agent/'+path;
-  if(['scenario.mjs','delta.mjs'].includes(path))return 'source/'+path;
+  if(['scenario.mjs','delta.mjs','cell-report.mjs'].includes(path))return 'source/'+path;
   if(path==='Field-Atlas.html')return path;
   if(path==='trial'||path==='trial.html')return 'trial/index.html';
  }else{

@@ -1,4 +1,7 @@
 import {stations,views,limits} from './scenario.mjs';
+import {cellReports} from './cell-report.mjs';
+const reports=cellReports();
+export const bindCellReports=reports.bind;
 const units={rain:'Peak intensity in mm/h',tide:'Bay offset in cm',soak:'Rain absorbed in percent',drain:'Drain capacity in percent',shift:'Rain peak shift in minutes from 10:30, positive means later'};
 const props={
  time:{type:'string',description:'HH:MM in New York EDT, from 08:30 through 13:30.'},
@@ -14,5 +17,10 @@ export function registerActions(registry){
   ['set_scene','set','write','Only when explicitly asked, pause and move the visible 3D scene, time or settings. Unspecified fields stay unchanged. Reversible with Undo.',props],
   ['undo_scene','undo','write','Only if the visitor asks to undo, restore the previous scene settings, time and view.',{}]
  ])registry.register({name,effect,description,inputSchema:{type:'object',properties,additionalProperties:false},
-  execute:args=>window.dropTurnCityStale?.()?{ok:false,reason:'City changed while the turn was in progress.'}:window.atlas&&window.atlas.city!=='ny'?(method==='read'?window.atlas.snapshot():{ok:false,reason:'Only New York has a simulation.'}):window.dropScene?.[method](args)??{ok:false,reason:'The simulation is not available.'}});
+  execute:args=>{
+   if(window.dropTurnCityStale?.())return {ok:false,reason:'City changed while the turn was in progress.'};
+   if(window.atlas&&window.atlas.city!=='ny')return method==='read'?window.atlas.snapshot():{ok:false,reason:'Only New York has a simulation.'};
+   const result=window.dropScene?.[method](args)??{ok:false,reason:'The simulation is not available.'};
+   return reports.record(method,args,result);
+  }});
 }

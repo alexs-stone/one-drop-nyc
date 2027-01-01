@@ -247,6 +247,8 @@ async function mount(){
   // The official runtime appends history before it finishes painting a turn.
   // Discard that history *after* the UI goes idle, before accepting more input.
   window.dropTurnCityStale=()=>activeTurnStale;
+  const {bindCellReports}=await import('./site-actions.js');
+  bindCellReports(engine,()=>city==='ny'&&!activeTurnStale);
   wireDiscovery?.(engine,id=>!activeTurnStale&&permissions.has(id)&&log.canRead(id));
   function resetConversation(){
    engine.consent.clear();
