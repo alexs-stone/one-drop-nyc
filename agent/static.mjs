@@ -15,13 +15,16 @@ const code=['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs'
 // files. Only their static shell, manifest and adapter may be reused briefly.
 // The generated sources and the vendor tree stay unchanged.
 const frameCache='private, max-age=60, must-revalidate';
+function recordIntegrity(path){
+ return 'sha256-'+createHash('sha256').update(readFileSync(path)).digest('base64');
+}
 function packArchive(out,write){
  const page=read(out+'bridge/action-bridge.html');
  const tag='<script type="module" src="../runtime/action-bridge.js"></script>';
  const manifest=JSON.parse(read(out+'bridge/agent-manifest.json'));
  if(manifest.actions?.module!=='./bridge-actions.js'||manifest.actions.version!==1||
     manifest.actions.modules||manifest.actions.catalog)throw Error('Unexpected bridge module');
- const adapter=buildSync({entryPoints:[out+'bridge/bridge-actions.js'],bundle:true,format:'esm',
+ const adapter=buildSync({define:{ONE_DROP_RECORD_INTEGRITY:JSON.stringify(recordIntegrity(out+'record.json'))},entryPoints:[out+'bridge/bridge-actions.js'],bundle:true,format:'esm',
   target:'es2022',write:false,minify:true}).outputFiles[0].text;
  write('bridge/bridge-actions.js',adapter);
  // Resolve just the archive's own static manifest and adapter at build time.
@@ -61,7 +64,7 @@ function headers(home,network,frameHash,preview){
  const rules=['/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff',
   ...discover.map(p=>'/'+p+'\n  Access-Control-Allow-Origin: *\n  Cache-Control: '+(!home&&p.startsWith('bridge/')?frameCache:'no-cache')+
    (p==='agent-manifest.json'&&preview?'\n  Access-Control-Expose-Headers: X-One-Drop-Sample\n  X-One-Drop-Sample: '+preview:'')),
-  '/record.json\n  Cache-Control: no-store',
+  '/record.json\n  Cache-Control: no-store'+(home?'':'\n  Access-Control-Allow-Origin: '+reader),
   '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
   '/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src \'none\'; script-src blob:; connect-src \'none\'; worker-src \'none\''];
  if(home)rules.push('/open/v1/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: no-cache');
@@ -105,7 +108,7 @@ for(const [id,origin] of Object.entries(origins)){
    define:{ONE_DROP_DISCOVERY_SITES:JSON.stringify(JSON.stringify(Object.entries(sites).map(([id,origin])=>{
     const network=JSON.parse(read('build/https/'+id+'/agent-manifest.json')).networks[0];
     if(network.hocon!=='./'+network.name+'.network.json'||!/^\w+$/.test(network.name))throw Error('Unexpected archive configuration');
-    return {id,origin,name:network.name,preview:bulletin(id)};
+    return {id,origin,name:network.name,preview:bulletin(id),integrity:recordIntegrity('build/https/'+id+'/record.json')};
    })))}
   }:{entryPoints:['agent/vendor/runtime/'+entry+'.js']};
   buildSync({...config,outfile:out+'runtime/'+entry+'.js',

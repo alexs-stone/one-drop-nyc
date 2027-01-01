@@ -1,7 +1,12 @@
 // Only the production investigator's bundled module uses this local fetch binding.
 // The host page, standalone archives and the upstream source tree are untouched.
 // The runtime still reads, validates and consumes the actual three Responses.
+import {recordTransfers,transferKey} from './transfer.mjs';
+
 export function discoveryTransport(sites, send, Bridge) {
+  const transfers=recordTransfers(send);
+  const standby=new Set();
+  const parallel=new Set();
   const peers = new Map(sites.map(site => [new URL(site.origin).host, site]));
   const active = new Map();
   const readers = new Map();
@@ -13,8 +18,9 @@ export function discoveryTransport(sites, send, Bridge) {
   const metadataRetries = new Set();
   const registrations = new Map();
 
-  function frame(site) {
-    const client = new Bridge(site.origin + '/bridge/action-bridge.html', site.name);
+  function frame(site, alternate=standby.has(site.id)) {
+    const path='/bridge/action-bridge.html'+(alternate?'?standby=1':'');
+    const client = new Bridge(site.origin + path, site.name);
     const lifetime = new AbortController();
     return {
       client,
@@ -80,11 +86,12 @@ export function discoveryTransport(sites, send, Bridge) {
   }
   function cancel(event) {
     const id = event.type === 'drop:withdraw' ? event.detail : event.type === 'drop:case-remove' ? event.detail.key : null;
+    transfers.clear(id);
     for(const key of prepared.keys())if(!id||key===id)discard(key);
     for (const [controller,key] of readers) if (!id || key===id) controller.abort();
     for (const job of active.values()) if (!id || job.site.id === id) stop(job, false);
   }
-  function bind(engine, approved, lifecycle = window, preview, onRecover) {
+  function bind(engine, approved, lifecycle = window, preview, onRecover, allowTransfer) {
     let turn;
     engine.trace.addEventListener('event', ({detail: span}) => {
       if (span.kind === 'run' && (span.phase === 'start' || span.phase === 'end')) {
@@ -92,6 +99,9 @@ export function discoveryTransport(sites, send, Bridge) {
         run=span.phase==='start'?span.id:null;
         recovered = new Set();
         metadataRetries.clear();
+        transfers.clear();
+        parallel.clear();
+        standby.clear();
         for(const key of prepared.keys())discard(key);
         for (const controller of readers.keys()) controller.abort();
         for (const job of active.values()) if (span.phase === 'start' || job.turn === span.id) stop(job, false);
@@ -101,7 +111,7 @@ export function discoveryTransport(sites, send, Bridge) {
           // closure, never mutate the entry held by a previously prepared plan.
           for(const [ref,owned] of registrations){
             if(engine.actions.entries.get(ref)!==owned.entry){registrations.delete(ref);continue}
-            owned.entry={...owned.entry,execute:reader(owned.site,approved,onRecover)};
+            owned.entry={...owned.entry,execute:reader(owned.site,approved,onRecover,owned.supportsTransfer)};
             engine.actions.entries.set(ref,owned.entry);
           }
         }
@@ -118,7 +128,7 @@ export function discoveryTransport(sites, send, Bridge) {
           stop(prior, false);
         }
       } else if (span.phase === 'start' && approved(site.id)) {
-        active.set(site.origin, {site, turn, registry:engine.actions, preview, onRecover, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
+        active.set(site.origin, {site, turn, registry:engine.actions, preview, onRecover, allowTransfer, spans: new Set([span.id]), approved, controller: new AbortController(), pending: new Map()});
       } else if (span.phase === 'end' && prior?.spans.delete(span.id) && !prior.spans.size) {
         stop(prior);
       }
@@ -153,7 +163,10 @@ export function discoveryTransport(sites, send, Bridge) {
       // A slow connection may be about to finish. Race only the empty
       // handshakes. Neither frame gets a request until the loser is disposed.
       const first = ready.then(() => primary);
-      const slow = new Promise(resolve => {timer=setTimeout(resolve,4500)});
+      // The approved four-site guide can spend a few seconds on a slow
+      // catalog before the remaining read/analysis budget disappears.
+      const separate=operation==='catalog'&&parallel.has(site.id);
+      const slow = new Promise(resolve => {timer=setTimeout(resolve,separate?2750:4500)});
       try {
         if (await Promise.race([first.catch(() => null),slow])) return;
         check();
@@ -161,7 +174,10 @@ export function discoveryTransport(sites, send, Bridge) {
         budget.add(site.id);
         onRecover?.(site.id, operation, turn);
         check();
-        spare = frame(site);
+        // A second navigation to the exact same URL can queue behind the
+        // stalled first request. Use a separate cache key for the empty
+        // standby catalog, then reuse only the winning shell for execution.
+        spare = frame(site,separate);
         const other = connect(spare, false, 10000).then(() => spare);
         try {
           owner = await Promise.any([first,other]);
@@ -169,6 +185,8 @@ export function discoveryTransport(sites, send, Bridge) {
           throw e.errors?.[1] ?? e;
         }
         (owner === primary ? spare : primary).close();
+        check();
+        if(separate&&owner===spare)standby.add(site.id);
       } finally {clearTimeout(timer)}
     }
 
@@ -199,7 +217,7 @@ export function discoveryTransport(sites, send, Bridge) {
     }
   }
 
-  function reader(site, approved, onRecover) {
+  function reader(site, approved, onRecover, supportsTransfer) {
     const generation = recovered;
     return async (args,{requestId,signal,slyData})=>{
       if(!run || generation!==recovered || signal?.aborted || !approved(site.id))
@@ -208,7 +226,16 @@ export function discoveryTransport(sites, send, Bridge) {
       readers.set(controller,site.id);
       try{
         const cancel=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
-        return await exchange(site,approved,cancel,'execute',onRecover,{name:'read_record',args,requestId,slyData:slyData||{}});
+        const data={...slyData};
+        delete data[transferKey];
+        if(parallel.has(site.id)){
+          if(!supportsTransfer||Object.keys(args).length)throw Error('Archive transfer not supported.');
+          const text=await transfers.take(site,run,cancel);
+          if(!text||generation!==recovered||cancel.aborted||!approved(site.id))
+            throw Error('Archive transfer expired.');
+          data[transferKey]=text;
+        }
+        return await exchange(site,approved,cancel,'execute',onRecover,{name:'read_record',args,requestId,slyData:data});
       }finally{readers.delete(controller)}
     };
   }
@@ -263,6 +290,10 @@ export function discoveryTransport(sites, send, Bridge) {
     const options = {credentials:'omit', redirect:'error', signal:job.controller.signal};
     if (u.pathname === '/agent-manifest.json' && !job.started) {
       job.started = true;
+      if(Bridge&&job.registry&&job.turn&&job.turn===run&&job.site.integrity&&job.allowTransfer?.(job.site.id)){
+        transfers.begin(job.site,run);
+        parallel.add(job.site.id);
+      }
       const manifest = metadata(job,input,options);
       for (const file of [network, '/links.json']) {
         const task = metadata(job,u.origin + file, file === network ? options : {...options,cache:'no-store'});
@@ -307,9 +338,10 @@ export function discoveryTransport(sites, send, Bridge) {
             throw Error('Unexpected archive catalog.');
           // The bridge itself filters callerOrigins before sending the catalog
           // and checks it again when executing. The wire format omits that list.
-          const ref=registry.register(scope,definition,reader(job.site,job.approved,job.onRecover));
+          const supportsTransfer=definition.slyData?.reads?.includes(transferKey)===true;
+          const ref=registry.register(scope,definition,reader(job.site,job.approved,job.onRecover,supportsTransfer));
           const entry=registry.entries?.get(ref);
-          if(entry)registrations.set(ref,{entry,site:job.site});
+          if(entry)registrations.set(ref,{entry,site:job.site,supportsTransfer});
           // Reuse the SDK's successful load for this exact origin and network.
           (registry.remoteLoads??=new Map()).set(key,Promise.resolve());
           registry.onChange?.();

@@ -535,7 +535,8 @@ async function sampleCheck(browser,mode){
  const p=await browser.newPage({viewport:{width:1280,height:860},reducedMotion:'reduce',serviceWorkers:'block'});
  const row={mode,errors:[],passed:false};output.runs.push(row);
  const grants=new Set(),reads=[],visits=[],calls=[];
- let rainFrames=0;
+ let rainFrames=0,metadataReady=false;
+ const frames=[];
  let resume;const hold=new Promise(resolve=>{resume=resolve});
  const response=content=>new Response('data: '+JSON.stringify({choices:[{index:0,delta:{content},finish_reason:null}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
  p.setDefaultTimeout(12000);
@@ -560,13 +561,20 @@ async function sampleCheck(browser,mode){
    if(mode==='slow-discovery'&&id==='rain'){
     // Three delayed files coincide with the initial handshake deadline.
     // The replacement must not starve the metadata, or send a second read.
-    if(configuration.test(u.pathname))await pause(6400);
+    if(configuration.test(u.pathname)){await pause(6400);metadataReady=true}
+    if(u.pathname==='/bridge/action-bridge.html')frames.push(u.search);
     if(u.pathname==='/bridge/action-bridge.html'&&++rainFrames===1){
      await pause(7800);
      return r.abort().catch(()=>{});
     }
    }
-   if(u.pathname==='/record.json'){reads.push(id);await hold}
+   if(u.pathname==='/record.json'){
+    assert.equal(req.frame(),p.mainFrame());
+    assert.equal(req.headers().origin,lab);
+    assert(!req.headers().cookie&&!req.headers().referer);
+    if(mode==='slow-discovery'&&id==='rain')assert(!metadataReady);
+    reads.push(id);await hold;
+   }
    if(mode==='stale'&&id==='street'&&u.pathname==='/agent-manifest.json')
     return r.fulfill({json:JSON.parse(read(id,'agent-manifest.json')),headers:{'Access-Control-Allow-Origin':'*',
      'Access-Control-Expose-Headers':'X-One-Drop-Sample','X-One-Drop-Sample':'2023 | wrong data 99.99 cm'}});
@@ -580,6 +588,7 @@ async function sampleCheck(browser,mode){
    const card=p.locator('.ns-consent:has([data-d=allow])').first();
    const id=hosts[(await card.locator('.ns-consent-sub').innerText()).split(' ')[0]];
    assert(id&&!grants.has(id));
+   assert.match(await card.locator('.ns-consent-req').innerText(),/download this public record while connecting/);
    const grant=!(mode==='denied'&&id==='bay');
    if(grant)grants.add(id);
    await card.locator(grant?'[data-d=allow]':'[data-d=decline]').click();
@@ -590,10 +599,14 @@ async function sampleCheck(browser,mode){
   while(reads.length<grants.size&&Date.now()<deadline)await pause(50);
   assert.equal(reads.length,grants.size);
   if(mode==='slow-discovery'){
+   // The transfer now starts before either the catalog or metadata completes.
+   while(rainFrames<3&&Date.now()<deadline)await pause(50);
    assert.equal(rainFrames,3);
+   assert.deepEqual(frames,['','?standby=1','?standby=1']);
    assert.equal(reads.filter(id=>id==='rain').length,1);
    assert.match(await p.textContent('#turnProgress [data-archive=rain]'),/after retry/);
   }
+  if(mode!=='stale'&&mode!=='denied')await sample.nth(1).waitFor();
   const displayed=(await sample.allTextContents()).join(' ');
   assert.equal(displayed.includes('56.01 cm'),mode!=='stale');
   assert.equal(displayed.includes('1.57886 m NAVD88'),mode!=='denied');
@@ -643,6 +656,110 @@ async function sampleCheck(browser,mode){
   }else assert(!visits.includes('bay'));
   assert.deepEqual(row.errors,[]);row.passed=true;console.log('PASS archive preview',mode);
  }finally{resume();await p.close()}
+}
+
+// Repeat a cold guide on the local Pages artifacts. The delays approximate
+// one historical trace. This measures the scheduling change, not live latency.
+async function guideCheck(browser,mode){
+ const {checkAnswer}=await import('./four-evidence.mjs');
+ const {gateway}=await import('../deploy/gateway/request.mjs');
+ const profile=mode==='latency';
+ const p=await browser.newPage({serviceWorkers:'block',reducedMotion:'reduce'});
+ const row={mode,passed:false,grants:{},reads:{},bridges:{},calls:{},errors:[]};
+ output.runs.push(row);
+ const labels={'City Records':'street',Water:'bay',Atmosphere:'rain',Infrastructure:'drain'};
+ // Metadata, first shell, spare shell, file and model times, in ms.
+ const delays={street:[5150,4050,4200,3390,6820],rain:[2900,2990,3200,5050,6120],
+  bay:[3740,9550,5040,2780,6200],drain:[4860,3980,4100,5820,4440]};
+ let began;
+ const now=()=>Date.now()-began,held=Promise.withResolvers();
+ p.setDefaultTimeout(26000);
+ p.on('pageerror',e=>row.errors.push(e.message.slice(0,120)));
+ await p.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url()),id=hosts[url.host];
+  try{
+   assert(id&&origins[id]===url.origin);
+   if(req.method()==='POST'){
+    assert.equal(url.href,lab+'/v1/chat/completions');
+    const body=req.postDataJSON(),role=body.messages[0].content;
+    const key=labels[/^You are the (.*?) archivist\./.exec(role)?.[1]];
+    assert(key&&!row.calls[key]&&row.reads[key]?.end);
+    assert(!/dropRecordV1|\\?"points\\?":/.test(req.postData()));
+    const call=row.calls[key]={at:now()};
+    if(profile)await pause(delays[key][4]);
+    const reply=await gateway(new Request(url,{method:'POST',headers:{origin:lab,'content-type':'application/json','CF-Connecting-IP':'192.0.2.1'},body:req.postData()}),
+     'fixture',async()=>({allowed:true}),async()=>new Response('data: '+JSON.stringify({choices:[{index:0,delta:{content:'Verified.\nNEXT=timing'},finish_reason:null}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}}));
+    assert.equal(reply.status,200);call.end=now();
+    return route.fulfill({status:200,headers:Object.fromEntries(reply.headers),body:await reply.text()});
+   }
+   assert.equal(req.method(),'GET');
+   if(id!=='lab'){
+    assert(Object.hasOwn(row.grants,id),'unapproved '+id);
+    const [meta,primary,backup,transfer]=delays[id];
+    if(profile&&configuration.test(url.pathname))await pause(meta);
+    if(url.pathname==='/bridge/action-bridge.html'){
+     const frames=row.bridges[id]??=[];
+     const frame={at:now(),standby:url.search==='?standby=1'};
+     frames.push(frame);
+     // With routing enabled Chrome disables HTTP caching. Represent a warm
+     // execution shell explicitly after a successful navigation.
+     if(profile)await pause(frames.some(f=>f.end)?6:frames.length===1?primary:backup);
+     frame.end=now();
+    }
+    if(url.pathname==='/record.json'){
+     assert(!row.reads[id],'one GET per archive');
+     const item=row.reads[id]={at:now(),inLab:req.frame()===p.mainFrame()};
+     if(profile)await pause(transfer);
+     if(mode==='aborted'&&id==='bay')await held.promise;
+     item.end=now();
+     if(mode==='mismatch'&&id==='bay'){
+      return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':lab},
+       contentType:'application/json',body:read(id,'record.json')+' '});
+     }
+    }
+   }
+   return staticFile(route,id,url);
+  }catch(e){row.errors.push(e.message.slice(0,100));return route.abort().catch(()=>{})}
+ });
+ try{
+  await p.goto(lab+'/');await p.click('#leadAI');began=Date.now();await p.click('#ns-send');
+  for(let n=0;n<4;n++){
+   const card=p.locator('.ns-consent:has([data-d=allow])').first();
+   const id=hosts[(await card.locator('.ns-consent-sub').innerText()).split(' ')[0]];
+   assert(sites[id]&&!Object.hasOwn(row.grants,id));
+   row.grants[id]=now();await card.locator('[data-d=allow]').click();
+  }
+  if(mode==='aborted'){
+   await p.waitForFunction(()=>document.querySelectorAll('#turnProgress [data-state="answer"]').length===3);
+   await Promise.all([p.waitForEvent('load'),p.getByRole('button',{name:'Withdraw Bay'}).click()]);
+   held.resolve();
+   await p.click('#leadAI');
+   assert.equal(await p.locator('#permissions button').count(),0);
+  }
+  await p.waitForSelector('#ns-newchat:enabled',{state:'attached'});
+  row.elapsedMs=now();
+  const answer=await p.locator('#ns-msgs').textContent();
+  assert.deepEqual(row.errors,[]);
+  if(profile){
+   const facts=checkAnswer(await p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last().innerText());
+   assert(Object.values(facts).every(Boolean));
+   assert.equal(Object.keys(row.calls).length,4);
+   assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),4);
+   assert.equal(await p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last().locator('a').count(),4);
+  }else{
+   assert.equal(Object.keys(row.calls).length,3);assert(!row.calls.bay);
+   assert(!(await p.evaluate(()=>window.dropScene.archives().active.includes('bay'))));
+   assert.doesNotMatch(answer||'',/1\.57886|76 seconds/);
+  }
+  for(const id of Object.keys(sites)){
+   const file=row.reads[id],frames=row.bridges[id];
+   assert(file&&frames?.length&&file.at>=row.grants[id]);
+   assert(file.inLab);
+   if(profile)assert(file.at<frames[0].end&&file.end>frames[0].at);
+   if(row.calls[id])assert(row.calls[id].at>=file.end);
+  }
+  row.passed=true;console.log('PASS guide',mode,row.elapsedMs);
+ }finally{held.resolve();await p.close()}
 }
 
 async function firstVisit(browser){
@@ -725,6 +842,11 @@ async function firstVisit(browser){
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
  try{
+  if(process.argv.includes('--guide-check')){
+   assert(!published&&!replay);
+   for(const mode of ['latency','mismatch','aborted'])await guideCheck(browser,mode);
+   return;
+  }
   if(process.argv.includes('--sample-check')){
    assert(!published&&!replay);
    for(const mode of ['accepted','denied','stale','slow-discovery'])await sampleCheck(browser,mode);

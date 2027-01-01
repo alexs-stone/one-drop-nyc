@@ -163,7 +163,7 @@ async function mount(){
    openPanel(true);
    if(!newChat.disabled&&city==='ny')draft(openQuestion);
   };
-  let guided=false,activePlan,fieldDraft;
+  let guided=false,activePlan,fieldDraft,guideTransfers;
   by('leadAI').onclick=()=>{
    openPanel(true);
    const empty=!input.value.trim();
@@ -216,6 +216,9 @@ async function mount(){
     try{return await runTurn(q,options)}finally{selection.hidden=true}
    }
    const previous=engine.agentRunner;
+   // Only the unedited guide requests an early file transfer. A remembered
+   // SDK permission alone does not opt into this different timing.
+   guideTransfers=!field&&!lookup&&wireDiscovery?new Set():null;
    engine.agentRunner=activePlan=guidedRunner(window.localStations,log,()=>city==='ny'&&!activeTurnStale&&!options?.signal?.aborted,field,lookup);
    try{
     const result=await runTurn(q,options);
@@ -223,7 +226,7 @@ async function mount(){
     // A completed trial is historical if that exact projection is gone.
     return field&&result?{...result,fieldTrial:sample===field&&field.applied?'current':'past'}:result;
    }
-   finally{activePlan=null;engine.agentRunner=previous}
+   finally{guideTransfers=null;activePlan=null;engine.agentRunner=previous}
   };
   newChat.addEventListener('click',()=>{guided=false;fieldDraft=null});
   const setInput=text=>{
@@ -309,7 +312,8 @@ async function mount(){
   wireDiscovery?.(engine,id=>!activeTurnStale&&permissions.has(id)&&log.canRead(id),window,(id,sample,turn)=>{
    if(city==='ny'&&!activeTurnStale&&engine.agentRunner===activePlan&&activePlan&&permissions.has(id))
     log.preview(id,sample,turn);
-  },(id,stage,turn)=>{if(!activeTurnStale&&permissions.has(id))log.recover(id,turn)});
+  },(id,stage,turn)=>{if(!activeTurnStale&&permissions.has(id))log.recover(id,turn)},
+   id=>city==='ny'&&engine.agentRunner===activePlan&&guideTransfers?.delete(id));
   function resetConversation(){
    engine.consent.clear();
    permissions.clear();render();syncPerms();
@@ -559,10 +563,13 @@ async function mount(){
    const decision=ask(info);
    panel.querySelector('[data-ns-slot=chat]')?.scrollIntoView({block:'nearest'});
    const line=[...panel.querySelectorAll('.ns-consent-req')].at(-1);
-   if(line&&info.requestText)line.textContent=info.requestText;
+   const offer=line&&info.requestText&&guideTransfers;
+   if(line&&info.requestText)line.textContent=info.requestText+(offer?
+    ' Allow to download this public record while connecting. Only verified replies will be used.':'');
    const value=await decision;
    if(activeTurnStale){log.step('deny',id);return 'decline'}
    if(value==='allow'||value==='always'){
+    if(offer&&offer===guideTransfers)offer.add(id);
     log.step('allow',id);permissions.set(id,value);render();syncPerms();note(id,'Approved · awaiting a record');
    }else{log.step('deny',id);note(id,'Declined · no new record requested');syncPerms()}
    return value;
@@ -583,7 +590,7 @@ async function mount(){
     if(e.ports.length===1){try{e.ports[0].postMessage(false);e.ports[0].close()}catch{}}
     return;
    }
-   const bridge=[...document.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source&&f.src===e.origin+'/bridge/action-bridge.html');
+   const bridge=[...document.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source&&[e.origin+'/bridge/action-bridge.html',e.origin+'/bridge/action-bridge.html?standby=1'].includes(f.src));
    if(!bridge||e.ports.length!==1)return;
    const receipt=e.data.payload;
    const accepted=!!receipt&&(city==='ny'?!receipt.caseId&&scene.receive(key,receipt):
