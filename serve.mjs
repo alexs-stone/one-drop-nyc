@@ -13,7 +13,7 @@ function asset(id,path){
  const root='sites/'+id+'/';
  if(publicBundle.test(path)||/^bridge\/(?:action-bridge\.html|agent-manifest\.json|bridge-actions\.js)$/.test(path))return root+path;
  if(runtimePath.test(path))return 'agent/vendor/'+path;
- if(['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs'].includes(path))return 'agent/'+path;
+ if(['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs','evidence.mjs','peak-pairs.mjs'].includes(path))return 'agent/'+path;
  if(path==='claim-guard.mjs')return 'source/claim-guard.mjs';
  if(id==='lab'){
   if(path==='site-actions.js')return 'agent/'+path;
@@ -30,7 +30,8 @@ export async function serve(){
  function close(){for(const s of servers){s.close();s.closeAllConnections?.()}}
  async function listen(id){
   const origin=origins[id],addr=new URL(origin),home=id==='lab';
-  const {index:full,embed}=await pages(id,{reader,sites});
+  const {index,embed}=await pages(id,{reader,sites});
+  const full=home?index.replace('</head>','<meta name="local-gauge" content="http://127.0.0.1:49736"></head>'):index;
   const server=http.createServer(async(req,res)=>{
    const end=code=>{res.writeHead(code);res.end()};
    // Keep local permissions tied to one canonical loopback origin.

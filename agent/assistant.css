@@ -105,3 +105,31 @@
 #proofStep:not([hidden]){display:flex;align-items:center;gap:8px;margin:4px 0 6px;padding:8px 10px;background:#fff2d9;color:#573e20;border-radius:9px;font:12px/1.35 Geist,system-ui}
 #proofStep button{flex:0 0 110px;border-radius:8px;background:#135a51;color:white;padding:7px;line-height:1.25}
 #proofStep button:hover{background:#0c4540}
+#evidenceLedger:not([hidden]),#localProjection:not([hidden]){margin:4px 0 6px;border:1px solid #c8dbd5;border-radius:10px;overflow:hidden;font:12px/1.45 Geist,system-ui;color:#194f48;overflow-wrap:anywhere}
+#evidenceLedger summary{padding:8px 10px;font-weight:600;cursor:pointer;background:#eaf3ef}
+#evidenceLedger>div{max-height:310px;overflow:auto;padding:2px 11px 10px}
+#evidenceLedger .evidenceRow{display:grid;gap:3px;border-bottom:1px solid #dae5de;padding:7px 0}
+#evidenceLedger span{white-space:pre-line;color:#254640}
+#evidenceLedger table{width:100%;font-size:11px;font-variant-numeric:tabular-nums;text-align:left}
+#evidenceLedger th,#evidenceLedger td{padding:3px 1px}
+#evidenceLedger caption{text-align:left;padding-top:10px;color:#6f461b;font-weight:bold}
+#turnProgress .instantPeaks{background:#fff2d9;color:#613914;padding:6px;border-radius:6px;font-weight:600}
+#investigator.leaving-case :is(#evidenceLedger,#proofStep,#localProjection){display:none!important}
+#localProjection:not([hidden]){padding:9px 11px;background:#e7f3ed;font-variant-numeric:tabular-nums}
+#localProjection b{display:block;margin-bottom:3px}
+.peakOrder{margin:8px 0 4px;text-align:center;color:#30544f;font-size:11px}
+.peakYear{display:grid;grid-template-columns:36px 1fr 43px;align-items:center;gap:5px;font-variant-numeric:tabular-nums;margin:5px 0}
+.peakYear b{text-align:right}
+.peakStrip{position:relative;border-radius:4px;height:10px;background:#e4ece9}
+.peakStrip:before{content:"";position:absolute;left:50%;height:140%;top:-20%;border-left:1px solid #325652}
+.peakStrip i{position:absolute;height:100%;top:0}
+.peakStrip .streetEarlier{right:50%;background:#0e7468;border-radius:4px 0 0 4px}
+.peakStrip .bayEarlier{left:50%;background:#b8642a;border-radius:0 4px 4px 0}
+#proofStep b{color:#794517}
+@media(max-width:420px){
+ #proofStep:not([hidden]){flex-direction:column;align-items:stretch}
+ #proofStep button{flex:0 0 auto}
+ #proofStep b{display:inline-block}
+}
+#attachedReading:not([hidden]){display:flex;align-items:center;gap:8px;background:#fff2d9;color:#573e20;padding:8px 10px;font-size:12px}
+#attachedReading button{margin-left:auto;padding:6px;border-radius:8px;color:#135a51;background:white;border:1px solid #a9bfb8}

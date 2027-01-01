@@ -1,4 +1,4 @@
-import {journal} from './journal.mjs';
+import {journal,mountLedger} from './journal.mjs';
 import * as guardrails from './claim-guard.mjs';
 
 const by=id=>document.getElementById(id);
@@ -105,7 +105,7 @@ async function mount(){
   // A shortcut to the official settings form. Never read or copy the visitor's key.
   const log=journal(engine,stations,guardrails);
   guardrails.reviewAnswers(engine,log?.verifiedRows,()=>scene&&window.atlas.city==='ny'&&
-   ['deny','fail','withdraw'].includes(log.state('bay')));
+   ['deny','fail','withdraw'].includes(log.state('bay')),(q,t)=>scene&&window.atlas.city==='ny'&&log.report(q,t),()=>scene?window.dropPeer?.take(()=>log.snapshot()):null);
   if(engine.publisherFundedLLM){
    panel.querySelector('.ai-copy').textContent='Guest AI · Google Gemini receives questions and tool results via One Drop. No personal details. Trial caps lifted for judging. Provider limits apply. Your key goes directly to your provider.';
   }else if(engine.byokKey&&engine.byokKey!=='demo'){
@@ -198,9 +198,42 @@ async function mount(){
    input.scrollIntoView({block:'nearest'});input.focus({preventScroll:true});
    if(input.value===question)input.setSelectionRange(0,0)
   };
+  const projection=document.createElement('div');
+  projection.id='localProjection';projection.hidden=true;projection.setAttribute('role','status');
+  prompts.before(projection);
+  let sample;
+  function clearProjection(){sample=null;projection.hidden=true;projection.replaceChildren()}
+  function showProjection(v,stage){
+   const heading=document.createElement('b'),detail=document.createElement('div');
+   heading.textContent=stage+' · cell '+v.cell+' · '+v.time+' EDT';
+   detail.textContent=v.line;
+   projection.replaceChildren(heading,detail);projection.hidden=false;
+  }
+  addEventListener('drop:scene',({detail:r})=>{
+   if(!sample||city!=='ny')return;
+   const c=r.selectedChange;
+   if(!c||r.cell!==sample.cell||r.time!==sample.time||r.settings.drain!==sample.drain||
+      (sample.mode==='storm'?!c.matchesReferenceExceptDrain:!c.onlyDrainChanged))return clearProjection();
+   sample.applied=true;sample.actual=r.settings;
+   showProjection(sample,'Applied locally');
+  });
+  newChat.addEventListener('click',clearProjection);
+  addEventListener('drop:city',clearProjection);
+  input.addEventListener('input',()=>{if(sample&&input.value!==sample.question&&(!newChat.disabled||input.value.trim()))clearProjection()});
+  addEventListener('drop:tick',()=>{if(!sample||city!=='ny')return;
+   const r=scene.read();
+   const expected=sample.applied?sample.actual:sample.settings;
+   if(r.cell!==sample.cell||r.time!==sample.time||expected&&Object.keys(expected).some(k=>r.settings[k]!==expected[k]))clearProjection();
+  });
   function loadDraft(){
    if(!window.pendingDraft)return;
    openPanel(true);draft(window.pendingDraft);
+   if(input.value===window.pendingDraft&&window.pendingProjection&&city==='ny'){
+    sample={...window.pendingProjection,question:input.value};
+    showProjection(sample,sample.applied?'Applied locally':'Local preview · model only');
+    panel.scrollTop=0;
+   }
+   window.pendingProjection=null;
    if(!activeTurnStale)cityNotice.textContent=input.value!==window.pendingDraft?'Your draft was kept. Clear it to use the suggested question.':'';
    window.pendingDraft=null;
   }
@@ -209,8 +242,8 @@ async function mount(){
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the morning bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
   input.addEventListener('input',()=>{if(!activeTurnStale)cityNotice.textContent='';previewDraft()});
   const syncPerms=()=>window.dispatchEvent(new Event('drop:network-sync'));
-  window.dropHasAiPerm=k=>permissions.has(k);
-  window.dropAiPermCount=()=>permissions.size;
+  window.dropHasAiPerm=k=>permissions.has(k)||log.state(k)==='ask';
+  window.dropAiPermCount=()=>stations.filter(([k])=>window.dropHasAiPerm(k)).length;
   // The official runtime appends history before it finishes painting a turn.
   // Discard that history *after* the UI goes idle, before accepting more input.
   window.dropTurnCityStale=()=>activeTurnStale;
@@ -233,6 +266,28 @@ async function mount(){
    panel.classList.remove('leaving-case');
    cityNotice.textContent='';
   }
+  // The measured value stays out of the editable text and native undo history.
+  const attachment=document.createElement('div');
+  attachment.id='attachedReading';attachment.hidden=true;
+  const value=document.createElement('span'),detach=document.createElement('button');
+  detach.type='button';detach.textContent='Detach';attachment.append(value,detach);
+  input.parentElement.before(attachment);
+  function showReading(){
+   const label=window.dropPeer?.label();
+   attachment.hidden=!label;value.textContent=label?'Send with this question · '+label:'';
+  }
+  detach.onclick=()=>{window.dropPeer?.cancelDraft();input.focus()};
+  newChat.addEventListener('click',()=>window.dropPeer?.cancelDraft());
+  input.addEventListener('input',()=>{if(!input.value.trim())window.dropPeer?.cancelDraft()});
+  addEventListener('drop:attachment',showReading);
+  addEventListener('drop:supplement-removed',({detail:{pending}})=>{
+   if(city!=='ny'&&pending)drafts.delete('ny');
+   if(city==='ny'){
+    const retained=pending?'':input.value;
+    resetConversation();setInput(retained);
+   }
+   clearProjection();showReading();
+  });
   // Keep manual recovery separate from chat history and AI permissions.
   const fallback=document.createElement('div');
   fallback.id='recordFallback';
@@ -292,6 +347,7 @@ async function mount(){
   const caption=document.createElement('span'),action=document.createElement('button');
   action.type='button';action.id='testWithdrawal';action.textContent='Remove Water & clear chat';
   proof.append(caption,action);prompts.before(proof);
+  const access=mountLedger(log,proof,()=>city,newChat);
   let challenge=false;
   function guide(){
    proof.hidden=true;caption.textContent='';
@@ -305,7 +361,16 @@ async function mount(){
     return;
    }
    if(log.state('street')==='answer'&&log.state('bay')==='answer'&&permissions.has('bay')){
-    caption.textContent=log.comparison()||'Two records let us compare peak times. What changes if you remove Water?';
+    const pairs=log.snapshot().pairs;
+    if(pairs.length){
+     for(const pair of pairs){
+      const date=document.createElement('b');
+      date.textContent=pair.year+' · ';
+      const order=pair.deltaSeconds<0?'street first':pair.deltaSeconds>0?'bay first':'tie';
+      caption.append(date,Math.abs(pair.deltaSeconds)+' seconds apart · '+order+'. ');
+     }
+     caption.append('6-minute bay sampling cannot establish travel time.');
+    }else caption.textContent='Two records let us compare peak times. What changes if you remove Water?';
     action.hidden=false;proof.hidden=false;
    }else if(challenge&&!permissions.has('bay')){
     caption.textContent=log.state('bay')==='deny'?'Access declined. The bay peak is missing, so the gap cannot be verified.':'Water removed. Send the new question and decline Water to test the evidence gap.';
@@ -332,7 +397,7 @@ async function mount(){
    if(!id||info.kind!=='network')return 'decline';
    if(panel.hidden)openPanel(true);
    // Show the whole proposed request, even if the default card would truncate it.
-   log.step('ask',id);
+   log.step('ask',id);syncPerms();
    const decision=ask(info);
    panel.querySelector('[data-ns-slot=chat]')?.scrollIntoView({block:'nearest'});
    const line=[...panel.querySelectorAll('.ns-consent-req')].at(-1);
@@ -341,13 +406,22 @@ async function mount(){
    if(activeTurnStale){log.step('deny',id);return 'decline'}
    if(value==='allow'||value==='always'){
     log.step('allow',id);permissions.set(id,value);render();syncPerms();note(id,'Approved · awaiting a record');
-   }else{log.step('deny',id);note(id,'Declined · no new record requested')}
+   }else{log.step('deny',id);note(id,'Declined · no new record requested');syncPerms()}
    return value;
   };
+  // The runtime appends a fresh one-use frame to the body. Pin its
+  // WindowProxy to that run before the first postMessage can arrive.
+  const owners=new WeakMap();
+  new MutationObserver(entries=>{
+   for(const entry of entries)for(const node of entry.addedNodes){
+    if(node.tagName!=='IFRAME'||!node.contentWindow||owners.has(node.contentWindow))continue;
+    owners.set(node.contentWindow,log.turn());
+   }
+  }).observe(document.body,{childList:true});
   addEventListener('message',e=>{
    if(e.data?.type!=='drop:archive')return;
    const key=e.data.key;
-   if(activeTurnStale||!log.canRead(key)||!permissions.has(key)||e.origin!==window.localStations[key]){
+   if(activeTurnStale||owners.get(e.source)!==log.turn()||!log.canRead(key)||!permissions.has(key)||e.origin!==window.localStations[key]){
     if(e.ports.length===1){try{e.ports[0].postMessage(false);e.ports[0].close()}catch{}}
     return;
    }
@@ -365,7 +439,13 @@ async function mount(){
   });
   addEventListener('drop:withdraw',e=>withdraw(e.detail));
   function withdraw(key){
-   if(!permissions.delete(key))return;
+   const before=[...permissions.keys()],hadPair=log.snapshot().pairs.length>0;
+   if(!permissions.delete(key)){
+    if(log.state(key)==='ask'){
+     log.step('withdraw',key);resetConversation();
+    }
+    return;
+   }
    log.step('withdraw',key);
    engine.consent.delete(new URL(window.localStations[key]).host);render();syncPerms();
    // A pending tool or model reply may still include the old record. Tear down the
@@ -375,7 +455,10 @@ async function mount(){
     else resetConversation();
     return;
    }
-   by('ns-newchat').click();note(key,'Withdrawn · chat cleared. Prior requests cannot be recalled.');
+   const after=city==='ny'?scene.archives().active:window.atlas.snapshot().read;
+   by('ns-newchat').click();
+   access.removed(key,before,after,hadPair);
+   note(key,'Withdrawn · chat cleared. Prior requests cannot be recalled.');
   }
  }catch(error){
   status.textContent='Assistant unavailable. The data and scene controls still work.';

@@ -1,7 +1,8 @@
+import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';
 import {advance,canRead,receiptLine} from './progress.mjs';
 import {linkify} from './linkify.mjs';
 const ids={city_records:'street',water:'bay',atmosphere:'rain',infrastructure:'drain'};
-const labels={street:'City Records',bay:'Water',rain:'Atmosphere',drain:'Infrastructure'};
+const labels=sources;
 const states={plan:'Queued',ask:'Permission',allow:'Reading…',record:'Summarizing…',answer:'Answered',deny:'Declined',fail:'Unavailable',withdraw:'Withdrawn'};
 
 export function journal(engine,stations,review){
@@ -11,18 +12,15 @@ export function journal(engine,stations,review){
  const bibliography=window.recordBibliography||[];
  let current;
  const receipts=new Map();
- const peakTimes=new Map();
+ const records=new Map();
+ const snapshot=(provisional=false)=>ledger(current?.rows,records,provisional);
  function comparison(){
-  if(!current?.done||!['street','bay'].every(k=>current.rows[k]?.state==='answer'&&peakTimes.has(k)))return '';
-  const seconds=t=>t.split(':').reduce((n,v)=>n*60+Number(v),0);
-  const gap=Math.abs(seconds(peakTimes.get('street'))-seconds(peakTimes.get('bay')));
-  return 'Sample peaks '+gap+' seconds apart. With 6-minute bay sampling, this cannot prove a cause or travel time.';
+  const v=snapshot();
+  return v.pairs.length?v.comparison.slice(0,v.pairs.length).join(' · ')+'. 6-minute bay sampling cannot establish travel time.':'';
  }
  function verifiedRows(){
-  const lines=Object.entries(current?.rows||{}).filter(([key,row])=>row.state==='answer'&&receipts.has(key))
-   .map(([key])=>labels[key]+' · '+receipts.get(key));
-  if(comparison())lines.unshift(comparison());
-  return lines;
+  const view=snapshot();
+  return view.ny?[evidenceText(view)]:view.observations;
  }
  // Only the newest bubble belongs to the completed turn. The origin of a
  // previous reply must not be promoted to a source for this one.
@@ -55,7 +53,7 @@ export function journal(engine,stations,review){
  box.append(title,list);
  document.querySelector('#agent-app [data-ns-slot="chat"]').before(box);
  const panel=document.getElementById('investigator');
- let shown=false;
+ let shown=false,onChange;
  function reveal(rows){
   // Reveal receipts once, after decisions. Leave the document, input focus,
   // unresolved action cards and any subsequent manual scrolling alone.
@@ -85,13 +83,22 @@ export function journal(engine,stations,review){
    }else if(summary){const text=document.createElement('p');text.textContent=summary;const url=window.localStations[id];linkify(text,[url,url+'/']);row.append(text)}
    return row;
   }));
+  const paired=snapshot(true).pairs;
+  if(current&&!current.done&&paired.length){
+   const instant=document.createElement('div');
+   instant.className='instantPeaks';
+   instant.textContent='Preliminary · '+paired.map(p=>p.year+' · '+Math.abs(p.deltaSeconds)+' s · '+(p.deltaSeconds<0?'street first':p.deltaSeconds>0?'bay first':'tie')).join('   /   ');
+   list.append(instant);
+  }
   reveal(rows);
+  onChange?.(snapshot(!current?.done),Boolean(current?.done));
+
  };
  const step=(type,id,summary,turn=current?.turn)=>{
   const next=advance(current,{type,id,turn,summary});
   if(next!==current){
-   if(type==='start'){receipts.clear();peakTimes.clear()}
-   if(type==='withdraw'||type==='fail'||type==='deny'){receipts.delete(id);peakTimes.delete(id)}
+   if(type==='start'){receipts.clear();records.clear()}
+   if(type==='withdraw'||type==='fail'||type==='deny'){receipts.delete(id);records.delete(id)}
    current=next;render();
   }
  };
@@ -120,20 +127,106 @@ export function journal(engine,stations,review){
    const id=byHost.get(e.peerOrigin);
    if(spans.get(e.parent)!==id)return;
    const ok=e.status==='ok'&&current.rows[id]?.state==='record'&&e.responsePreview?.trim();
-   step(ok?'answer':'fail',id,review?.unsafeClaim(e.responsePreview)?receipts.get(id):review?.cleanAnswer(e.responsePreview||'')??e.responsePreview);
+   // The compact source log is also a factual surface. For Queens, use
+   // the literal verified sample even when a peer's prose contains an error.
+   const literal=receipts.get(id);
+   const summary=literal&&(!records.get(id)?.caseId||review?.unsafeClaim(e.responsePreview))
+    ?literal:review?.cleanAnswer(e.responsePreview||'')??e.responsePreview;
+   step(ok?'answer':'fail',id,summary);
   }
  });
  document.getElementById('ns-newchat').addEventListener('click',()=>{
-  spans.clear();receipts.clear();peakTimes.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
+  spans.clear();receipts.clear();records.clear();if(current)current={...current,done:true,count:0,rows:{}};render();
  });
- return {step,comparison,verifiedRows,state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
+ return {step,comparison,verifiedRows,snapshot,turn:()=>current?.done?null:current?.turn,report:(q,t)=>checkedReport(snapshot(),q,t),watch(fn){onChange=fn},state:id=>current?.rows[id]?.state,canRead:id=>canRead(current,id),record(id,payload){
   if(!canRead(current,id))return;
   const line=receiptLine(id,payload);
   if(line)receipts.set(id,line);
-  if((id==='street'||id==='bay')&&!payload?.caseId&&payload?.points?.length){
-   const [at]=payload.points.reduce((a,b)=>a[1]>=b[1]?a:b);
-   if(/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(at))peakTimes.set(id,at);
-  }
+  if(line)records.set(id,payload);
   step('record',id);
  }};
+}
+
+// Store names only across withdrawal. Never keep the removed row, its text,
+// peak times or a copy of the preceding answer in the comparison panel.
+export function mountLedger(log,anchor,getCity,chat){
+ const make=(tag,text,cls)=>{
+  const el=document.createElement(tag);if(text)el.textContent=text;
+  if(cls)el.className=cls;return el;
+ };
+ const panel=make('details'),title=make('summary'),body=make('div');
+ panel.id='evidenceLedger';panel.hidden=true;
+ panel.append(title,body);anchor.after(panel);
+ const names=keys=>keys.map(k=>labels[k]).filter(Boolean).join(', ')||'None';
+ let audit;
+ const clear=()=>{audit=null;panel.open=false;panel.hidden=true;title.textContent='';body.replaceChildren()};
+ chat.addEventListener('click',clear);
+ addEventListener('drop:city',clear);
+ const draw=(view,done)=>{
+  const now=view.requests;
+  panel.hidden=!(now.length||audit);
+  const content=[];
+  function line(key,value){
+   const row=make('div',null,'evidenceRow');row.append(make('b',key),make('span',value));
+   content.push(row);
+  }
+  if(audit){
+   line('Access before removal',names(audit.before));
+   line('After removal · saved records',names(audit.after));
+   line('Removed',names(audit.lost)+' · access revoked and chat cleared.');
+   if(audit.invalid){
+    if(done&&view.pairs.length)line('Verified again','New City Records and Water replies restored the comparison.');
+    else line('No longer verified','Street and bay peak comparison.');
+   }
+  }
+  if(now.length){
+   line('This request',now.map(({label,state})=>label+' · '+states[state]).join('\n'));
+   line('Usable in answer',names(now.filter(r=>r.state==='answer').map(r=>r.id)));
+  }
+  const denied=now.some(r=>['deny','fail','withdraw'].includes(r.state));
+  if(now.some(r=>r.id==='bay'&&['deny','fail','withdraw'].includes(r.state))&&getCity()==='ny')
+   line('App intervention','Water is missing. The app replaces the model draft using only available replies.');
+  if(denied||audit)line('Source policy','Only replies from this request count. The app suppresses unavailable comparisons. Earlier transmissions cannot be recalled.');
+  if(view.pairs.length){
+   const table=make('table');
+   table.append(make('caption','Sampled peaks · local EDT'));
+   const tr=make('tr');for(const t of ['Date','Street','Bay','First'])tr.append(make('th',t));
+   table.append(tr);
+   for(const r of view.pairs){
+    const row=make('tr');
+    for(const text of [dates[r.year],r.streetTime,r.bayTime,r.deltaSeconds===0?'Tie':r.deltaSeconds<0?'Street':'Bay'])row.append(make('td',text));
+    table.append(row);
+   }
+   content.unshift(table);
+   if(view.pairs.length===2){
+    const graph=make('div',null,'peakOrder');
+    const max=Math.max(1,...view.pairs.map(v=>Math.abs(v.deltaSeconds)));
+    graph.append(make('div','Street earlier  ←   ·   →  Bay earlier'));
+    for(const p of view.pairs){
+     const strip=make('div',null,'peakStrip');
+     const bar=make('i');bar.style.width=Math.abs(p.deltaSeconds)/max*50+'%';
+     bar.className=p.deltaSeconds<0?'streetEarlier':'bayEarlier';
+     strip.append(bar);
+     const row=make('div',null,'peakYear');
+     row.append(make('span',String(p.year)),strip,make('b',Math.abs(p.deltaSeconds)+' s'));
+     graph.append(row);
+    }
+    content.unshift(graph);
+   }
+  }
+  for(const [key,lines] of sections(view))if(lines.length)line(key,lines.join('\n'));
+  if(!done&&view.observations.length)line('Local calculation','Preliminary · awaiting archive replies.');
+  title.textContent=audit?'Access changed · before and after':
+    now.length?'Evidence · '+view.observations.length+' records · '+(done?'check sources':'live'):'';
+  body.replaceChildren(...content);
+ };
+ log.watch(draw);
+ return {
+  removed(key,before,after,hadPair){
+   const lost=new Set([...(audit?.lost||[]),key]);
+   audit={before:audit?.before||before,after,lost:[...lost],invalid:!!audit?.invalid||
+    (getCity()==='ny'&&['street','bay'].includes(key)&&hadPair)};
+   draw(log.snapshot(),true);
+  }
+ };
 }

@@ -62,6 +62,7 @@ for(const [id,origin] of Object.entries(origins)){
  for(const f of code)if(home||f!=='quick.mjs')cpSync('agent/'+f,out+f);
  cpSync('source/claim-guard.mjs',out+'claim-guard.mjs');
  if(!home){
+  buildSync({entryPoints:['agent/journal.mjs'],bundle:true,format:'esm',target:'es2022',outfile:out+'journal.mjs'});
   const client=read('agent/client.js');
   if(!client.includes('// Begin scene-only controls'))throw Error('Missing scene boundary');
   write('client.js',client.slice(0,client.indexOf('// Begin scene-only controls'))+

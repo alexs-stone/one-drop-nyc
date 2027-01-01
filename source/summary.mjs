@@ -26,7 +26,7 @@ export function summary(data) {
   } else {
     const gap = Math.abs(streetSeconds - baySeconds);
     const span = [Math.floor(gap / 60) ? Math.floor(gap / 60) + ' min' : '', gap % 60 ? gap % 60 + ' s' : ''].filter(Boolean).join(' ');
-    heading = gap ? 'Sample peaks ' + span + ' apart' : 'Same sample time';
+    heading = '20 Sep 2024 · '+(gap ? 'Sample peaks ' + span + ' apart' : 'Same sample time');
     facts.push((gap ? (streetSeconds < baySeconds ? 'Street' : 'Bay') + ' peaked first in the records. ' : '') + 'Six-minute bay sampling cannot establish a travel time or a cause.');
   }
   if (rain?.trace === true) facts.push('A trace at JFK does not rule out rain here.');

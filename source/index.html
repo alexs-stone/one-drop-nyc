@@ -80,7 +80,16 @@
 <details><summary>How access and removal work</summary><p id="netExplain"></p></details>
 <details id="stormCompare" hidden><summary>Compare the September 2023 storm</summary><p id="stormText"></p></details>
 <div id="linkedPlots" hidden><span id="netTime"></span><div id="net-street"></div><div id="net-bay"></div><small>Street depth (cm) and bay elevation (m NAVD88) use different scales. Compare times only · 08:30–13:30 EDT</small><button id="toPeak">View simulation at street peak ↗</button></div>
-<details id="extra"><summary>Add an archive · data only</summary><p>Use a public HTTPS origin. Discovery requests its public manifest. Approve separately to read a 2023 Beach 84th peak. No chat or credentials shared.</p><a id="kitGuide" href="https://github.com/alexs-stone/one-drop-nyc/tree/main/archive-kit" target="_blank" rel="noreferrer">Build your own archive ↗</a><input id="peerUrl" aria-label="Archive origin" type="url" placeholder="https://onedrop-street.pages.dev"><button id="discover">Discover</button><button id="peerRead" hidden>Allow read</button><button id="forget" hidden>Remove</button><p id="peerStatus" role="status"></p></details><details><summary>Exchange log</summary><pre id="linkTrace"></pre><button id="exportLog">Save log ↓</button></details>
+<details id="extra"><summary>Add an archive or agent</summary>
+<p>Check the same sensor for disagreement, or add another city for context. Supplements never replace the city record.</p>
+<label>Source type <select id="peerKind"><option value="file">Data file</option><option value="agent">Read-only A2A agent · Beach 84th</option><option value="city">A2A agent · other station (UTC)</option></select></label>
+<label id="peerDateLabel" hidden>Event <select id="peerDate"><option value="2023-09-29">29 Sep 2023</option><option value="2024-09-20">20 Sep 2024</option></select></label>
+<a id="kitGuide" href="https://github.com/alexs-stone/one-drop-nyc/tree/main/archive-kit" target="_blank" rel="noreferrer">Build your own ↗</a>
+<input id="peerUrl" aria-label="Archive origin" type="url" placeholder="https://onedrop-street.pages.dev">
+<p id="peerScope">Discover checks the public manifest. Approve separately to read data. No chat or credentials sent to this host.</p>
+<button id="discover">Discover</button><button id="peerRead" hidden>Allow read</button><button id="forget" hidden>Remove</button><p id="peerStatus" role="status"></p>
+<div id="peerReview" hidden><p>Optional · share the station code, date and number as unverified evidence. Removing a shared source clears AI chat and grants. Review the draft before sending it to your model. No host address or agent text included.</p>
+<button id="sharePeer">Prepare AI comparison</button></div></details><details><summary>Exchange log</summary><pre id="linkTrace"></pre><button id="exportLog">Save log ↓</button></details>
 </section>
 <!--STATIONS--><script>window.PLATES=@STILLS@;
 @SCRIPT@</script></body></html>

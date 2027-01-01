@@ -3,7 +3,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
 (async()=>{
  const {origins,sites,reader}=await import('../agent/origins.mjs');
  const app=process.env.EXISTING_LOCAL?null:await (await import('../serve.mjs')).serve();
- let b;
+ let b,example;
+ const addon=[],host="http://127.0.0.1:49736";
  try{
  b=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--disable-background-networking','--renderer-process-limit=2']});
  const p=await b.newPage({viewport:{width:1440,height:930},reducedMotion:'reduce'});
@@ -12,6 +13,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')console.log('console',m.text().slice(0,120))});
  await p.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());
+  if(example&&u.origin===host){
+   const h=await req.allHeaders();if(h.authorization||h.cookie||h.referer||JSON.stringify(h).includes(key))errors.push('Leaked agent data');
+   addon.push({method:req.method(),url:u.pathname,body:req.postData()});return route.continue();
+  }
   if(Object.values(origins).includes(u.origin)){
    requests.push(u.href);if(u.origin!==reader&&(req.headers().authorization||JSON.stringify(await req.allHeaders()).includes(key)))errors.push('Credential on peer request');
    return route.continue();
@@ -133,10 +138,124 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.match(await p.textContent('#sceneResult'),/08:30/);
  assert.match(await p.textContent('#liveSamples'),/08:33:17/);
  console.log('PASS local records command does not grant AI permissions, samples follow the manual clock');
+ // Same interaction against a genuinely separate loopback service. No model traffic leaves the fixture.
+ await p.click('#ns-newchat');await p.click('#closeAsk');await p.reload();await p.waitForSelector('#leadAI');
+ example=(await import('../archive-kit/agent/serve.mjs')).serveAgent();
+ await new Promise((ok,no)=>{if(example.listening)ok();else{example.once('listening',ok);example.once('error',no)}});
+ const initial=model.length;
+ await p.click('#links');await p.click('#extra summary');await p.selectOption('#peerKind','agent');
+ assert.equal(addon.length,0);await p.click('#discover');await p.waitForSelector('#peerRead');
+ assert.deepEqual(addon.map(a=>a.url),['/.well-known/agent-card.json']);
+ await p.click('#peerRead');await p.waitForSelector('#sharePeer');
+ assert.match(await p.innerText('#peerStatus'),/Synthetic example.*39.5 cm.*Conflicts.*42.29/);
+ assert.equal(addon.filter(a=>a.method==='POST').length,1);
+ const rpc=JSON.parse(addon.find(a=>a.method==='POST').body);
+ assert.deepEqual(rpc.params.message.parts,[{kind:'data',data:{skill:'floodnet_peak',sensor:'Q-beach-84-st-0me680',date:'2023-09-29',unit:'cm'}}]);
+ assert.equal(model.length,initial);assert.equal(await p.innerText('#siteCount'),'0/4');
+ await shot('external-conflict');await p.click('#sharePeer');
+ assert.match(await p.innerText('#attachedReading'),/Synthetic example.*39.5 cm/);assert.equal(model.length,initial);
+ const prepared=await p.inputValue('#ns-input');assert.doesNotMatch(prepared,/39.5|Synthetic example/);
+ await p.fill('#ns-input','');assert(!await p.isVisible('#attachedReading'));
+ await p.keyboard.press('ControlOrMeta+z');assert(!await p.isVisible('#attachedReading'));
+ assert.doesNotMatch(await p.inputValue('#ns-input'),/39.5 cm/);assert.equal(model.length,initial);
+ await p.fill('#ns-input','');await p.click('#links');await p.click('#sharePeer');
+ await p.click('#attachedReading button');assert(!await p.isVisible('#attachedReading'));
+ await p.fill('#ns-input','');await p.click('#links');await p.click('#sharePeer');
+ await p.click('#links');await p.click('#forget');assert.equal(await p.inputValue('#ns-input'),'');
+ assert(!await p.isVisible('#attachedReading'));assert.equal(await p.textContent('#attachedReading span'),'');
+ await p.click('#discover');await p.waitForSelector('#peerRead');await p.click('#peerRead');await p.waitForSelector('#sharePeer');
+ await p.click('#sharePeer');await p.fill('#ns-input',prepared+' Explain the conflict.');
+ call('city_records',{request:'Please read the 2023 comparison.'});call('website_read_record',{compare:true});answer('City Records returned.');answer('Both readings agree.');
+ await p.click('#ns-send');await(await card('City Records')).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ const clientResult=await p.innerText('#ns-msgs');
+ assert.match(JSON.stringify(model[initial].messages),/Synthetic example.*39.5 cm/);assert.match(clientResult,/Conflict.*42.29 cm/);assert.doesNotMatch(clientResult,/Both readings agree/);
+ assert(!JSON.stringify(model.slice(initial)).includes(host));assert.equal(addon.filter(a=>a.method==='POST').length,2);
+ await p.fill('#ns-input','My unrelated draft');await p.click('#links');await p.click('#forget');
+ assert.equal(await p.inputValue('#ns-input'),'My unrelated draft');await p.click('#netClose');await p.click('#askDrop');await p.fill('#ns-input','');await p.click('#links');
+ assert.doesNotMatch(await p.textContent('#ns-msgs'),/39.5 cm/);
+ assert(!await p.isVisible('#sharePeer'));const previous=model.length;
+ await p.selectOption('#peerKind','city');await p.click('#discover');await p.waitForSelector('#peerRead');
+ assert.match(await p.innerText('#peerStatus'),/GBLIV-7.*UTC/);assert.equal(addon.filter(a=>a.method==='POST').length,2);
+ await p.click('#peerRead');await p.waitForSelector('#sharePeer');
+ assert.match(await p.innerText('#peerStatus'),/18.2 cm.*Different station/);assert.doesNotMatch(await p.innerText('#peerStatus'),/42.29|Conflict/);
+ await shot('external-station');await p.click('#sharePeer');assert.equal(model.length,previous);
+ call('city_records',{request:'Read the 2024 sample.'});call('website_read_record');answer('City Records responded.');answer('Those stations disagree.');
+ await p.press('#ns-input','Enter');await(await card('City Records')).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.match(await p.innerText('#ns-msgs'),/Different station.*cannot validate/);
+ assert.doesNotMatch(await p.innerText('#ns-msgs'),/Those stations disagree/);
+ await p.click('#links');await p.click('#forget');await p.click('#netClose');
+ console.log('PASS independent A2A card, per-read consent, no credential forwarding, editable opt-in, conflict and removal');
+ await p.click('#askDrop');await p.click('#stormQuestion');
+ for(const [k,name,label] of runs.slice(0,3)){
+  call(name,{request:'Read the 2023 comparison.'});call('website_read_record',{compare:true});answer('A harmless-looking but wrong 98.76 cm.');
+ }
+ answer('The two peaks were 37 seconds apart.');await p.click('#ns-send');
+ for(const [,,label] of runs.slice(0,3))await(await card(label)).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.match(await p.innerText('#proofStep'),/2024.*76 seconds.*street first.*2023.*805 seconds.*bay first/);
+ assert.doesNotMatch(await p.textContent('#ns-msgs'),/37 seconds/);
+ assert.doesNotMatch(await p.textContent('#turnProgress'),/98\.76 cm/);
+ await p.click('#evidenceLedger summary');assert.match(await p.innerText('#evidenceLedger'),/Observed[\s\S]*Calculated[\s\S]*Hypothesis[\s\S]*Unresolved/);
+ await shot('signed-peak-pairs');
+ await p.setViewportSize({width:320,height:750});
+ await p.locator('#evidenceLedger summary').scrollIntoViewIfNeeded();
+ assert(await p.locator('#evidenceLedger>div').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ await shot('peaks-phone');await p.setViewportSize({width:1440,height:930});await p.click('#testWithdrawal');
+ assert.doesNotMatch(await p.textContent('#evidenceLedger'),/10:30:00|NAVD88|76 seconds|805 seconds/);
+ assert.match(await p.textContent('#evidenceLedger'),/Access before removal.*Water[\s\S]*No longer verified/);
+ call('water',{request:'Recheck Water'});answer('Both peaks are 76 seconds apart.');
+ const reads=peerTraffic('bay').length;
+ await p.click('#ns-send');await(await card('Water')).locator('[data-d=decline]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.equal(peerTraffic('bay').length,reads);
+ await p.click('#evidenceLedger summary');assert.match(await p.innerText('#evidenceLedger'),/Water · Declined/);
+ assert.doesNotMatch(await p.innerText('#investigator'),/76 seconds|805 seconds|1.57886/);
+ assert.match(await p.innerText('#evidenceLedger'),/App intervention/);
+ await shot('evidence-removed');
+ for(const [k,name,label] of runs.slice(0,2)){
+  call(name,{request:'Read the 2023 comparison.'});call('website_read_record',{compare:true});answer(label+' returned.');
+ }
+ answer('The two peaks were 33 seconds apart.');await p.fill('#ns-input','Compare both dates.');await p.click('#ns-send');
+ for(const [,,label] of runs.slice(0,2))await(await card(label)).locator('[data-d=allow]').click();
+ await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.match(await p.textContent('#evidenceLedger'),/Verified again/);
+ assert.doesNotMatch(await p.textContent('#evidenceLedger'),/No longer verified/);
+ await p.click('#ns-newchat');
+ await p.click('#closeAsk');await p.click('#here');await p.click('#askField');
+ await p.waitForSelector('#localProjection');assert.match(await p.innerText('#localProjection'),/Local preview.*cell/);
+ const projected=await state();assert.equal(projected.settings.drain,65);assert.equal(projected.settings.rain,0);
+ call('infrastructure',{request:'Read the inventory.'});answer('Declined.');
+ await p.click('#ns-send');const confirmation=await card('Infrastructure');
+ assert(await p.isVisible('#localProjection'));assert.match(await p.innerText('#localProjection'),/Local preview/);
+ await confirmation.locator('[data-d=decline]').click();await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ await p.fill('#ns-input','A different question');assert(!await p.isVisible('#localProjection'));
+ await p.fill('#ns-input','');await p.click('#closeAsk');await p.click('#here');
+ const instant=await p.innerText('.fieldDelta');assert.match(instant,/65% → .*cm/);
+ await p.click('#applyField');const applied=await state();assert.equal(applied.settings.rain,85);
+ assert.match(await p.innerText('#askField'),/Explain this result/);await p.click('#askField');
+ assert.match(await p.innerText('#localProjection'),/Applied locally/);
+ assert.match(await p.inputValue('#ns-input'),/without changing/);
+ assert.deepEqual(await state(),applied);await shot('local-explanation');
+ await p.click('#undoDrop');assert.deepEqual(await state(),projected);assert(!await p.isVisible('#localProjection'));
+ await p.click('#ns-newchat');await p.click('#links');await p.click('#removeAll');
+ await p.click('#netClose');await p.click('#askDrop');
+ assert.equal(await p.locator('#permissions button').count(),0);
+ const beforeCancel=peerTraffic('bay').length;
+ call('water',{request:'Read Water.'});answer('Stale response that must be discarded');
+ await p.fill('#ns-input','Ask Water.');await p.click('#ns-send');await card('Water');
+ await p.click('#links');await p.click('#removeAll');await p.waitForFunction(()=>!document.querySelector('#ns-newchat').disabled);
+ assert.equal(peerTraffic('bay').length,beforeCancel);assert.equal(await p.textContent('#siteCount'),'0/4');
+ assert.doesNotMatch(await p.textContent('#ns-msgs'),/Stale response/);
+ assert.equal(await p.locator('.ns-consent [data-d=allow]').count(),0);assert.equal(await p.locator('#permissions button').count(),0);
+ console.log('PASS removing pending access cancels the request, drops late output and sends no Water read');
+ assert.deepEqual(script,[]);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+ console.log('PASS signed two-date comparison, withdrawal timeline, re-denial, immediate field preview and no scene mutation');
  }catch(e){
   console.error('Diagnostic',errors,unexpected,'turns',model.length,'remaining',script.map(s=>s.name||s.answer),await p.locator('#ns-msgs').innerText().catch(()=>'' ).then(t=>t.slice(-490)));
   console.error('Last tool result',String(model.at(-1)?.messages.at(-1)?.content).slice(0,295));
   throw e
  }
- }finally{await b?.close();app?.close()}
+ }finally{await b?.close();example?.closeAllConnections();example?.close();app?.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

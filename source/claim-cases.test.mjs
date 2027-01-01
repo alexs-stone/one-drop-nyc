@@ -42,3 +42,38 @@ test('refused water reconstructs only current successful evidence, independently
   if(text)assert(!result.text.includes(text));assert.doesNotMatch(result.text,/5.18/);assert.match(result.text,/cannot verify.*[\s\S]*Street · sample available/);
  }
 });
+
+test('causal mechanisms and water travel claims survive punctuation and caveats', () => {
+ for (const claim of [
+  'A blocked drain, not the bay, caused this flood.',
+  'A clogged inlet (not the tide) triggered the flooding.',
+  'The flood was the result of a clogged inlet.',
+  'Water flowed from the bay into the street through the drains.',
+  'The bay was not just a factor — it caused the flood.',
+  'The water reached the street in 76 seconds.',
+  'The water reached the street in 81 seconds?',
+  '洪水是排水口堵塞的结果。',
+  '海水通过排水管流到了街上。',
+  '水在 81 秒后到达街口。',
+ ]) {
+  for (const text of [claim + ' We cannot prove backflow.', '无法证明因果。但' + claim,
+   'We cannot establish causality, but ' + claim,
+   'We cannot prove backflow; ' + claim]) {
+   assert(unsafeClaim(text), text);
+  }
+ }
+});
+
+test('tentative explanations, conditional consequences and observations remain visible', () => {
+ for (const text of [
+  'A blocked drain is a possible cause, but the records cannot establish it.',
+  'If the inlet was blocked, it caused the modeled depth increase.',
+  'Rainfall caused the depth increase in this model.',
+  'The station confirmed that only trace rainfall fell at the airport.',
+  '雨量站证实了机场当天只有微量降水。',
+  '如果排水口堵塞，排水减少可能导致水深增加。',
+  '排水口堵塞可能是洪水的原因，但现有记录不能证实。',
+ ]) {
+  assert(!unsafeClaim(text + ' We cannot prove backflow.'), text);
+ }
+});

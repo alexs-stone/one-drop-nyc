@@ -490,3 +490,8 @@ h2,h3{font:37px/1.03 var(--serif);letter-spacing:-1.7px;margin:9px 0 3px}
 @media(max-width:375px){#caseLead .caseActions button{padding-inline:4px;font-size:10.5px}}
 button#sample{border-radius:0;text-align:left;justify-content:start;justify-items:start;padding-right:0}
 button#sample:hover,button#sample:focus-visible{background:#eee9dd}
+#field .fieldDelta{margin:10px 0;padding:9px 12px;background:#dfefe8;border-radius:9px;color:#144e46;font:600 13px/1.45 Geist,sans-serif;font-variant-numeric:tabular-nums}
+#extra label:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0}
+#extra select{min-width:0;max-width:68%;font:inherit;border:1px solid var(--rule);border-radius:7px;background:white;color:var(--ink);padding:6px}
+#peerStatus[data-result]{border-left:3px solid var(--sea);padding:9px;background:#e6f2ec}
+#peerStatus[data-result=conflict]{border-color:#a66328;background:#fff1dc;color:#683812}

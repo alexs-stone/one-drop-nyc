@@ -9,7 +9,7 @@ export function mountAtlas(pause){
  let city='ny',view=0,choice=null,cityGen=0;
  const records=new Map(),active=new Map(),errors=new Map(),box=$('atlas');
  const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
- const draft=q=>{window.pendingDraft=q;window.dispatchEvent(new Event('drop:draft'))};
+ const draft=(q,projection=null)=>{window.pendingProjection=projection;window.pendingDraft=q;window.dispatchEvent(new Event('drop:draft'))};
  function receive(k,p){
   const c=p?.caseId,v=cases[c]?.[k];
   if(c!==city||!v||!p.record||!Object.keys(v).every(a=>p.record[a]===v[a]))return false;
@@ -94,6 +94,13 @@ export function mountAtlas(pause){
   const dry=p.depthCm===0&&p.settings.rain===0;
   const here=scene.compare({drain}),base=scene.compare({reference:true}),storm=scene.compare({reference:true,drain});
   field.innerHTML='<form method="dialog"><button aria-label="Dismiss">✕</button></form><small>MODEL CELL '+p.cell+' · '+p.time+' EDT</small><h2 id="fieldTitle">'+p.street+'</h2><p>Nearest mapped inlet · <b>'+p.nearestInlet.id+'</b> · '+p.nearestInlet.metres+' m from '+p.distanceFrom+'</p><p>Change district drainage to '+drain+'% at this same cell and minute.</p><table><thead><tr><th>Scenario</th><th>Before</th><th>After</th></tr></thead><tbody><tr><td>Current · '+p.settings.drain+'%</td><td>'+p.depthCm+' cm</td><td>'+here.depthCm+' cm</td></tr><tr><td>Storm · 65%</td><td>'+base.depthCm+' cm</td><td>'+storm.depthCm+' cm</td></tr></tbody></table><p>Storm assumes 85 mm/h peak rain and a +25 cm bay offset. When bay pressure restricts outflow, lowering drain capacity changes depth only slightly; neither test measures blockage at an individual pipe.</p><div><button id="applyField">'+(dry?'Apply storm test':'Apply current test')+'</button><button id="askField">Ask AI to investigate ↗</button></div><p id="fieldReceipt" role="status"></p>';
+  const local=dry?storm:here,initial=dry?base.depthCm:p.depthCm;
+  const delta=+(local.depthCm-initial).toFixed(1);
+  const line=(dry?'Storm':'Current weather')+' · '+(dry?65:p.settings.drain)+'% → '+drain+'% drainage · '+
+    initial.toFixed(1)+' → '+local.depthCm.toFixed(1)+' cm ('+(delta>0?'+':'')+delta.toFixed(1)+' cm)';
+  const projection={cell:p.cell,time:p.time,line,actual:local.settings,mode:dry?'storm':'current',drain,start:p.depthCm,settings:p.settings};
+  const instant=document.createElement('div');instant.className='fieldDelta';instant.textContent='Local preview · '+line;
+  field.querySelector('table').after(instant);
   field.showModal();
   $('applyField').onclick=()=>{
    const b=$('applyField');
@@ -102,11 +109,16 @@ export function mountAtlas(pause){
    $('fieldReceipt').textContent=dry
     ?'Applied storm test (85 mm/h rain, +25 cm bay, '+drain+'% drain) at '+result.time+' · '+base.depthCm+' → '+result.depthCm+' cm (from dry 0 cm).'
     :'Applied at '+result.time+' · '+p.depthCm+' → '+result.depthCm+' cm. Weather unchanged.';
-   $('askField').hidden=true;b.dataset.applied='yes';b.textContent='Undo';
+   b.dataset.applied='yes';b.textContent='Undo';
+   $('askField').textContent='Explain this result ↗';
+   $('askField').onclick=()=>{
+    field.close();
+    draft('Explain this local simulation at cell '+p.cell+' at '+p.time+' EDT. '+line+'. Read the scene without changing it. Ask Infrastructure and Atmosphere about the 20 Sep 2024 inlet inventory and rainfall. What can and cannot be inferred?',{...projection,applied:true});
+   };
   };
   $('askField').onclick=()=>{field.close();draft(dry
    ?'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Load the reference storm (rain 85, tide 25) and set district drain capacity to '+drain+'% at the same cell and minute. Report three separate depths in cm: my starting scene, the storm at 65% and the storm at the new capacity. How much does drainage alone change the storm depth? Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.'
-   :'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+drain+'% at the same cell and minute, keeping weather unchanged. Report the simulated depth before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.')}};
+   :'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+drain+'% at the same cell and minute, keeping weather unchanged. Report the simulated depth before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.',projection)}};
  window.atlas={receive,remove,readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},snapshot:()=>({ok:true,city,choice:cities[city]?.choices[choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
  mountPeer()
 }
