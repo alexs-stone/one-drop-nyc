@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "scripts": {
-    "build": "esbuild app.js --bundle --format=iife --minify --outfile=bundle.js && python3 -B build.py && node ../agent/build.mjs",
+    "build": "node build-scene.mjs && python3 -B build.py && node ../agent/build.mjs",
     "test": "node --test --test-concurrency=1 \"*.test.mjs\" && python3 -B verify.py",
     "test:browser": "node browser.test.cjs && node network.test.cjs && node agent.browser.cjs"
   },

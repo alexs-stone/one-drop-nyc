@@ -145,6 +145,8 @@ After the release build, verify the static tables with `node --test deploy/reade
 
 Run `node source/release.browser.cjs --speed-only` to exercise the compiled investigation with a scripted model and a 350 ms delay on each archive configuration file. Add `--phone` for a 390 × 844 viewport. This verifies that the three files per site start together after consent, each is fetched once, all four readings are visible during synthesis and withdrawal clears the conversation. Set `RELEASE_REPORT` to save the trace at a chosen path. Timings start at the first model request and include consent. Scripted runs do not measure hosted model performance.
 
+Run `node source/startup.browser.cjs` for three local startup samples or add `--resilience` to check early clicks, cancellation, late fonts, WebGL fallback and missing scripts. The optional `--public` check uses a fresh browser context for each cold visit followed by a normal reload in that context. It opens the assistant, types a draft and never sends it. Timings start at navigation and cover the first content paint, the first animation frame with a readable scene, and the first visible, enabled chat input. Use `CHROME_BIN` to select a browser and `RUNS` to set the sample count.
+
 Run `node source/release.browser.cjs --entry-only` to check first visits at four viewport sizes. It verifies the choice between reading and asking, an editable draft, the visible input and the absence of automatic grants.
 
 Run `node source/trial.browser.cjs` to exercise consent, export and local analysis with synthetic input.

@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 const {buildSync}=createRequire(new URL('../source/package.json',import.meta.url))('esbuild');
 import {environment} from './origins.mjs';
 import {pages} from './pages.mjs';
+import {startup} from './startup.mjs';
 process.chdir(fileURLToPath(new URL('..',import.meta.url)));
 const env=await environment(true),{origins,reader,sites}=env;
 const stage=mkdtempSync('build/release-');
@@ -166,12 +167,12 @@ for(const [id,origin] of Object.entries(origins)){
      },true);
     </script></body>`);
  }
- // Start the fixed runtime module graph before the WebGL scene and dynamic boot.
- // No archive, third-party source or optional alternate runner is contacted.
- const initial=['client.js','journal.mjs','runtime/index.js','site-actions.js',...home?['quick.mjs','claim-guard.mjs']:['record.js','claim-guard.mjs']];
- const links=initial.map(p=>'<link rel="modulepreload" href="/'+p+'">').join('');
- index=index.replace(/<meta charset=["']?utf-8["']?\s*\/?>/i,tag=>tag+links);
- if(!index.includes(links))throw Error('Missing entry module preloads');
+ if(!home){
+  const initial=['client.js','journal.mjs','runtime/index.js','site-actions.js','record.js','claim-guard.mjs'];
+  const links=initial.map(p=>'<link rel="modulepreload" href="/'+p+'">').join('');
+  index=index.replace(/<meta charset=["']?utf-8["']?\s*\/?>/i,tag=>tag+links);
+  if(!index.includes(links))throw Error('Missing archive preloads');
+ }
  if(home){
   index=index.replace('</head>','<link rel="alternate" type="application/json" title="One Drop public tools" href="/open/v1/tools.json"></head>');
   // Start only the investigator's own public configuration during HTML parsing.
@@ -188,19 +189,16 @@ for(const [id,origin] of Object.entries(origins)){
    }
    window.dropBootFiles=jobs;
   }.toString()+')('+JSON.stringify(reader)+','+JSON.stringify(['agent-manifest.json',network+'.network.json','links.json'])+')</script>';
-  index=index.replace(links,()=>links+kickoff);
+  index=index.replace('<meta charset="utf-8">',tag=>tag+kickoff);
   buildSync({stdin:{contents:read('agent/site-actions.js'),resolveDir:process.cwd()+'/source'},bundle:true,format:'esm',target:'es2022',outfile:out+'site-actions.js'});
   // These modules are used together. Keep the public source modules as well.
   buildSync({entryPoints:['agent/journal.mjs'],bundle:true,format:'esm',target:'es2022',outfile:out+'journal.mjs'});
-  index=index.replace(/data:(font\/woff2|image\/webp);base64,([a-zA-Z0-9+/=]+)/g,(_,kind,data)=>{
+  index=index.replace(/data:(image\/webp);base64,([a-zA-Z0-9+/=]+)/g,(_,kind,data)=>{
    const bytes=Buffer.from(data,'base64'),name='assets/'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.'+kind.split('/')[1];
    write(name,bytes);return '/'+name;
   });
-  index=index.replace(/(<script>window\.PLATES=\[.*?\];)\s*([\s\S]+?)<\/script>/,(_,prefix,js)=>{
-   const name='assets/'+createHash('sha256').update(js).digest('hex').slice(0,20)+'.js';
-   write(name,js);return prefix+'</script><script src="/'+name+'"></script>';
-  });
-  if(readdirSync(out+'assets').length<8)throw Error('Missing fonts or stills');
+  index=await startup(index,out);
+  if(readdirSync(out+'assets').length!==5)throw Error('Missing startup assets');
  }
  write('index.html',index);
  write('404.html','<!doctype html><title>Not found</title><a href="/">One Drop</a>');

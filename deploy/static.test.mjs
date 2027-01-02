@@ -9,7 +9,7 @@ const read=(id,file)=>readFileSync(new URL('../dist/'+id+'/'+file,import.meta.ur
 for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
  const home=id==='lab',json=f=>JSON.parse(read(id,f)),manifest=json('agent-manifest.json');
  const head=read(id,'_headers'),entry=read(id,'index.html'),network=manifest.networks[0].name;
- assert(entry.includes('id="askDrop"')&&entry.includes('/client.js'));
+ assert(entry.includes('id="askDrop"')&&entry.includes(home?'id="chatScript"':'/client.js'));
  assert(!entry.includes('localhost:497'));assert(!entry.includes('file:///'));
  assert.equal(manifest.llm_router.publisher_funded,true);
  assert(read(id,'client.js').includes('Trial caps lifted for judging'));
@@ -48,7 +48,12 @@ for(const id of Object.keys(origins))test('HTTPS tree · '+id,()=>{
   assert(!/data:(font\/woff2|image\/webp);base64/.test(entry));
   // The old city stills were replaced by live scene geometry.
   const media=[...entry.matchAll(/assets\/[a-z0-9]{20}\.(woff2|webp)/g)];
-  assert.deepEqual(media.map(m=>m[1]).sort(),['webp','webp',...Array(5).fill('woff2')]);
+  assert.deepEqual(media.map(m=>m[1]).sort(),['webp','webp']);
+  const [,fonts]=entry.match(/<link rel="stylesheet" href="\/(assets\/[a-f0-9]{20}\.css)" media="print" fetchpriority="low" onload="this.onload=null;this.media='all'">/);
+  const sheet=read(id,fonts);
+  const faces=[...sheet.matchAll(/data:font\/woff2;base64,([\w+/=]+)/g)];
+  assert.equal(faces.length,5);
+  for(const [,face] of faces)assert.equal(Buffer.from(face,'base64').subarray(0,4).toString(),'wOF2');
   for(const [asset] of media)assert(read(id,asset).length,asset);
   assert.deepEqual(json('_routes.json').include,['/v1/chat/completions']);
  }else{
@@ -75,6 +80,23 @@ for(const id of Object.keys(origins))test('First load · same-origin module prel
  assert(links.length<=6);
  assert(!/booking codes|what it costs/i.test(read(id,JSON.parse(read(id,'agent-manifest.json')).networks[0].name+'.network.json')));
  if(id!=='lab')assert(!read(id,'client.js').includes('jointQuestion'));
+ if(id==='lab'){
+  const [,scene]=entry.match(/<script id="sceneScript" defer fetchpriority="high" src="(\/assets\/[0-9a-f]{20}\.js)">/);
+  const [,chat]=entry.match(/<script id="chatScript" type="module" src="(\/assets\/[0-9a-f]{20}\.js)">/);
+  const scenePreload='<link rel="preload" as="script" fetchpriority="high" href="'+scene+'">';
+  assert(entry.includes(scenePreload)&&entry.indexOf(scenePreload)<entry.indexOf('modulepreload'));
+  assert(entry.indexOf('id="sceneScript"')<entry.indexOf('id="chatScript"'));
+  assert.deepEqual(links,[chat,'/site-actions.js']);
+  const module=read(id,chat.slice(1));
+  assert(module.includes('import("/site-actions.js")')&&module.includes('import("/runtime/generated/agent-runner.bundle.js")'));
+  assert.doesNotMatch(module,/import\.meta|import\("\.\//);
+  for(const file of readdirSync(new URL('../dist/lab/assets/',import.meta.url))){
+   const bytes=readFileSync(new URL('../dist/lab/assets/'+file,import.meta.url));
+   assert.equal(file.split('.')[0],createHash('sha256').update(bytes).digest('hex').slice(0,20));
+  }
+  assert(read(id,'_headers').includes('/assets/*\n  Cache-Control: public, max-age=31536000, immutable'));
+  return;
+ }
  for(const p of ['/client.js','/runtime/index.js','/journal.mjs'])assert(links.includes(p),p);
  for(const p of links){
   assert.match(p,/^\/(?:runtime\/(?:generated\/)?)?[a-z0-9-]+(?:\.gen)?\.m?js$/);

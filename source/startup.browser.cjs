@@ -1,0 +1,178 @@
+// Local Pages output by default. --public measures the production homepage,
+// never submits a question and keeps the browser HTTP cache enabled.
+const {chromium}=require('playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {lab}=require('../deploy/prod-origins.json');
+const published=process.argv.includes('--public');
+const resilience=process.argv.includes('--resilience');
+assert(!published||!resilience,'Fault injection is local only');
+const root=path.resolve(process.env.LAB_ROOT||path.join(__dirname,'../dist/lab'));
+const runs=Number(process.env.RUNS||3);
+assert(Number.isInteger(runs)&&runs>0&&runs<=10);
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+function summarize(samples){
+ const fields=['ttfbMs','fcpMs','sceneMs','chatMs','readyMs','bytes','requests'];
+ const ok=samples.filter(s=>!s.error&&fields.every(k=>Number.isFinite(s[k])&&s[k]>=0));
+ const medians={},slowest={};
+ for(const k of fields){
+  const values=ok.map(s=>s[k]).sort((a,b)=>a-b),n=values.length;
+  medians[k]=n?(values[Math.floor((n-1)/2)]+values[Math.floor(n/2)])/2:null;
+  slowest[k]=values.at(-1)??null;
+ }
+ return {count:ok.length,failures:samples.length-ok.length,medians,slowest};
+}
+
+async function setup(context){
+ const p=await context.newPage();
+ p.setDefaultTimeout(55000);
+ // Routing disables the HTTP cache, so only use it for synthetic local loads.
+ if(!published)await p.route('**/*',async r=>{
+  const u=new URL(r.request().url()),name=u.pathname==='/'?'index.html':u.pathname.slice(1);
+  const file=path.resolve(root,name);
+  if(u.origin!==lab||!file.startsWith(root+path.sep)||r.request().method()!=='GET')return r.abort();
+  if(!fs.existsSync(file))return r.fulfill({status:404,body:''});
+  await delay(Number(process.env.RTT_MS||0));
+  return r.fulfill({path:file,...(/\.m?js$/.test(name)?{contentType:'text/javascript'}:{})});
+ });
+ const cdp=await context.newCDPSession(p);
+ await cdp.send('Network.enable');
+ await cdp.send('Network.setBlockedURLs',{urls:['*/v1/chat/*','*generativelanguage.googleapis.com/*']});
+ await p.addInitScript(()=>{
+  window.marks={};
+  function sample(){
+   const t=Math.round(performance.now());
+   if(!marks.sceneMs&&window.dropScene?.read()?.cell)marks.sceneMs=t;
+   if(!marks.chatMs&&document.querySelector('#ns-input:enabled')?.getClientRects().length)marks.chatMs=t;
+   if(!marks.sceneMs||!marks.chatMs)requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+ });
+ return p;
+}
+
+async function measure(p,kind,trial){
+ const errors=[],requests=[];
+ const watch=r=>{
+  requests.push(r);
+  if(r.method()!=='GET'||new URL(r.url()).origin!==lab)errors.push(r.method()+' '+new URL(r.url()).pathname);
+ };
+ const report=e=>errors.push(e.message);
+ p.on('request',watch);p.on('pageerror',report);
+ try{
+  const res=kind==='warm'?await p.reload({waitUntil:'domcontentloaded'}):await p.goto(lab+'/',{waitUntil:'domcontentloaded'});
+  assert(res.ok());
+  await p.click('#askDrop');
+  await p.waitForFunction(()=>marks.sceneMs&&marks.chatMs);
+  await p.locator('#ns-input').fill('Timing check');
+  assert.equal(await p.inputValue('#ns-input'),'Timing check');
+  await p.waitForLoadState('load');
+  await p.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0);
+  const sample=await p.evaluate(()=>{
+   const nav=performance.getEntriesByType('navigation')[0];
+   const items=[nav,...performance.getEntriesByType('resource')].filter(r=>r.name.startsWith(location.origin));
+   return {...marks,ttfbMs:Math.round(nav.responseStart),dclMs:Math.round(nav.domContentLoadedEventEnd),
+    fcpMs:Math.round(performance.getEntriesByName('first-contentful-paint')[0].startTime),
+    readyMs:Math.max(marks.sceneMs,marks.chatMs),
+    bytes:items.reduce((s,r)=>s+r.transferSize,0),
+    resources:items.map(r=>[new URL(r.name).pathname,Math.round(r.startTime),Math.round(r.responseStart),Math.round(r.responseEnd),r.transferSize])};
+  });
+  assert.deepEqual(errors,[]);
+  return {kind,trial,...sample,requests:requests.length};
+ }catch(e){return {kind,trial,error:[...errors,e.message].join(' ').slice(0,350)}}
+ finally{p.off('request',watch);p.off('pageerror',report)}
+}
+
+// Force either script to arrive last, independently of network timing.
+// A late stylesheet must not delay the model, the queued click or typing.
+async function checkStartup(browser,mode){
+ const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const p=await setup(context),errors=[],requested=[];
+ const markup=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const file=id=>lab+markup.match(new RegExp('id="'+id+'"[^>]+src="([^"]+)"'))[1];
+ const scene=file('sceneScript'),chat=file('chatScript');
+ const hold=Promise.withResolvers(),fonts=Promise.withResolvers();
+ p.setDefaultTimeout(10000);
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('request',r=>{
+  const u=new URL(r.url());
+  if(u.origin!==lab||r.method()!=='GET'||u.pathname.startsWith('/v1/'))errors.push(u.pathname);
+  requested.push(u.pathname);
+ });
+ try{
+  if(mode==='no-webgl')await p.addInitScript(()=>{
+   const original=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(type,...args){
+    return type==='webgl2'?null:original.call(this,type,...args);
+   };
+  });
+  await p.route('**/*.css',async route=>{await fonts.promise;await route.fallback()});
+  await p.route(mode.startsWith('chat')?chat:scene,async route=>{
+   await hold.promise;
+   if(mode.endsWith('failed'))await route.abort();
+   else if(mode==='chat-await'){
+    const source=fs.readFileSync(path.join(root,new URL(chat).pathname),'utf8');
+    await route.fulfill({contentType:'text/javascript',body:'await new Promise(r=>setTimeout(r,250));'+source});
+   }else await route.fallback();
+  });
+  await p.goto(lab+'/',{waitUntil:'commit'});
+  await p.waitForFunction(()=>document.querySelector('#askDrop')?.onclick);
+  const ask=p.locator('#askDrop');
+  await ask.click();
+  assert.equal(await ask.getAttribute('aria-busy'),'true');
+  if(mode==='cancel')await ask.click();
+  hold.resolve();
+  if(mode==='scene-failed')await p.waitForSelector('#loadingScene button');
+  else if(mode==='chat-failed'){
+   await p.getByRole('button',{name:'Retry AI'}).waitFor();
+   assert(await p.evaluate(()=>!!window.dropScene.read().cell));
+  }else{
+   await p.waitForSelector('#loadingScene',{state:'hidden'});
+   if(mode==='cancel'){
+    await p.waitForSelector('#ns-input:enabled',{state:'attached'});
+    assert(await p.isHidden('#investigator'));
+    await ask.click();
+   }
+   await p.locator('#ns-input').fill('Offline test');
+   assert.equal(await p.inputValue('#ns-input'),'Offline test');
+   assert.equal(await p.locator('.lab.still').count(),Number(mode==='no-webgl'));
+   assert.equal(await p.locator('link[media=print]').count(),1);
+   for(const path of ['/site-actions.js','/agent-manifest.json','/investigation.network.json','/links.json']){
+    assert.equal(requested.filter(url=>url===path).length,1,path);
+   }
+   assert.equal(requested.filter(url=>url.endsWith('.js')).length,3);
+  }
+  fonts.resolve();
+  await p.waitForLoadState('load');
+  await p.waitForFunction(()=>document.querySelector('link[media=all]')?.sheet);
+  assert(!requested.includes('/record.js'),'Host entered archive mode');
+  assert.deepEqual(errors,[]);
+  console.log('PASS',mode,requested.length);
+ }finally{hold.resolve();fonts.resolve();await context.close()}
+}
+
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
+ const samples=[];
+ try{
+  if(resilience){
+   for(const mode of ['scene-slow','chat-slow','chat-await','cancel','no-webgl','chat-failed','scene-failed'])await checkStartup(browser,mode);
+   return;
+  }
+  for(let i=1;i<=runs;i++){
+   const context=await browser.newContext({viewport:{width:1400,height:880},serviceWorkers:'block'});
+   try{
+    const p=await setup(context);
+    for(const kind of published?['cold','warm']:['local']){
+     const row=await measure(p,kind,i);
+     samples.push(row);console.error(kind,i,row.readyMs??row.error,row.bytes,row.requests);
+     if(row.error)break;
+    }
+   }finally{await context.close()}
+   if(samples.at(-1).error)break;
+  }
+ }finally{await browser.close()}
+ const summary=Object.fromEntries([...new Set(samples.map(s=>s.kind))].map(k=>[k,summarize(samples.filter(s=>s.kind===k))]));
+ console.log(JSON.stringify({summary,samples},null,2));
+ if(samples.some(s=>s.error))process.exitCode=1;
+})().catch(err=>{console.error(err);process.exitCode=1});
