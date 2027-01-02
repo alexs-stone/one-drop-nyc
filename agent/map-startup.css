@@ -6,3 +6,13 @@ html:has(#view .planMap) #journey{visibility:hidden}
 .planCaption small{font-size:11px;color:#52635a}
 .planCaption button{font-size:12px;color:#006b70;text-decoration:underline;min-height:24px}
 html:not([data-graphics=failed]) .planCaption:not(.unavailable) button,.planCaption.unavailable small,html[data-graphics=failed] .planCaption small,#view:has(.planMap) :is(#pins,#stick,#tools,#caption,#meter,#motion,#walkHint,#status,#legend,#sectionEdge),#caseStage:has(.planMap) :is(#caseLocator,#caseGuide,#caseStick,#caseTools,#caseSection,#caseStrata,#caseViews){display:none}
+#investigator.preparing :is(#agent-app,.ai-copy,#assistStatus,#sceneTools:not([data-ready])){display:none}
+#earlyComposer{padding:8px 0 4px;display:grid;gap:8px}
+#earlyComposer label{font-size:13px;font-weight:550}
+#earlyComposer label span{color:#496761;font-weight:400}
+#earlyComposer div{display:flex;align-items:center;gap:6px}
+#earlyDraft{flex:1;min-width:0;min-height:42px;padding:8px 10px;border:1px solid #93b6aa;border-radius:9px;background:white;font:16px Geist,system-ui;color:#143d38;cursor:text}
+#earlyDraft:focus{outline:2px solid #17685f;outline-offset:1px}
+#earlyComposer button{min-height:40px;padding:0 14px;border-radius:10px;background:#dfeae4;color:#46625b;cursor:default}
+#earlyComposer #draftState{font-size:12px;line-height:1.45;color:#42625a}
+#earlyComposer #retryChat{background:#135d55;color:white;cursor:pointer}

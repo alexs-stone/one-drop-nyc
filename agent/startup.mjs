@@ -1,3 +1,4 @@
+import {prepareDraft} from './early-draft.mjs';
 import {experimentFormat} from '../source/experiment-format.mjs';
 import {webScene} from './web-scene.mjs';
 import {createRequire} from 'node:module';
@@ -43,37 +44,29 @@ async function client(out){
 }
 
 function loading(){
- const button=document.getElementById('askDrop'),hint=document.getElementById('loadingScene');
- const title=button.textContent;
- let pending=false;
- const update=()=>{
-  button.textContent=pending?'Opening…':title;
-  button.setAttribute('aria-busy',String(pending));
+ const hint=document.getElementById('loadingScene'),chat=document.getElementById('chatScript');
+ const retry=document.getElementById('retryChat'),note=document.getElementById('draftState');
+ let attempt=0;
+ function unavailable(){
+  note.textContent='The assistant could not load. Your draft is still here.';
+  retry.hidden=false;
+ }
+ chat.onerror=unavailable;
+ retry.onclick=()=>{
+  retry.hidden=true;
+  note.textContent='Reconnecting… Your draft stays on this page.';
+  import(chat.src+'?retry='+(++attempt)).catch(unavailable);
  };
- button.onclick=()=>{pending=!pending;update()};
- const failed=label=>{
-  hint.hidden=false;
-  hint.textContent=label+' could not load. ';
-  const retry=document.createElement('button');
-  retry.textContent='Reload';
-  retry.onclick=()=>location.reload();
-  hint.append(retry);
- };
- const scene=document.getElementById('sceneScript'),chat=document.getElementById('chatScript');
- const sceneError=()=>failed('The map');
- scene.onerror=sceneError;
- scene.onload=()=>{if(window.dropScene)hint.hidden=true;else sceneError()};
- chat.onerror=()=>{
-  button.onclick=()=>location.reload();
-  button.textContent='Retry AI';
-  button.removeAttribute('aria-busy');
- };
- chat.addEventListener('client-ready',()=>{
-  if(button.disabled)return;
-  button.removeAttribute('aria-busy');
-  button.textContent=title;
-  if(pending)button.click();
- },{once:true});
+ function checkScene(){
+  if(window.dropScene){hint.hidden=true;return}
+  hint.textContent='The map could not load. Copy any draft before reloading. ';
+  const reload=document.createElement('button');
+  reload.textContent='Reload';
+  reload.onclick=()=>location.reload();
+  hint.append(reload);
+  retry.hidden=true;
+ }
+ document.addEventListener('DOMContentLoaded',checkScene,{once:true});
 }
 
 export async function startup(index,out){
@@ -89,12 +82,17 @@ export async function startup(index,out){
  if(faces.length!==5)throw Error('Expected five local font faces');
  const fonts=asset(faces.join('\n'),'css');
  const chat=asset(await client(out));
- const {entry,initial,graphics,hk}=await webScene(out,asset);
- index=index.replace(/(<script>window\.PLATES=\[.*?\];)\s*([\s\S]+?)<\/script>/,(_,prefix)=>
-  prefix+'</script><script id="sceneScript" type="module" fetchpriority="high" data-hk="'+hk+'" data-graphics="'+graphics+'" src="'+entry+'"></script>');
- if(!index.includes('id="sceneScript"')||!index.includes('<script type="module" src="/client.js"></script>'))throw Error('Missing startup script');
- const links=initial.map(url=>'<link rel="modulepreload" href="'+url+'" fetchpriority="high">').join('')+
-  '<link rel="modulepreload" href="'+chat+'"><link rel="modulepreload" href="/site-actions.js">';
+ const {inline,graphics,hk}=await webScene(asset);
+ const scene='<script id="sceneScript" type="module" data-hk="'+hk+'" data-graphics="'+graphics+'">'+inline+
+  '\n;document.getElementById("loadingScene").hidden=true;</script>';
+ index=index.replace(/(<script>window\.PLATES=\[.*?\];)\s*([\s\S]+?)<\/script>/,(_,prefix)=>prefix+'</script>');
+ if(!index.includes('window.PLATES=')||!index.includes('<script type="module" src="/client.js"></script>'))throw Error('Missing startup script');
+ const links='<link rel="modulepreload" href="'+chat+'" fetchpriority="high"><link rel="modulepreload" href="/site-actions.js">';
+ const composer='<section id="earlyComposer" aria-label="Local draft">'+
+  '<label for="earlyDraft">Your question <span id="draftCity"></span></label>'+
+  '<div><input type="text" id="earlyDraft" placeholder="Ask a question…" autocomplete="off" spellcheck="false" aria-describedby="draftState"><button type="button" disabled>Send</button></div>'+
+  '<p id="draftState" role="status">Connecting… You can write now. Nothing is sent automatically.</p>'+
+  '<button type="button" id="retryChat" hidden>Retry AI</button></section>';
  // Only an explicit experiment link needs the second city's data at startup.
  const replay='<script>('+function preloadExperiment(url,format){
   if(!format.test(location.hash))return;
@@ -107,6 +105,8 @@ export async function startup(index,out){
   .replace('</head>',()=>'<link rel="modulepreload" href="'+graphics+'" fetchpriority="low">'+style+'<style>'+readFileSync('agent/map-startup.css','utf8')+'</style></head>')
   .replace('<section id="view">',tag=>tag+'<div id="loadingScene" role="status">Loading the street map…</div>')
   .replace('</head>','<style>#loadingScene{position:absolute;inset:48% 0 auto;text-align:center;color:var(--sea);z-index:5;font:16px Georgia,serif}#loadingScene button{text-decoration:underline}</style></head>')
+  .replace('<div id="sceneTools">',tag=>composer+tag)
   .replace('<script type="module" src="/client.js"></script>',()=>
+   '<script>('+prepareDraft.toString()+')()</script>'+scene+
    '<script id="chatScript" type="module" src="'+chat+'"></script><script>('+loading.toString()+')()</script>');
 }

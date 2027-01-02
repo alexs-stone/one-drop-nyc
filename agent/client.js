@@ -93,6 +93,9 @@ if(scene){
  by('undoDrop').onclick=()=>report(scene.undo());
  by('goRecords').onclick=()=>{openPanel(false);by('links').click()};
  addEventListener('drop:scene',e=>report(e.detail));
+ by('sceneTools').dataset.ready='true';
+ const early=by('earlyComposer');
+ if(early)early.retrySetup=()=>mount();
 }
 async function mount(){
  const status=by('assistStatus');
@@ -140,6 +143,8 @@ async function mount(){
    }
   }catch{}
   if(!scene)return;
+  // Resolve the last dependency before taking ownership of per-city drafts.
+  const {bindCellReports}=await import('./site-actions.js');
   const chat=by('agent-app').querySelector('[data-ns-slot="chat"]');
   chat.after(by('sceneTools'));
   const app=by('agent-app');
@@ -351,7 +356,6 @@ async function mount(){
    if(!activeTurnStale)cityNotice.textContent=input.value!==window.pendingDraft?'Your draft was kept. Clear it to use the suggested question.':'';
    window.pendingDraft=null;
   }
-  addEventListener('drop:draft',loadDraft);loadDraft();
   starter.onclick=()=>draft(question);
   compare.onclick=()=>draft('Compare 29 Sep 2023 with 20 Sep 2024. Ask City Records, Water and Atmosphere about both dates. Cite the sampled street maxima, the corresponding bay windows and daily JFK precipitation. Why is rainfall alone inconclusive? Do not change the scene.');
   input.addEventListener('input',()=>{
@@ -366,7 +370,6 @@ async function mount(){
   // The official runtime appends history before it finishes painting a turn.
   // Discard that history *after* the UI goes idle, before accepting more input.
   window.dropTurnCityStale=()=>activeTurnStale;
-  const {bindCellReports}=await import('./site-actions.js');
   bindCellReports(engine,()=>city==='ny'&&!activeTurnStale);
   wireDiscovery?.(engine,id=>!activeTurnStale&&permissions.has(id)&&log.canRead(id),window,(id,sample,turn)=>{
    if(city==='ny'&&!activeTurnStale&&engine.agentRunner===activePlan&&activePlan&&permissions.has(id))
@@ -463,7 +466,8 @@ async function mount(){
    recovery();
   }).observe(newChat,{attributes:true,attributeFilter:['disabled']});
   input.addEventListener('keydown',e=>{
-   if(activeTurnStale&&e.key==='Enter'){e.preventDefault();e.stopImmediatePropagation()}
+   // A held key that confirmed composition in the draft must not send on repeat.
+   if(e.key==='Enter'&&(activeTurnStale||e.repeat)){e.preventDefault();e.stopImmediatePropagation()}
   },true);
   addEventListener('drop:city',e=>{
    if(city===e.detail.city)return;
@@ -716,6 +720,17 @@ async function mount(){
    access.removed(key,before,after,hadPair);
    note(key,'Withdrawn · chat cleared. Prior requests cannot be recalled.');
   }
+  function ready(early){
+   if(early){
+    for(const [id,text] of early)drafts.set(id,text);
+    if(drafts.has(city))setInput(drafts.get(city));
+   }
+   addEventListener('drop:draft',loadDraft);
+   loadDraft();
+  }
+  const composer=by('earlyComposer');
+  if(composer)composer.finish(input,ready);
+  else ready();
  }catch(error){
   status.textContent='Assistant unavailable. The data and scene controls still work.';
   console.error('Assistant startup failed',error);

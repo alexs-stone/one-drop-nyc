@@ -81,33 +81,28 @@ for(const id of Object.keys(origins))test('First load · same-origin module prel
  assert(!/booking codes|what it costs/i.test(read(id,JSON.parse(read(id,'agent-manifest.json')).networks[0].name+'.network.json')));
  if(id!=='lab')assert(!read(id,'client.js').includes('jointQuestion'));
  if(id==='lab'){
-  const [,hk,graphics,scene]=entry.match(/<script id="sceneScript" type="module" fetchpriority="high" data-hk="(\/assets\/[0-9a-f]{20}\.js)" data-graphics="(\/assets\/part-[A-Z0-9]{8}\.js)" src="(\/assets\/model-[A-Z0-9]{8}\.js)">/);
+  const [,hk,graphics,scene]=entry.match(/<script id="sceneScript" type="module" data-hk="(\/assets\/[0-9a-f]{20}\.js)" data-graphics="(\/assets\/[0-9a-f]{20}\.js)">([\s\S]+?)<\/script>/);
   const [,chat]=entry.match(/<script id="chatScript" type="module" src="(\/assets\/[0-9a-f]{20}\.js)">/);
   assert(entry.indexOf('id="sceneScript"')<entry.indexOf('id="chatScript"'));
-  assert.equal(links[0],scene);
-  assert.equal(links.length,5);
+  assert.deepEqual(links,[chat,'/site-actions.js',graphics]);
   assert(!links.includes(hk));
-  assert(read(id,scene.slice(1)).includes('import("'+hk+'")'));
+  assert(scene.includes('import("'+hk+'")'));
+  assert(scene.includes('import("'+graphics+'")'));
+  assert(entry.includes('<link rel="modulepreload" href="'+graphics+'" fetchpriority="low">'));
   assert(read(id,hk.slice(1)).length>200000);
   for(const page of ['/','/index','/index.html']){
    const rule=read(id,'_headers').split('\n\n').find(r=>r.startsWith(page+'\n'));
-   assert.deepEqual([...rule.matchAll(/<([^>]+)>; rel=modulepreload/g)].map(m=>m[1]),links.slice(0,3));
+   assert.deepEqual([...rule.matchAll(/<([^>]+)>; rel=modulepreload/g)].map(m=>m[1]),[chat]);
   }
-  assert.deepEqual(links.slice(-3),[chat,'/site-actions.js',graphics]);
-  assert(entry.includes('<link rel="modulepreload" href="'+graphics+'" fetchpriority="low">'));
-  assert(read(id,scene.slice(1)).includes('import(".'+graphics.slice('/assets'.length)+'")'));
-  let size=0;
-  for(const path of links.slice(0,-3)){
-   assert.match(path,/^\/assets\/(model|part)-[A-Z0-9]{8}\.js$/);
-   size+=Buffer.byteLength(read(id,path.slice(1)));
-  }
+  const size=Buffer.byteLength(scene);
   assert(size<180000 && size<Buffer.byteLength(read(id,graphics.slice(1))));
+  assert(Buffer.byteLength(entry)<300000);
+  assert(entry.includes('id="earlyDraft"')&&!entry.includes('id="ns-input"'));
   const module=read(id,chat.slice(1));
   assert(module.includes('import("/site-actions.js")')&&module.includes('import("/runtime/generated/agent-runner.bundle.js")'));
   assert.doesNotMatch(module,/import\.meta|import\("\.\//);
   for(const file of readdirSync(new URL('../dist/lab/assets/',import.meta.url))){
    const bytes=readFileSync(new URL('../dist/lab/assets/'+file,import.meta.url));
-   if(/^(model|part)-[A-Z0-9]{8}\.js$/.test(file))continue;
    assert.equal(file.split('.')[0],createHash('sha256').update(bytes).digest('hex').slice(0,20));
   }
   assert(read(id,'_headers').includes('/assets/*\n  Cache-Control: public, max-age=31536000, immutable'));

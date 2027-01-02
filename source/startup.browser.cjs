@@ -12,7 +12,7 @@ assert(Number.isInteger(runs)&&runs>0&&runs<=10);
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 function summarize(samples){
- const fields=['ttfbMs','fcpMs','sceneMs','chatMs','readyMs','graphicsMs','allMs','bytes','requests'];
+ const fields=['ttfbMs','fcpMs','sceneMs','draftMs','chatMs','readyMs','graphicsMs','allMs','bytes','requests'];
  const ok=samples.filter(s=>!s.error&&fields.every(k=>Number.isFinite(s[k])&&s[k]>=0));
  const medians={},slowest={};
  for(const k of fields){
@@ -44,6 +44,7 @@ async function setup(context){
    const t=Math.round(performance.now());
    if(!marks.sceneMs&&window.dropScene?.read()?.cell)marks.sceneMs=t;
    if(!marks.chatMs&&document.querySelector('#ns-input:enabled')?.getClientRects().length)marks.chatMs=t;
+   if(!marks.draftMs&&(marks.chatMs||document.querySelector('#earlyDraft:enabled')?.getClientRects().length))marks.draftMs=t;
    if(!marks.graphicsMs&&['ready','fallback'].includes(document.documentElement?.dataset.graphics))marks.graphicsMs=t;
    if(!marks.sceneMs||!marks.chatMs||!marks.graphicsMs)requestAnimationFrame(sample);
   }
@@ -61,10 +62,12 @@ async function measure(p,kind,trial){
  const report=e=>errors.push(e.message);
  p.on('request',watch);p.on('pageerror',report);
  try{
-  const res=kind==='warm'?await p.reload({waitUntil:'domcontentloaded'}):await p.goto(lab+'/',{waitUntil:'domcontentloaded'});
+  const res=kind==='warm'?await p.reload({waitUntil:'commit'}):await p.goto(lab+'/',{waitUntil:'commit'});
   assert(res.ok());
+  await p.waitForFunction(()=>!!document.querySelector('#askDrop')?.onclick);
   await p.click('#askDrop');
   await p.waitForFunction(()=>marks.sceneMs&&marks.chatMs);
+  assert(await p.evaluate(()=>marks.draftMs<=marks.chatMs));
   await p.locator('#ns-input').fill('Timing check');
   assert.equal(await p.inputValue('#ns-input'),'Timing check');
   await p.waitForFunction(()=>marks.graphicsMs);
@@ -90,14 +93,14 @@ async function measure(p,kind,trial){
  finally{p.off('request',watch);p.off('pageerror',report)}
 }
 
-// Force either script to arrive last, independently of network timing.
-// A late stylesheet must not delay the model, the queued click or typing.
+// Hold configuration, code or graphics back independently. A draft must
+// survive the handoff without a synthetic send, grant or archive read.
 async function checkStartup(browser,mode){
  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
  const p=await setup(context),errors=[],requested=[];
  const markup=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const file=id=>lab+markup.match(new RegExp('id="'+id+'"[^>]+src="([^"]+)"'))[1];
- const scene=file('sceneScript'),chat=file('chatScript');
+ const chat=file('chatScript');
  const hold=Promise.withResolvers(),fonts=Promise.withResolvers();
  p.setDefaultTimeout(10000);
  p.on('pageerror',e=>errors.push(e.message));
@@ -114,44 +117,116 @@ async function checkStartup(browser,mode){
    };
   });
   await p.route('**/*.css',async route=>{await fonts.promise;await route.fallback()});
-  await p.route(mode.startsWith('chat')?chat:scene,async route=>{
+  if(mode==='scene-failed')await p.route(lab+'/',r=>r.fulfill({
+   contentType:'text/html',body:markup.replace(/(<script id="sceneScript"[^>]*>)[\s\S]*?<\/script>/,'$1</script>')
+  }));
+  let attempts=0;
+  const target=mode.startsWith('config')||mode==='switch'||mode.startsWith('ime')||mode==='suggestion'?lab+'/agent-manifest.json':
+   mode==='actions'?lab+'/site-actions.js':chat;
+  await p.route(target,async route=>{
    await hold.promise;
-   if(mode.endsWith('failed'))await route.abort();
-   else if(mode==='chat-await'){
+   if(mode==='config-failed'&&!attempts++)return route.abort();
+   if(mode==='chat-failed')return route.abort();
+   if(mode==='chat-await'){
     const source=fs.readFileSync(path.join(root,new URL(chat).pathname),'utf8');
-    await route.fulfill({contentType:'text/javascript',body:'await new Promise(r=>setTimeout(r,250));'+source});
-   }else await route.fallback();
+    return route.fulfill({contentType:'text/javascript',body:'await new Promise(r=>setTimeout(r,250));'+source});
+   }
+   return route.fallback();
   });
   await p.goto(lab+'/',{waitUntil:'commit'});
-  await p.waitForFunction(()=>document.querySelector('#askDrop')?.onclick);
-  const ask=p.locator('#askDrop');
+  await p.waitForFunction(()=>!!document.querySelector('#askDrop')?.onclick);
+  if(mode!=='scene-failed')await p.waitForFunction(()=>window.dropScene?.read().cell);
+  const ask=p.locator('#askDrop'),draft=p.locator('#earlyDraft');
   await ask.click();
-  assert.equal(await ask.getAttribute('aria-busy'),'true');
-  if(mode==='cancel')await ask.click();
+  const text='雨量 · 82nd Street?';
+  await draft.fill(text);
+  await draft.press('Enter');
+  assert.equal(await draft.inputValue(),text);
+  assert(await p.isDisabled('#earlyComposer div button'));
+  assert(!await p.isVisible('#ns-send'));
+  if(mode==='config'&&process.env.ENTRY_SHOTS)await p.screenshot({path:path.join(process.env.ENTRY_SHOTS,'draft.png')});
+  if(mode==='cancel')await p.click('#closeAsk');
+  if(mode==='ime-switch'){
+   await draft.evaluate(el=>{
+    window.previousField=el;
+    el.dispatchEvent(new CompositionEvent('compositionstart'));
+   });
+  }
+  const switched=mode==='switch'||mode==='ime-switch';
+  if(switched){
+   await p.selectOption('#city','hk');
+   await p.waitForFunction(()=>window.atlas.city==='hk');
+   await ask.click();
+   assert.equal(await draft.inputValue(),'');
+   await draft.fill('Kowloon only');
+  }
+  if(mode==='suggestion')await p.evaluate(()=>{
+   window.pendingDraft='Suggested question';
+   dispatchEvent(new Event('drop:draft'));
+  });
+  if(mode==='ime-blur'){
+   await draft.dispatchEvent('compositionstart');
+   await draft.blur();
+  }
+  if(mode==='ime')await draft.dispatchEvent('compositionstart');
+  else await draft.evaluate(el=>el.setSelectionRange(2,4));
   hold.resolve();
-  if(mode==='scene-failed')await p.waitForSelector('#loadingScene button');
-  else if(mode==='chat-failed'){
-   await p.getByRole('button',{name:'Retry AI'}).waitFor();
-   assert(await p.evaluate(()=>!!window.dropScene.read().cell));
+  if(mode==='scene-failed'){
+   await p.waitForSelector('#loadingScene button');
+   assert.equal(await draft.inputValue(),text);
   }else{
-   await p.waitForSelector('#loadingScene',{state:'hidden'});
+   if(mode==='chat-failed'||mode==='config-failed'){
+    assert.equal(await draft.inputValue(),text);
+    await p.getByRole('button',{name:'Retry AI'}).click();
+   }
+   if(mode==='ime-switch'){
+    await p.waitForSelector('#ns-input',{state:'attached'});
+    assert.equal(await draft.inputValue(),'Kowloon only');
+    await p.evaluate(()=>{
+     previousField.value+=' 纽约';
+     previousField.dispatchEvent(new CompositionEvent('compositionend'));
+     delete window.previousField;
+    });
+   }
+   if(mode==='ime'){
+    await p.waitForSelector('#ns-input',{state:'attached'});
+    assert(await draft.isVisible());
+    await draft.fill(text+' 水深');
+    await draft.dispatchEvent('compositionend');
+   }
+   await p.waitForSelector('#earlyDraft',{state:'detached'});
    if(mode==='cancel'){
-    await p.waitForSelector('#ns-input:enabled',{state:'attached'});
     assert(await p.isHidden('#investigator'));
     await ask.click();
    }
-   await p.locator('#ns-input').fill('Offline test');
-   assert.equal(await p.inputValue('#ns-input'),'Offline test');
+   const input=p.locator('#ns-input');
+   await input.waitFor();
+   if(switched){
+    assert.equal(await input.inputValue(),'Kowloon only');
+    await p.selectOption('#city','ny');await ask.click();
+   }
+   if(mode==='ime'){
+    const prevented=await input.evaluate(el=>!el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true,cancelable:true})));
+    assert(prevented);
+   }
+   assert.equal(await input.inputValue(),text+(mode==='ime'?' 水深':mode==='ime-switch'?' 纽约':''));
+   if(['config','chat-slow','actions'].includes(mode)){
+    assert.deepEqual(await input.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd]),[true,2,4]);
+   }
+   assert(!await p.isVisible('#loadingScene'));
+   assert.equal(await p.evaluate(()=>window.dropAiPermCount()),0);
+   await input.fill('Offline test');
+   assert.equal(await input.inputValue(),'Offline test');
    await p.waitForFunction(()=>marks.graphicsMs);
    assert.equal(await p.locator('.lab.still').count(),Number(mode==='no-webgl'));
    assert.equal(await p.locator('link[media=print]').count(),1);
    for(const path of ['/site-actions.js','/agent-manifest.json','/investigation.network.json','/links.json']){
-    assert.equal(requested.filter(url=>url===path).length,1,path);
+    assert.equal(requested.filter(url=>url===path).length,mode==='config-failed'&&path==='/agent-manifest.json'?2:1,path);
    }
-   assert(!requested.includes(markup.match(/data-hk="([^"]+)"/)[1]),'New York fetched Hong Kong');
+   assert.equal(requested.includes(markup.match(/data-hk="([^"]+)"/)[1]),switched);
    const scripts=requested.filter(url=>url.endsWith('.js'));
-   assert.equal(new Set(scripts).size,scripts.length);
-   assert.equal(scripts.length,5);
+   assert.equal(new Set(scripts).size,switched?4:3);
+   assert.equal(scripts.length,switched||mode==='chat-failed'?4:3);
   }
   fonts.resolve();
   await p.waitForLoadState('load');
@@ -355,11 +430,11 @@ async function checkCity(browser,mode){
  const samples=[];
  try{
   if(resilience){
+   for(const mode of ['config-failed','config','chat-slow','actions','ime','ime-switch','ime-blur','switch','suggestion','chat-await','cancel','no-webgl','chat-failed','scene-failed'])await checkStartup(browser,mode);
    for(const mode of ['replay','switch','cancel','retry','invalid','range'])await checkCity(browser,mode);
    await checkProgressive(browser,'ny',false);
    await checkProgressive(browser,'hk',true);
    await checkProgressive(browser,'hk',false,true);
-   for(const mode of ['scene-slow','chat-slow','chat-await','cancel','no-webgl','chat-failed','scene-failed'])await checkStartup(browser,mode);
    return;
   }
   for(let i=1;i<=runs;i++){

@@ -70,7 +70,7 @@ function bulletin(id){
  return '20 Sep 2024 | '+(id==='street'?'Beach 84th':'Inwood')+' | '+time+' EDT | '+value+(id==='street'?' cm':' m NAVD88');
 }
 function headers(home,network,frameHash,preview,city,index){
- // Let browsers discover the active map and chat while the HTML is in flight.
+ // Start the external chat module while the inline map is in flight.
  // Keep graphics low priority and district downloads conditional in the HTML.
  const hints=home?[...index.matchAll(/<link rel="modulepreload" href="(\/assets\/[\w-]+\.js)"( fetchpriority="high")?>/g)]
   .map(([,url,high])=>'<'+url+'>; rel=modulepreload'+(high?'; fetchpriority=high':'')).join(', '):'';
@@ -203,7 +203,7 @@ for(const [id,origin] of Object.entries(origins)){
    write(name,bytes);return '/'+name;
   });
   index=await startup(index,out);
-  if(readdirSync(out+'assets').length<7)throw Error('Missing startup assets');
+  if(readdirSync(out+'assets').length<6)throw Error('Missing startup assets');
  }
  write('index.html',index);
  write('404.html','<!doctype html><title>Not found</title><a href="/">One Drop</a>');
