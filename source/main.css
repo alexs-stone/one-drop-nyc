@@ -878,3 +878,24 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
 #stationSamples tr.selected{background:#dbebe2}
 #stationSamples td:first-child,#stationSamples th:first-child{text-align:left}
 @media(max-width:670px){.surveyLayout{grid-template-columns:1fr}#stationDialog h2{font-size:29px}#stationDialog .cap{max-width:82%}#stationSamples{font-size:10px}}
+
+/* Wong Tai Sin compares exactly the same rain with and without storage. */
+#tankPanel{margin:9px 0 12px;padding:10px 12px;background:#e1ede5;color:#184641;border-radius:10px;font-size:12px;line-height:1.42}
+#tankVolume,#tankState{font:11px var(--mono)}
+#tankCompare{font:21px var(--serif);margin:6px 0 1px;font-variant-numeric:tabular-nums}
+#tankPanel small{font-size:11px}
+.tankTrack{height:5px;background:#b2cec8;border-radius:5px;overflow:hidden;margin:6px 0}
+.tankTrack i{display:block;height:100%;background:#007b81}
+.wts #caseHeading{font-size:30px}
+.wts #caseLocator{aspect-ratio:12/11;height:auto}
+.wts #casePins button{font-size:11px;white-space:nowrap}
+.wts #caseFactors .factor{margin-top:3px}
+.wts #caseSites button span{line-height:1.12}
+.wts #caseTitleCard{pointer-events:none}
+.wts #surveyGrid{height:auto;aspect-ratio:12/11}
+@media(max-width:760px){.wts #caseSites button{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between}.wts #caseSites button i{width:100%}}
+.wts #casePins .pinBelow{transform:translate(-50%,7px)}
+.wts #casePins .pinBelow::after{top:-10px;transform:rotate(180deg)}
+#caseNearest:not(:empty){display:block;font-size:11px;color:#755431}
+.wts #caseTitleCard{max-width:59%}
+@media(max-width:550px){.wts #caseTitleCard{padding:7px 9px}.wts #caseScale{font-size:9px}.wts #caseName{font-size:19px}.wts #casePins button:nth-child(3){margin-top:8px}}

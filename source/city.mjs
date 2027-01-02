@@ -3,8 +3,8 @@ const {cos,sin,hypot,abs,ceil,min,max,round,floor}=Math;
 
 // The painted roads and land share a seam. Union the two parts before
 // leaving clearance at the shoreline, buildings, vehicles and furnishings.
-export function cityMap(D,obstacles){
- const [west,south,east,north]=D.bounds,unit=.4;
+export function cityMap(D,obstacles,unit=.4){
+ const [west,south,east,north]=D.bounds;
  const width=1+floor((east-west)/unit),height=1+floor((north-south)/unit);
  const mask=new Uint8Array(width*height),surface=mask.slice();
  function paint(poly,into,value){

@@ -38,9 +38,9 @@ export function suggestedCheck(replies,view){
 }
 
 const plans={
- hk:{tools:['atmosphere','infrastructure'],question:'Hong Kong, 7–8 Sep 2023. Can this record establish a single blocked grate?',
-  finding:'The point rainfall and system briefing cannot verify a blockage at an individual grate.',
-  next:{inspection:'Check a dated inspection or cleaning log for that grate.',flow:'Compare local inflow and inlet capacity at the time of flooding.'}},
+ hk:{tools:['atmosphere','infrastructure'],question:'Wong Tai Sin, Hong Kong, 7–8 Sep 2023. Could a later stormwater tank have changed the flooding? Separate the historical record and the model.',
+  finding:'Storage could reduce downstream runoff until the tank fills. The size of that benefit is hypothetical.',
+  next:{inspection:'Check local drainage logs and inlet surveys before estimating street depth.',flow:'Compare local inflow with available storage and downstream capacity.'}},
  york:{tools:['water','city_records'],question:'York, 26 Dec 2015. Separate the observed gate operation from the inquiry alternative.',
   finding:'Opening the barrier was recorded. Keeping it closed was a hypothetical scenario.',
   next:{levels:'Compare river gauges using the same timestamp and vertical datum.',assumptions:'Check the inquiry model’s assumed inflow and pump availability.'}}

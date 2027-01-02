@@ -3,7 +3,7 @@ import cases from './cases.json';
 import {mountPeer} from './peer.mjs';
 const $=id=>document.getElementById(id);
 const cities={
- hk:{title:'Can a working drain overflow?',date:'7–8 SEP 2023 · HKT',label:'Hong Kong',choices:['Street view','Below ground'],metric:'158.1 mm',unit:'One hour · Observatory HQ',intro:'Where does the water go when rain arrives faster than it can leave?',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask Atmosphere and Infrastructure about that event. What can the rain record and the official briefing establish about blockage at a single grate?'},
+ hk:{title:'Would storage change the flood?',date:'Wong Tai Sin · 7–8 Sep 2023 · HKT',label:'Hong Kong',choices:['No tank','With tank'],metric:'158.1 mm',unit:'One hour · Observatory HQ, 4.9 km away',intro:'Lung Cheung Road flooded near the station. Test the later Morse Park proposal against the same storm. The dashed curve shows no tank. Teal shows storage.',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask Atmosphere and Infrastructure about Wong Tai Sin. Could the later Morse Park tank have changed flooding on Lung Cheung Road? Separate the measurements from the hypothetical result.'},
  york:{title:'Would you open the barrier?',date:'26 DEC 2015 · GMT',label:'York',choices:['Keep closed','Open gate'],metric:'8 of 8',unit:'Pumps running · 18:00 GMT',intro:'The Foss is rising. Water has entered the pumping station. At 18:30, which risk would you take?',question:'Investigate York on 26 Dec 2015. Ask Water and City Records about that event. Compare the river levels, what operators did and the modelled alternative. Which result is hypothetical?'}
 };
 export function mountAtlas(pause,getScenario){
@@ -61,7 +61,7 @@ export function mountAtlas(pause,getScenario){
   const n=keys.filter(k=>records.get(k)===city).length;
   $('caseTally').textContent=n+'/2';
   $('caseCount').textContent=n+'/2 · '+(window.localStations?'Archive reads':'Saved extracts');
-  $('caseFinding').textContent=n<2?'':city==='hk'?'Both records fit an overload explanation. To test a specific blockage we would still need a local inspection and time-matched flows.':
+  $('caseFinding').textContent=n<2?'':city==='hk'?'The rain was measured at HQ. The tank came later. How much it could have changed flooding here depends on the assumed catchment, diversion and inlet rates.':
   (choice?'The historical decision was to open. ':'Keeping the barrier closed is a counterfactual. ')+'The inquiry’s alternative and this simplified model are separate.';
  }
  function switchCity(){

@@ -24,15 +24,34 @@ async function run(browser,mobile){
   for(const city of ['hk','york']){
    await p.selectOption('#city',city);await p.waitForSelector('#caseMap');
    const start=await snap(),hk=city==='hk';
-   assert.equal(start.rendering,'3D');assert.equal(start.place,hk?'Market dip':'Foss bank');
+   assert.equal(start.rendering,'3D');assert.equal(start.place,hk?'Lung Cheung Rd':'Foss bank');
    assert.equal(start.time,hk?'23:52 HKT':'19:12 GMT');
    assert.equal(start.depthCm,start.referenceCm);
    assert.equal(await p.locator('#caseImage').count(),0);
-   assert.equal(await p.locator('#caseFactors input').count(),4);
+   assert.equal(await p.locator('#caseFactors input').count(),hk?6:4);
    assert.equal(await p.locator('#casePresets button').count(),3);
    assert.equal(await p.locator('#caseSites button').count(),4);
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    assert.equal(start.settings.useGauges,true);
+   if(hk){
+    assert.deepEqual([start.east,start.north],[838190,822515]);
+    assert.equal(start.settings.storage,false);assert.equal(start.storageM3,0);
+    const peer=await p.evaluate(()=>window.atlas.action('compare',{caseCity:'hk',storage:true}));
+    assert(peer.ok&&peer.depthCm<start.depthCm&&peer.storageM3>0);
+    assert.deepEqual(await snap(),start);
+    await p.click('#choices button:last-child');assert.equal((await snap()).depthCm,peer.depthCm);
+    await slide('caseMinute',120);assert.equal((await snap()).storageM3,47000);
+    assert.equal((await snap()).spillM3,4255);assert.match(await p.textContent('#tankState'),/Full/);
+    await slide('case-diversion',0);const zero=await snap();assert.equal(zero.storageM3,0);
+    assert.equal(zero.depthCm,zero.referenceCm);
+    await slide('case-area',10);await slide('case-diversion',60);assert((await snap()).storageM3<47000);
+    await p.click('#caseReset');assert.deepEqual(await snap(),start);
+    await p.locator('#caseStage').scrollIntoViewIfNeeded();
+    await p.waitForFunction(()=>[...document.querySelectorAll('#casePins button')].every(b=>b.style.left&&b.getBoundingClientRect().width));
+    for(const btn of await p.locator('#casePins button').all()){
+     assert(await btn.evaluate(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),'district pin is covered '+await btn.textContent()+' '+await btn.evaluate(b=>{const r=b.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.outerHTML.slice(0,80)}));
+    }
+   }
    const reading=await p.textContent('#stationReading');
    assert.match(reading,hk?/No total/:/Between samples/);
    await p.click('#forcing button:last-child');

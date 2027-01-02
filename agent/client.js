@@ -272,7 +272,7 @@ async function mount(){
    const intro=by('ns-msgs').firstElementChild;
    if(intro)intro.textContent={
     ny:'Ask your own question or edit a draft. Press Send, then choose which archives can answer. Reading the records yourself gives AI no access.',
-    hk:'Ask about Hong Kong in September 2023. Compare rainfall with the drainage briefing.',
+    hk:'Ask about Hong Kong in September 2023. Compare the HQ rain proxy with the later Morse Park storage project.',
     york:'Ask about York in December 2015. Compare the actual gate decision with the modelled alternative.'
    }[city];
   }

@@ -11,6 +11,9 @@ const props={
 };
 for(const [key,[minimum,maximum]] of Object.entries(limits))props[key]={type:'integer',minimum,maximum,description:units[key]+'. Multiples of 5 only.'};
 Object.assign(props,{
+ storage:{type:'boolean',description:'Hong Kong only. Hypothetical Morse Park tank, capacity 47000 m³.'},
+ area:{type:'integer',minimum:10,maximum:90,description:'HK assumed catchment area in ha, step 5.'},
+ diversion:{type:'integer',minimum:0,maximum:100,description:'HK assumed diversion percent, step 5.'},
  useGauges:{type:'boolean',description:'HK and York only. Use recorded inputs or the idealized scenario. Depth remains simulated.'},
  caseCity:{type:'string',enum:['hk','york'],description:'Required for HK or York comparisons and edits. Omit for New York. Use cells 1–28.'},
  minute:{type:'integer',minimum:0,maximum:120,description:'Minutes from 23:00 HKT (Hong Kong) or 18:00 GMT (York).'},

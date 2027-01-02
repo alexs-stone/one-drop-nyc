@@ -496,7 +496,7 @@ async function test(browser,mode,persistent=false,scenario='normal'){
     assert.equal(await p.locator('#permissions button').count(),granted);
     assert.equal(await p.locator('#recordFallback button').count(),0);
     assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),1);
-    assert.match(await p.innerText('#caseFinding'),/inspection/);
+    assert.match(await p.innerText('#caseFinding'),/diversion/);
     await p.selectOption('#city','york');
     assert.equal(await p.locator('#recordFallback button').count(),0);
     assert.deepEqual(row.errors,[]);
@@ -511,7 +511,7 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    if(timed){assert.equal(row.overlap,2);assert(row.elapsedMs<15000)}
    assert.equal(row.answers[0].links.length,2);
    assert.match(text,mode==='hk'?/158[.]1 mm/:/18:45/);
-   if(!live)assert.match(text,mode==='hk'?/cleaning log/:/same timestamp/);
+   if(!live)assert.match(text,mode==='hk'?/local drainage logs/:/same timestamp/);
    assert.equal(await p.textContent('#siteCount'),'0/4');
    assert.deepEqual(new Set(row.decisions.map(r=>r.id)),new Set(pair));
    if(live)assert(mode==='hk'?/158[.]1/.test(text):/18:45|6:45/.test(text));

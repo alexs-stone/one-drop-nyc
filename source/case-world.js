@@ -3,6 +3,7 @@ import * as T from 'three';
 import {batch} from './model.js';
 import {part,brick,rng,sticker} from './forms.js';
 import {createGrid} from './grid.mjs';
+import {capacity} from './wts.mjs';
 import {cells} from './basin.mjs';
 const cream='#fff2cf',iron='#304851',jade='#21766e',gold='#f4ad45',red='#bd4d39',glass='#41636d';
 const material=()=>new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -245,6 +246,15 @@ export function transect(root,hk){
   system.box([2.43,-.56,-3.45],11.95,.16,1.11,iron);
   for(let j=0;j<8;j++)system.box([-4.59,-.66,-.38-j*.37],.32,.12,.074,gold);
   for(let j=0;j<9;j++)for(const z of [-4.09,-2.81])system.box([j-2,-.62,z],.11,.13,.23,'#88928c');
+  // A separate, compressed system section. This is not the surveyed pipe route.
+  const reservoir=part(bed);
+  const casing='#bdc4bb';
+  for(const x of [-8.75,8.75])brick(reservoir,casing,x,-.32,-4.88,.26,1.22,1.37);
+  for(const z of [-5.55,-4.24])brick(reservoir,casing,0,-.32,z,17.75,1.22,.13);
+  brick(reservoir,'#1f4647',0,-.16,-4.9,17.44,.24,1.19);
+  const fill=stage(reservoir,0,-.65,17.42,.46,-5.48,'#2da5c2');
+  for(let i=-3;i<=3;i++)brick(reservoir,casing,i*2.2,-.97,-4.88,.15,.22,1.24);
+  const inlet=brick(reservoir,'#72d9e3',6.7,-.94,-4.44,.36,.12,1.02);
   const pond=stage(road,0,1.6,11.93,3.72,0,'#369db6'),shaft=stage(machine,-4,-.6,1.45,.15,-3.96,'#167b91');
   const drain=stage(machine,2.39,-.7,11.88,.12,-3.97,'#29b9d2');
   // Keep the forcing layer distinguishable even when the storm has ended.
@@ -252,6 +262,9 @@ export function transect(root,hk){
   const treeBatch=batch();tree(treeBatch,8.6,1,1);shape(road,treeBatch);
   paint=(f,id,t)=>{
    const depth=f.depth[id],q=f.rates[id];
+   reservoir.visible=f.tank.enabled;
+   inlet.visible=f.tank.intercepted>0;
+   fill(1.16*f.tank.stored/capacity);
    pond(depth);shaft(q>0?Math.min(3.9,1.1+depth*7):0);drain(Math.min(1,q*380));
    drops.forEach((m,i)=>{m.visible=i<f.rain*.36;m.position.z=1.1+((i*.372-t*4%3+3)%3)});
    return q*460;
