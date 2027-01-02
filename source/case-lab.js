@@ -166,7 +166,7 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
  function update(why){
   if(!s)return;
   const mode=band(s.z),detail=['slice','stack'].includes(mode);
-  $('caseScale').textContent=(view.flat?'2D fallback':titles[mode])+((detail?' · System sketch':' · Wong Tai Sin'));
+  $('caseScale').textContent=(view.pending?'2D model':view.flat?'2D fallback':titles[mode])+((detail?' · System sketch':' · Wong Tai Sin'));
   $('caseGuide').hidden=detail;$('caseLocator').hidden=detail||view.flat;$('caseStick').hidden=detail;
   $('caseStrata').hidden=mode!=='stack';$('caseSection').hidden=mode!=='slice';
   range('caseDistance',s.cell%7+1,'Cell '+(s.cell+1));
@@ -351,5 +351,5 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
   const record=readRecords().street;
   $('surveyEntry').textContent=record?'Explore survey maxima ↗':'Flood depth survey ↗';
   survey.refresh();
- },pause(){pause();view.stop()},action,get choice(){return Number(s.params.storage)},snapshot:()=>({...snapshot(),walker:{x:s.walker.x,y:s.walker.y},layers:[...s.flags],spacing:s.spread,rendering:view.flat?'2D':'3D'})};
+ },pause(){pause();view.stop()},action,get choice(){return Number(s.params.storage)},snapshot:()=>({...snapshot(),walker:s.walker?{x:s.walker.x,y:s.walker.y}:null,layers:[...s.flags],spacing:s.spread,rendering:view.pending||view.flat?'2D':'3D'})};
 }

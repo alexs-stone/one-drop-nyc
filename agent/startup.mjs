@@ -1,7 +1,8 @@
+import {webScene} from './web-scene.mjs';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
-import {realpathSync,writeFileSync} from 'node:fs';
+import {readFileSync,realpathSync,writeFileSync} from 'node:fs';
 const {build}=createRequire(new URL('../source/package.json',import.meta.url))('esbuild');
 
 // The runtime imports the action module by its public manifest URL. The UI
@@ -87,19 +88,15 @@ export async function startup(index,out){
  if(faces.length!==5)throw Error('Expected five local font faces');
  const fonts=asset(faces.join('\n'),'css');
  const chat=asset(await client(out));
- let scene;
- index=index.replace(/(<script>window\.PLATES=\[.*?\];)\s*([\s\S]+?)<\/script>/,(_,prefix,js)=>{
-  scene=asset(js);
-  // Classic defer precedes the non-async module, so the app sees the
-  // initialized scene while the HTML can finish parsing during the download.
-  return prefix+'</script><script id="sceneScript" defer fetchpriority="high" src="'+scene+'"></script>';
- });
- if(!scene||!index.includes('<script type="module" src="/client.js"></script>'))throw Error('Missing startup script');
- const links='<link rel="preload" as="script" fetchpriority="high" href="'+scene+'">'+
+ const {entry,initial,graphics}=await webScene(out);
+ index=index.replace(/(<script>window\.PLATES=\[.*?\];)\s*([\s\S]+?)<\/script>/,(_,prefix)=>
+  prefix+'</script><script id="sceneScript" type="module" fetchpriority="high" data-graphics="'+graphics+'" src="'+entry+'"></script>');
+ if(!index.includes('id="sceneScript"')||!index.includes('<script type="module" src="/client.js"></script>'))throw Error('Missing startup script');
+ const links=initial.map(url=>'<link rel="modulepreload" href="'+url+'" fetchpriority="high">').join('')+
   '<link rel="modulepreload" href="'+chat+'"><link rel="modulepreload" href="/site-actions.js">';
  const style='<link rel="stylesheet" href="'+fonts+'" media="print" fetchpriority="low" onload="this.onload=null;this.media=\'all\'">';
  return index.replace('<meta charset="utf-8">',tag=>tag+links)
-  .replace('</head>',style+'</head>')
+  .replace('</head>',()=>'<link rel="modulepreload" href="'+graphics+'" fetchpriority="low">'+style+'<style>'+readFileSync('agent/map-startup.css','utf8')+'</style></head>')
   .replace('<section id="view">',tag=>tag+'<div id="loadingScene" role="status">Loading the street map…</div>')
   .replace('</head>','<style>#loadingScene{position:absolute;inset:48% 0 auto;text-align:center;color:var(--sea);z-index:5;font:16px Georgia,serif}#loadingScene button{text-decoration:underline}</style></head>')
   .replace('<script type="module" src="/client.js"></script>',()=>

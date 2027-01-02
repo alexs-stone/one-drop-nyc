@@ -12,7 +12,8 @@ import {start} from './lab-view.js';
 import {solve} from './hydro.mjs';
 import {cellDepth} from './cell-depth.mjs';
 import M from './mesh.json';
-import {D} from './model.js';
+import D from './district.json';
+M.nodes.forEach((node,id)=>node.id=id);
 import O from './observations.json';
 const $=s=>document.getElementById(s),$$=s=>[...document.querySelectorAll(s)];
 const paths={life:'M12 11c-2 0-7 5-7 8s5 1 7 1 7 2 7-1-5-8-7-8zM3 7a1.7 2.5 0 1 1 0 5 1.7 2.5 0 1 1 0-5M9 2a1.7 3 0 1 1 0 6 1.7 3 0 1 1 0-6M16 2a1.7 3 0 1 1 0 6 1.7 3 0 1 1 0-6M21 7a1.7 2.5 0 1 1 0 5 1.7 2.5 0 1 1 0-5',audio:'M3 9h4l6-5v16l-6-5H3zM16 9q3 3 0 6M19 5q7 7 0 14',silent:'M3 9h4l6-5v16l-6-5H3zM17 10l5 5m-5 0l5-5',book:'M12 5Q7 2 2 4v15q5-2 10 1 5-3 10-1V4q-5-2-10 1v15',close:'M4 4l16 16M4 20L20 4',district:'M2 7l10-5 10 5v10l-10 5-10-5zM2 7l10 5 10-5M12 12v10',street:'M3 20L9 4M21 20L15 4M12 5v3m0 3v3m0 3v4',slice:'M3 4v16h18V4M2 10h20M7 14h9v3H7z',stack:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',pan:'M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M9 19l3 3 3-3M19 9l3 3-3 3',reset:'M4 5v6h6M4.4 11a8 8 0 1 1 1.3 6',plus:'M4 12h16M12 4v16',minus:'M4 12h16',pause:'M7 5h3v14H7zM14 5h3v14h-3z',play:'M7 4l12 8-12 8z',adjust:'M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-7 2v4'};
@@ -413,7 +414,7 @@ if(window.localStations){
  function describe(p,data){
   const i=M.sites.indexOf(p.cell),point=p.roam?.cell===p.cell?p.roam:M.nodes[p.cell];
   return {ok:true,kind:'Simulated scenario only. No measured street depths in this output.',time:fmt(p.minute),zone:'EDT',date:'2024-09-20',
-    view:p.zoom!=null?band(p.zoom):p.mode,walker:p.roam?.cell===p.cell?{x:p.roam.x,y:p.roam.y,units:'local metres'}:null,rendering:still?'still fallback':'3D',site:i<0?null:ids[i],street:labels[M.nodes[p.cell].road],cell:p.cell+1,
+    view:p.zoom!=null?band(p.zoom):p.mode,walker:p.roam?.cell===p.cell?{x:p.roam.x,y:p.roam.y,units:'local metres'}:null,rendering:still?'still fallback':viewer.pending?'2D model':'3D',site:i<0?null:ids[i],street:labels[M.nodes[p.cell].road],cell:p.cell+1,
     nearestInlet:nearestInlet(point.x,point.y,inlets),distanceFrom:point===p.roam?'walker':'cell centre',inletLimit:'Mapped points only. Drain capacity is district-wide. No verified connections.',
     depthCm:+(data[p.minute].depth[p.cell]*100).toFixed(1),settings:p.params,referenceSettings:{...base},
     referenceDepthCm:+(baseline[p.minute].depth[p.cell]*100).toFixed(1),

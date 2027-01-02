@@ -198,7 +198,7 @@ for(const [id,origin] of Object.entries(origins)){
    write(name,bytes);return '/'+name;
   });
   index=await startup(index,out);
-  if(readdirSync(out+'assets').length!==5)throw Error('Missing startup assets');
+  if(readdirSync(out+'assets').length<7)throw Error('Missing startup assets');
  }
  write('index.html',index);
  write('404.html','<!doctype html><title>Not found</title><a href="/">One Drop</a>');

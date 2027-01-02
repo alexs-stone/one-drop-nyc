@@ -12,7 +12,7 @@ assert(Number.isInteger(runs)&&runs>0&&runs<=10);
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 function summarize(samples){
- const fields=['ttfbMs','fcpMs','sceneMs','chatMs','readyMs','bytes','requests'];
+ const fields=['ttfbMs','fcpMs','sceneMs','chatMs','readyMs','graphicsMs','allMs','bytes','requests'];
  const ok=samples.filter(s=>!s.error&&fields.every(k=>Number.isFinite(s[k])&&s[k]>=0));
  const medians={},slowest={};
  for(const k of fields){
@@ -44,7 +44,8 @@ async function setup(context){
    const t=Math.round(performance.now());
    if(!marks.sceneMs&&window.dropScene?.read()?.cell)marks.sceneMs=t;
    if(!marks.chatMs&&document.querySelector('#ns-input:enabled')?.getClientRects().length)marks.chatMs=t;
-   if(!marks.sceneMs||!marks.chatMs)requestAnimationFrame(sample);
+   if(!marks.graphicsMs&&['ready','fallback'].includes(document.documentElement?.dataset.graphics))marks.graphicsMs=t;
+   if(!marks.sceneMs||!marks.chatMs||!marks.graphicsMs)requestAnimationFrame(sample);
   }
   requestAnimationFrame(sample);
  });
@@ -66,6 +67,7 @@ async function measure(p,kind,trial){
   await p.waitForFunction(()=>marks.sceneMs&&marks.chatMs);
   await p.locator('#ns-input').fill('Timing check');
   assert.equal(await p.inputValue('#ns-input'),'Timing check');
+  await p.waitForFunction(()=>marks.graphicsMs);
   await p.waitForLoadState('load');
   await p.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0);
   const sample=await p.evaluate(()=>{
@@ -73,7 +75,8 @@ async function measure(p,kind,trial){
    const items=[nav,...performance.getEntriesByType('resource')].filter(r=>r.name.startsWith(location.origin));
    return {...marks,ttfbMs:Math.round(nav.responseStart),dclMs:Math.round(nav.domContentLoadedEventEnd),
     fcpMs:Math.round(performance.getEntriesByName('first-contentful-paint')[0].startTime),
-    readyMs:Math.max(marks.sceneMs,marks.chatMs),
+    readyMs:Math.max(marks.sceneMs,marks.chatMs),allMs:Math.max(marks.graphicsMs,marks.chatMs),
+    rendering:document.documentElement.dataset.graphics,
     bytes:items.reduce((s,r)=>s+r.transferSize,0),
     resources:items.map(r=>[new URL(r.name).pathname,Math.round(r.startTime),Math.round(r.responseStart),Math.round(r.responseEnd),r.transferSize])};
   });
@@ -135,12 +138,15 @@ async function checkStartup(browser,mode){
    }
    await p.locator('#ns-input').fill('Offline test');
    assert.equal(await p.inputValue('#ns-input'),'Offline test');
+   await p.waitForFunction(()=>marks.graphicsMs);
    assert.equal(await p.locator('.lab.still').count(),Number(mode==='no-webgl'));
    assert.equal(await p.locator('link[media=print]').count(),1);
    for(const path of ['/site-actions.js','/agent-manifest.json','/investigation.network.json','/links.json']){
     assert.equal(requested.filter(url=>url===path).length,1,path);
    }
-   assert.equal(requested.filter(url=>url.endsWith('.js')).length,3);
+   const scripts=requested.filter(url=>url.endsWith('.js'));
+   assert.equal(new Set(scripts).size,scripts.length);
+   assert.equal(scripts.length,5);
   }
   fonts.resolve();
   await p.waitForLoadState('load');
@@ -151,11 +157,105 @@ async function checkStartup(browser,mode){
  }finally{hold.resolve();fonts.resolve();await context.close()}
 }
 
+async function checkProgressive(browser,city,fail,contextError=false){
+ const context=await browser.newContext({viewport:{width:city==='ny'?1400:390,height:850}});
+ const p=await setup(context),gate=Promise.withResolvers(),errors=[];
+ const markup=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const graphics=markup.match(/data-graphics="([^"]+)"/)[1];
+ let attempts=0;
+ p.setDefaultTimeout(12000);
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('request',r=>{if(r.method()!=='GET'||new URL(r.url()).origin!==lab)errors.push(r.method())});
+ try{
+  if(contextError)await p.addInitScript(()=>{
+   const original=HTMLCanvasElement.prototype.getContext;
+   let once=true;
+   HTMLCanvasElement.prototype.getContext=function(type,...args){
+    if(once&&this.id==='map'&&type==='webgl2'){
+     once=false;
+     throw Error('Injected canvas failure');
+    }
+    return original.call(this,type,...args);
+   };
+  });
+  await p.route(url=>url.pathname===graphics,async route=>{
+   attempts++;
+   if(fail&&attempts===1)return route.abort();
+   await gate.promise;
+   await route.fallback();
+  });
+  await p.goto(lab+'/',{waitUntil:'domcontentloaded'});
+  await p.waitForSelector('#view .planMap');
+  assert.equal(await p.evaluate(()=>window.dropScene.read().rendering),'2D model');
+  const narrow=!await p.locator('[data-preset=storm]').isVisible();
+  if(narrow)await p.click('#drawer');
+  await p.click('[data-preset=storm]');
+  if(narrow)await p.click('#drawer');
+  if(process.env.ENTRY_SHOTS)await p.screenshot({path:path.join(process.env.ENTRY_SHOTS,'ny-model.png')});
+  const grid=p.locator('#view .planMap');
+  // Click the actual 2D cell marker nearest the left edge at mid-height.
+  const point=await grid.evaluate(canvas=>{
+   const ctx=canvas.getContext('2d'),{width:w,height:h}=canvas;
+   const rgba=ctx.getImageData(0,0,w,h).data;
+   for(let x=0;x<w*.5;x++)for(let y=Math.round(h*.25);y<h*.77;y++){
+    const i=4*(y*w+x);
+    if(rgba[i]<150&&rgba[i+2]>rgba[i]+18)return {x:x*canvas.clientWidth/w,y:y*canvas.clientHeight/h};
+   }
+  });
+  assert(point);
+  await grid.click({position:point});
+  await p.waitForFunction(()=>window.dropScene.read().view==='street');
+  const ny=await p.evaluate(()=>window.dropScene.set({cell:82,drain:55,time:'10:54',view:'street'}));
+  assert.equal(ny.cell,82);
+  await p.click('#askDrop');
+  await p.fill('#ns-input','Keep this draft');
+  await p.click('#closeAsk');
+  await p.selectOption('#city','hk');
+  await p.waitForSelector('#caseStage .planMap');
+  await p.click('#choices button:last-child');
+  const hk=await p.evaluate(()=>window.atlas.snapshot());
+  assert.equal(hk.settings.storage,true);
+  assert.equal(hk.rendering,'2D');
+  await p.locator('#caseStage').scrollIntoViewIfNeeded();
+  if(process.env.ENTRY_SHOTS)await p.screenshot({path:path.join(process.env.ENTRY_SHOTS,'hk-model.png')});
+  if(city==='ny')await p.selectOption('#city','ny');
+  if(fail)await p.locator('.planCaption:visible button').click();
+  assert.equal(await p.evaluate(()=>window.dropScene.read().rendering),'2D model');
+  gate.resolve();
+  if(contextError){
+   await p.waitForFunction(()=>document.documentElement.dataset.graphics==='partial');
+   assert.equal(await p.evaluate(()=>window.atlas.snapshot().rendering),'3D');
+   await p.selectOption('#city','ny');
+   assert.equal(await p.evaluate(()=>window.dropScene.read().cell),82);
+   await p.locator('#view .planCaption button').click();
+   await p.selectOption('#city','hk');
+  }
+  await p.waitForFunction(()=>document.documentElement.dataset.graphics==='ready');
+  assert.equal(await p.locator('.planMap').count(),0);
+  if(city==='ny')await p.selectOption('#city','hk');
+  const current=await p.evaluate(()=>window.atlas.snapshot());
+  for(const field of ['city','cell','minute','settings','depthCm','storageM3'])assert.deepEqual(current[field],hk[field],field);
+  assert.equal(current.rendering,'3D');
+  assert(Number.isFinite(current.walker.x));
+  await p.selectOption('#city','ny');
+  const model=await p.evaluate(()=>window.dropScene.read());
+  for(const field of ['time','cell','depthCm','view','params'])assert.deepEqual(model[field],ny[field],field);
+  assert.equal(model.rendering,'3D');
+  await p.click('#askDrop');assert.equal(await p.inputValue('#ns-input'),'Keep this draft');
+  assert.equal(attempts,fail?2:1);
+  assert.deepEqual(errors,[]);
+  console.log('PASS progressive',city,contextError?'context recovery':fail?'retry':'late','model, draft and city state persisted');
+ }finally{gate.resolve();await context.close()}
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
  const samples=[];
  try{
   if(resilience){
+   await checkProgressive(browser,'ny',false);
+   await checkProgressive(browser,'hk',true);
+   await checkProgressive(browser,'hk',false,true);
    for(const mode of ['scene-slow','chat-slow','chat-await','cancel','no-webgl','chat-failed','scene-failed'])await checkStartup(browser,mode);
    return;
   }

@@ -14,7 +14,6 @@ import {anchor,retarget,offset,approach,interval,ramp,reveal,sceneMode,band} fro
 import {section} from './section.js';
 const {min,max,sin,cos,abs,PI}=Math,$=k=>document.getElementById(k);
 const nearest=(x,y)=>M.nodes.reduce((best,n,i)=>Math.hypot(n.x-x,n.y-y)<Math.hypot(M.nodes[best].x-x,M.nodes[best].y-y)?i:best,0);
-M.nodes.forEach((n,i)=>n.id=i);
 function axis(node){
  const matches=M.edges.filter(e=>e.includes(node.id)).map(e=>M.nodes[e.find(i=>i!==node.id)]);
  const b=matches.find(a=>a.road===node.road)||matches[0];
