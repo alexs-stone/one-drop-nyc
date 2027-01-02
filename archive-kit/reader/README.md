@@ -1,6 +1,6 @@
 # A read-only flood investigation for your agent
 
-Start at the [four-tool directory](https://onedrop-nyc.pages.dev/open/v1/tools.json). Any HTTPS client can read the public JSON files with GET. No chat session, setup, model account, One Drop checkout or key is required. A host still sees ordinary web requests. These are versioned historical extracts and precomputed model outputs. They provide no access to the visitor’s current permissions, evidence, questions or scene.
+Start at the [four-tool directory](https://onedrop-nyc.pages.dev/open/v1/tools.json). Use HTTPS GET for the public JSON files. For restricted networks or offline tools, see the snapshot option below. No chat session, setup, model account, One Drop checkout or key is required. A host still sees ordinary web requests. These are versioned historical extracts and precomputed model outputs. They provide no access to the visitor’s current permissions, evidence, questions or scene.
 
 ## Try it in under a minute
 
@@ -24,3 +24,18 @@ console.log(result.original.deltaSeconds, result.trial.deltaSeconds);
 For direct JSON clients, use `depthCm[cell - 1][minutesAfter0830]` from both files. Cell 82 at 10:54 (minute 144) gives 44.4 cm at 30%, 44.2 cm at 65%, a +0.2 cm simulated change. Never substitute a dry starting scene for the storm reference.
 
 The two order reversals in 103 omissions measure sensitivity to individual observations. They do not estimate probabilities, physical travel time or causation. This uncalibrated model is for teaching only. See [data sources and terms](../../NOTICE.md). The reader is an optional static interface alongside the browser Agentic Web network. It is separate from the consent-based [inbound gauge connector](../agent/README.md).
+
+## Compatibility and offline access
+
+Run `python3 archive-kit/reader/check.py` from this repository. This standard-library client identifies itself as OneDropPublicReader/1.0 and checks a source count, sampled peaks, a missing observation and a simulated drainage change. It sends no cookies or keys. Cloudflare Pages can return [403 / 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/) for some library defaults, including Python urllib. Use a descriptive application identifier. No browser identity is required.
+
+For offline analysis, use **Download offline data** in the playground or save [the single snapshot](https://onedrop-nyc.pages.dev/open/v1/snapshot.json) as `one-drop.json`. Run `python3 archive-kit/reader/check.py --snapshot one-drop.json` or import the same four tools in Node.
+
+```js
+import {readFileSync} from 'node:fs';
+import {createSnapshotReader} from './archive-kit/reader/client.mjs';
+const offline = createSnapshotReader(JSON.parse(readFileSync('one-drop.json')));
+console.log(await offline.compare_peak_times());
+```
+
+The package includes all 31 district drainage settings and the Queens observations. A missing table stops a local query. It never silently switches to a new release online.

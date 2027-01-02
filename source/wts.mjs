@@ -58,6 +58,25 @@ const sections=[
  [127,10], // Ying Fung Lane (368,149)
  [31,10], // Choi Hung Road (246,-367)
 ];
+// Heuristic terrain teaching parameter, not a hydraulic calibration: lower
+// points receive more relative run-on. Tanh smooths elevation differences;
+// the centered profile is scaled to the available +/-0.2 range, preserving
+// a seven-point mean of 0.4 and the [0.2, 0.6] bounds. Flat profiles stay 0.4.
+export function terrainRatios(elevations){
+ const mean=elevations.reduce((sum,value)=>sum+value,0)/elevations.length;
+ const shaped=elevations.map(value=>Math.tanh((mean-value)*0.08));
+ const center=shaped.reduce((sum,value)=>sum+value,0)/shaped.length;
+ const deviations=shaped.map(value=>value-center);
+ // A gentle slope should have a small effect. Avoid stretching centimetres
+ // of terrain noise to the full teaching range.
+ const scale=Math.max(1,...deviations.map(Math.abs));
+ return deviations.map(value=>Math.min(.6,Math.max(.2,.4+.2*value/scale)));
+}
+export function profileLabel(cell){
+ const {col,ratio}=transects[cell];
+ return col<2?'Tank linked · assumed':col<4?'Local only · assumed':
+  'Terrain proxy · local only · '+ratio.toFixed(2)+' run-on';
+}
 function pointAlong(line,distance){
  for(let i=1;i<line.length;i++){
   const [a,b]=line[i-1],dx=line[i][0]-a,dy=line[i][1]-b;
@@ -73,10 +92,11 @@ function pointAlong(line,distance){
 for(const [index,start] of sections){
  const [name,,line]=roads[index],col=locations.length;
  locations.push(name.replace(/ Road$/,' Rd').replace(/ Street$/,' St'));
+ const points=Array.from({length:7},(_,row)=>pointAlong(line,start+row*12));
+ const ratios=terrainRatios(points.map(({x,y})=>ground(x,y)));
  for(let row=0;row<7;row++){
-  const {x,y,ux,uy}=pointAlong(line,start+row*12);
-  // A shared control profile for unmapped hydraulics, independent of terrain.
-  transects.push({id:transects.length,col,row,x,y,ux,uy,ratio:.4,grate:1+.05*(row-3),elevation:ground(x,y)});
+  const {x,y,ux,uy}=points[row];
+  transects.push({id:transects.length,col,row,x,y,ux,uy,ratio:ratios[row],grate:1+.05*(row-3),elevation:ground(x,y)});
  }
 }
 export const stationName=id=>locations[transects[id].col];

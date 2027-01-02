@@ -77,3 +77,12 @@ test('excludes later approvals and requests and ignores non-GET entries', () => 
     perSite: { a: { frames: [{ fileCount: 1, spanMs: 0 }], records: 0 } },
   });
 });
+
+test('fixed guide includes contacts between consent and the first analyst call',()=>{
+ const row=trace([get('a',record,3)]);
+ row.guideStartMs=0;
+ row.calls[0].ms=8;
+ assert.equal(bridgeTiming(row).perSite.a.records,1);
+ row.resources.push(get('b',page,1));
+ assert.throws(()=>bridgeTiming(row),/before consent/);
+});

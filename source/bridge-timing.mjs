@@ -7,7 +7,8 @@ const bridgeFiles = new Set([
 ]);
 
 export function bridgeTiming(row) {
-  const start = row.calls.find(call => call.turn === 1)?.ms;
+  // A fixed guide requests approvals before the first analyst runs.
+  const start = row.guideStartMs ?? row.calls.find(call => call.turn === 1)?.ms;
   const answer = row.answers[0]?.ms;
   if (!Number.isFinite(start) || !Number.isFinite(answer) || answer < start) {
     throw new RangeError('Invalid first-turn observation window');

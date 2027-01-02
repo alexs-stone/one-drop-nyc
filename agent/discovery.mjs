@@ -252,9 +252,10 @@ export function discoveryTransport(sites, send, Bridge) {
     };
   }
   // Only restart a failed, anonymous public metadata GET. Never replay
-  // actions, records or provider traffic. The three public files share one retry, separate from the iframe.
+  // actions, records or provider traffic. Each public file may retry once per turn, independently of the iframe.
   async function metadata(job, url, options) {
     const budget = recovered;
+    const file = url;
     for (let attempt=0; ; attempt++) {
       const deadline=new AbortController();
       const timer=setTimeout(()=>deadline.abort(new DOMException('Metadata timeout','TimeoutError')),attempt?5500:10000);
@@ -266,19 +267,23 @@ export function discoveryTransport(sites, send, Bridge) {
           // Keep the deadline through the body of these small static files.
           // Give the SDK the untouched original Response for validation.
           if(response.ok)await response.clone().arrayBuffer();
+          if(options.signal.aborted || budget!==recovered || !job.approved(job.site.id))
+            throw Error('Archive permission ended.');
+          deadline.signal.throwIfAborted();
           return response;
         }
       } catch (error) {
-        if(options.signal.aborted || !(error instanceof TypeError || error.name==='TimeoutError'))throw error;
+        if(options.signal.aborted)throw error;
+        if(!deadline.signal.aborted&&!(error instanceof TypeError || error.name==='TimeoutError'))throw error;
         response=undefined;
       } finally {clearTimeout(timer)}
       if(options.signal.aborted || !job.approved(job.site.id) || budget!==recovered)
         throw Error('Archive permission ended.');
-      if(!job.turn || job.turn!==run || metadataRetries.has(job.site.id)){
+      if(!job.turn || job.turn!==run || metadataRetries.has(file)){
         if(response)return response;
         throw Error('Archive metadata unavailable.');
       }
-      metadataRetries.add(job.site.id);
+      metadataRetries.add(file);
       response?.body?.cancel().catch(()=>{});
       job.onRecover?.(job.site.id,'metadata',run);
       if(options.signal.aborted || !job.approved(job.site.id) || budget!==recovered)

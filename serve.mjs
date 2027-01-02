@@ -19,7 +19,7 @@ function asset(id,path){
  if(['assistant.css','client.js','quick.mjs','progress.mjs','linkify.mjs','journal.mjs','guided.mjs','evidence.mjs','facts.mjs','intent.mjs','sensitivity.mjs','peak-pairs.mjs'].includes(path))return 'agent/'+path;
  if(path==='claim-guard.mjs'||path==='source/claim-guard.mjs')return 'source/claim-guard.mjs';
  if(id==='lab'){
-  if(/^open\/v1\/(?:(?:tools|evidence|peaks|omissions)|drainage\/\d{1,3})\.json$/.test(path))return tables+path;
+  if(/^open\/v1\/(?:(?:tools|evidence|peaks|omissions|snapshot)|drainage\/\d{1,3})\.json$/.test(path))return tables+path;
   if(path==='site-actions.js')return 'agent/'+path;
   if(['scenario.mjs','delta.mjs','cell-report.mjs'].includes(path))return 'source/'+path;
   if(path==='Field-Atlas.html')return path;

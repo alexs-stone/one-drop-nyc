@@ -1,4 +1,4 @@
-import {stationName,locations,capacity,transects} from './wts.mjs';
+import {profileLabel,stationName,locations,capacity,transects} from './wts.mjs';
 import {stationPanel} from './site-records.js';
 import {configs,reference,simulate,settings,localTime} from './basin.mjs';
 import {anchor,band,stops} from './travel.mjs';
@@ -33,7 +33,7 @@ function shell(){
  <div id="caseStage">
  <canvas id="caseMap" tabindex="0" aria-label="3D street model. Scroll or pinch to zoom, drag to rotate, click or use WASD to walk."></canvas>
  <div id="casePins" hidden></div>
- <div id="caseTitleCard"><span class="cap" id="caseScale"></span><div id="streetJump"><h2 id="caseName"></h2><select title="Explore 16 sections" aria-label="Explore 16 sections" id="caseStreet"></select></div><span id="caseSub"></span><small id="caseNearest"></small></div>
+ <div id="caseTitleCard"><span class="cap" id="caseScale"></span><div id="streetJump"><h2 id="caseName"></h2><select title="Explore 16 sections" aria-label="Explore 16 sections" id="caseStreet"></select></div><span id="caseSub"></span><small id="probeProfile"></small><small id="caseNearest"></small></div>
  <div id="caseTools"><button id="caseHome" aria-label="Reset camera">⌂</button><button id="casePan" aria-label="Pan" aria-pressed="false">✥</button><button id="casePlus" aria-label="Zoom in">+</button><button id="caseMinus" aria-label="Zoom out">−</button><button id="caseMotion" aria-label="Toggle animation"></button></div>
  <canvas id="caseLocator" width="220" height="156" title="Tap an open street to walk" aria-label="Walking map"></canvas>
  <div id="caseStick" aria-label="Walk"><i></i></div>
@@ -142,6 +142,7 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
   $('caseMetric').firstChild.textContent=(f.rain.toFixed(1)+' mm/h');
   $('caseMetric').lastChild.textContent=((f.rates[cell]*1000).toFixed(2)+' L/s · drain');
   $('caseSub').textContent='Cell '+(cell+1)+' · '+cm(current)+' modeled';
+  $('probeProfile').textContent=profileLabel(cell);
   if(s.goal<1.54)$('caseMetric').lastChild.textContent=f.tank.enabled?'Tank · '+(f.tank.stored*100/capacity).toFixed(0)+'%':'Tank · off';
   $('caseName').textContent=stationName(cell);
   $('caseSites').querySelectorAll('button').forEach((b,i)=>{
@@ -292,7 +293,7 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
   $('caseAsk').hidden=!window.localStations;
   $('caseFactors').innerHTML=c.controls.map(([k,label,min,max,step])=>slider('case-'+k,label,min,max,step)).join('')+button('Undo','caseUndo');
   $('caseUndo').disabled=true;
-  $('caseDisclaimer').textContent=('HQ rain is a proxy 4.9 km away. Hourly totals rescale together. Even and front-loaded timing are assumptions. Assumed catchment and diversion are adjustable. No tank release in two hours. Excess bypasses storage. Downstream runoff drives two road sections. Each 70 m² probe also receives local rain. The other 14 sections are controls without a modeled tank connection. Probes are independent. Grates are illustrative. Widths, windows, road furniture and below-ground details are illustrative. Building outlines postdate the storm.')+
+  $('caseDisclaimer').textContent=('The four main sections use assumed run-on. In the other twelve, lower points receive more runoff relative to their seven-point street average. Terrain is a teaching proxy. No pipe survey or calibration is implied. HQ rain is a proxy 4.9 km away. Hourly totals rescale together. Even and front-loaded timing are assumptions. Assumed catchment and diversion are adjustable. No tank release in two hours. Excess bypasses storage. Downstream runoff drives two road sections. Each 70 m² probe also receives local rain. The other 14 sections are controls without a modeled tank connection. Probes are independent. Grates are illustrative. Widths, windows, road furniture and below-ground details are illustrative. Building outlines postdate the storm.')+
    (' Dashed curve = same storm without storage.')+' Depths are simulated. No safety or operating advice.';
   for(const [k] of c.controls){
    const input=$('case-'+k);

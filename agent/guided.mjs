@@ -39,9 +39,40 @@ export function suggestedCheck(replies,view){
 
 const plans={
  hk:{tools:['atmosphere','infrastructure','city_records','water'],question:'Wong Tai Sin, Hong Kong, 7–8 Sep 2023. Could a later stormwater tank have changed the flooding? Separate the historical record and the model.',
-  finding:'Storage could reduce downstream runoff until the tank fills. The size of that benefit is hypothetical.',
-  next:{inspection:'Check local drainage logs and inlet surveys before estimating street depth.',flow:'Compare local inflow with available storage and downstream capacity.'}},
+  finding:'If the later tank had spare capacity and intercepted local runoff, it could have reduced downstream runoff until it filled. Its effect on street flooding is hypothetical.',
+  next:{
+   inspection:'Check local drainage logs and inlet surveys. The plans alone cannot establish actual drainage during the storm.',
+   flow:'Compare storm inflow with available storage. Capacity alone cannot tell us when the tank would fill.'
+  }},
 };
+export function hkDecision(replies,view){
+ const plan=plans.hk;
+ const votes={inspection:0,flow:0};
+ const voters={inspection:[],flow:[]};
+ const names={rain:'Atmosphere',drain:'Infrastructure',street:'City Records',bay:'Water'};
+ let abstentions=0;
+ for(const name of plan.tools){
+  const stationReplies=replies.filter(reply=>reply.name===name);
+  const states=view?.requests?.filter(r=>r.id===peers[name]);
+  if(states?.length!==1||states[0].state!=='answer'||
+    view?.records?.[peers[name]]?.caseId!=='hk'||stationReplies.length!==1)
+   return 'This joint conclusion needs all four verified replies.';
+  const content=stationReplies[0].content;
+  const vote=typeof content==='string'?content.trim().toLowerCase():'';
+  if(Object.hasOwn(votes,vote)){
+   votes[vote]++;
+   voters[vote].push(names[peers[name]]);
+  }
+  else abstentions++;
+ }
+ const [winner]=Object.keys(plan.next).filter(key=>votes[key]>0).sort((a,b)=>votes[b]-votes[a]);
+ const tied=winner&&votes.inspection===votes.flow;
+ const tally='Next check · Inspection '+votes.inspection+' · Flow '+votes.flow+
+  (abstentions?' · No vote '+abstentions:'')+(tied?' · Tie resolved by menu order.':'.');
+ if(!winner)return tally+' No check received a vote. Review the four records below.';
+ const why='Suggested by '+voters[winner].join(', ')+'. '+plan.next[winner];
+ return [plan.finding,tally,why].join(' ');
+}
 export function guidedRunner(stations,log,valid,field,lookup=false,waterOnly=false,caseCity=null){
  const plan=caseCity!==null&&Object.hasOwn(plans,caseCity)?plans[caseCity]:null;
  if(caseCity!==null&&(!plan||field||lookup||waterOnly))throw Error('Invalid city plan.');
@@ -108,7 +139,7 @@ export function guidedRunner(stations,log,valid,field,lookup=false,waterOnly=fal
     if(isTop){
      if(log.state(peers[name])!=='answer')continue;
      const reply=JSON.parse(content);
-     if(reply.text?.trim())evidence.push({name,content:reply.text});
+     if(plan||reply.text?.trim())evidence.push({name,content:reply.text});
     }else if(log.state(remote)==='record'){
      const receipt=JSON.parse(content);
      if(receipt.status==='succeeded'&&receipt.result?.ok===true&&(!plan||receipt.result.caseId===caseCity))evidence.push({name,content:receipt.result});
@@ -118,12 +149,10 @@ export function guidedRunner(stations,log,valid,field,lookup=false,waterOnly=fal
    if(isTop&&plan){
     // The caller's journal owns current, validated records. Never join a prior
     // manual read or let the peers supply the numbers or links in the answer.
-    const view=log.snapshot();
-    const ready=names.every(tool=>view.records[peers[tool]]?.caseId===caseCity&&
-     evidence.some(reply=>reply.name===tool));
-    const suggestion=evidence.map(r=>r.content.trim().toLowerCase()).find(s=>Object.hasOwn(plan.next,s));
-    const text=ready?[plan.finding,suggestion&&plan.next[suggestion]].filter(Boolean).join(' '):
-     'This joint conclusion needs all four verified replies.';
+    const text=hkDecision(evidence,log.snapshot());
+    // Pass only the locally rendered vote to the active guide. No peer prose
+    // can enter the displayed answer, even when every source is approved.
+    log.caseDecision?.(text);
     trace.end(span,{answerChars:text.length});
     return text;
    }

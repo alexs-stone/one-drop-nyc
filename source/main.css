@@ -639,8 +639,8 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
 #caseLead .caseActions{display:flex;align-items:center;gap:6px}
 #caseLead .caseActions button{background:transparent;color:#f7faf4;border:1px solid #85b6ac;min-height:38px}
 #caseLead .caseActions button:hover,#caseLead .caseActions button[aria-expanded=true]{background:#235f5b}
-#caseLead .caseActions #openInquiry{background:#ffdfae;border-color:#ffdfae;color:#153f38}
-#caseLead .caseActions #openInquiry:hover{background:#fff0d7}
+#caseLead .caseActions #leadAI{background:#ffdfae;border-color:#ffdfae;color:#153f38}
+#caseLead .caseActions #leadAI:hover{background:#fff0d7}
 #caseMore::after{content:' ＋'}
 #caseMore[aria-expanded=true]::after{content:' −'}
 #caseExtra:not([hidden]){display:flex;flex:1 0 100%;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #407471;padding-top:9px}
@@ -655,11 +655,14 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
  #caseLead .caseActions{width:100%}
  #caseLead .caseActions button{flex:1;padding:0 4px;font-size:12px}
  #caseLead .caseActions #caseMore{flex:1.18}
+ #caseLead .caseActions #leadAI{flex:1.4}
  #caseExtra:not([hidden]){display:block;margin-top:8px}
  #caseExtra #depthCompare{margin:0 0 7px;grid-template-columns:1fr 1.14fr 1fr}
 }
 @media(max-width:380px){
- #caseLead .caseActions button{font-size:10.5px;min-height:35px}
+ #caseLead .caseActions button{font-size:10.5px;min-height:35px;padding-inline:2px}
+ #caseMore::after,#caseMore[aria-expanded=true]::after{content:none}
+ #caseLead .caseActions{gap:4px}
  #caseLead strong{font-size:18px}
 }
 #network #tryPhase,#network .phaseAdjust button{border:1px solid #81afa0;background:#fcfffa;color:#12584e;border-radius:16px;min-height:32px;padding:5px 10px;font-size:12px}
@@ -986,3 +989,5 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
  .depthLayout{margin-top:9px}
  .depthNote,.depthCredit{font-size:11.5px}
 }
+#probeProfile{display:block;max-width:24em;color:#326159;line-height:1.35;font-size:11px;margin-top:3px;white-space:normal}
+@media(max-width:550px){#probeProfile{font-size:10px;max-width:17em}}

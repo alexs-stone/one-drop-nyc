@@ -22,3 +22,21 @@ test('static drainage lookup uses identical reference storm for all 94 cells',as
  for(let drain=0;drain<=150;drain+=5)assert(Number.isFinite((await kit.compare_drainage_scenario({cell:94,time:'13:30',drain})).afterCm));
  for(const delta of [{time:'13:31'},{cell:0},{drain:99},{drain:'../'}])await assert.rejects(()=>kit.compare_drainage_scenario({time:'10:54',cell:2,drain:65,...delta}));
 });
+test('offline kit uses the same 35 tables and fails closed if a table is missing',async()=>{
+ const {createSnapshotReader}=await import('../archive-kit/reader/client.mjs');
+ const data=JSON.parse(readFileSync('dist/lab/open/v1/snapshot.json'));
+ assert.equal(Object.keys(data.files).length,35);
+ for(const [name,row] of Object.entries(data.files))
+  assert.deepEqual(row,JSON.parse(readFileSync('dist/lab/open/v1/'+name)));
+ const offline=createSnapshotReader(data);
+ assert.deepEqual(await offline.get_flood_evidence(),await kit.get_flood_evidence());
+ assert.deepEqual(await offline.compare_peak_times(),await kit.compare_peak_times());
+ const sample={station:'street',time:'10:28:44'},scenario={cell:82,time:'10:54',drain:30};
+ assert.deepEqual(await offline.test_sample_sensitivity(sample),await kit.test_sample_sensitivity(sample));
+ assert.deepEqual(await offline.compare_drainage_scenario(scenario),await kit.compare_drainage_scenario(scenario));
+ delete data.files['peaks.json'];
+ await assert.rejects(offline.compare_peak_times(),/Missing snapshot/);
+ assert.throws(()=>createSnapshotReader({}),/snapshot/);
+ data.files['evidence.json'].records={street:{},bay:{},rain:{},drain:{}};
+ assert.throws(()=>createSnapshotReader(data),/Incomplete snapshot records/);
+});

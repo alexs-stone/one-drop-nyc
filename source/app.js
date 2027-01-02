@@ -270,7 +270,7 @@ function update(){
  $('view').style.setProperty('--sky','hsl(195 38% '+(93-f.intensity*.124)+'%)');
  const title=scale==='block'?labels[node.road]:mode==='district'?'Rockaway Peninsula':mode==='stack'?'Inside the drain':labels[node.road];
  $('name').textContent=title;
- $('subtitle').textContent=scale==='block'?'Neighborhood · '+cm(d)+' at this street':mode==='life'?'Simulated · '+cm(d)+' · '+(state===0?'Walking':state===2?'Swimming · two fish':d<.285?'Wading':'Paddling'):mode==='street'?'Water depth · '+cm(d)+'  /  10 cm ticks':mode==='slice'?'Illustrative section · '+cm(d):mode==='stack'?labels[node.road]+' · illustrative':'94 street cells · simulated depths';
+ $('subtitle').textContent=scale==='block'?'Neighborhood · '+cm(d)+' at this street':mode==='life'?'Simulated · '+fmt(minute)+' · '+cm(d)+' · '+(state===0?'Walking':state===2?'Swimming · two fish':d<.285?'Wading':'Paddling'):mode==='street'?'Water depth · '+cm(d)+'  /  10 cm ticks':mode==='slice'?'Illustrative section · '+cm(d):mode==='stack'?labels[node.road]+' · illustrative':'94 street cells · simulated depths';
  $('key').textContent='0 cm';$('key2').textContent='56+ cm';
  let delta=(d-baseline[minute].depth[node.id])*100;
  const pressure=f.level>=d+node.z&&d>.0001;

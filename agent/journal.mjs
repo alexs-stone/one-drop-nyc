@@ -1,5 +1,6 @@
 import {restrictedClock,windowOrder,cutoffSelection} from './intent.mjs';
 import {explicitLookup} from './guided.mjs';
+export {sensitivity,order} from './sensitivity.mjs';
 export {guidedRunner,explicitLookup} from './guided.mjs';
 import {experimentScope,scopeLimit,timingRisk,requestedTest,runTest,explainTest,auditSamples,wantsAudit,auditPrompt} from './sensitivity.mjs';
 import {ledger,checkedReport,evidenceText,sections,dates,sources} from './evidence.mjs';

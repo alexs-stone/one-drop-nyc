@@ -29,3 +29,20 @@ export function createReader(root='https://onedrop-nyc.pages.dev/open/v1/',get=f
   }
  });
 }
+
+// The snapshot is data only. Never follow URLs from it or fall back to the network.
+export function createSnapshotReader(snapshot){
+ const files=snapshot?.files;
+ if(snapshot?.version!==1||files?.['tools.json']?.version!==1||files['tools.json'].case!=='queens')
+  throw TypeError('Expected a One Drop v1 snapshot');
+ const records=files['evidence.json']?.records;
+ if(!['street','rain','bay','drain'].every(id=>records?.[id]?.name&&records[id].by&&records[id].url?.startsWith('https://'))||
+    records.street.points?.length!==52||records.bay.points?.length!==51||
+    records.rain.trace!==true||records.drain.ids?.length!==10)
+  throw TypeError('Incomplete snapshot records');
+ return createReader('https://offline.invalid/',async url=>{
+  const key=url.pathname.slice(1);
+  if(!Object.hasOwn(files,key))throw Error('Missing snapshot table: '+key);
+  return {ok:true,json:async()=>structuredClone(files[key])};
+ });
+}

@@ -9,7 +9,11 @@ const read=path=>JSON.parse(readFileSync(new URL('../../'+path,import.meta.url))
 export function publishReader(out){
  const folder=out+'open/v1/';
  mkdirSync(folder+'drainage',{recursive:true});
- const put=(p,x)=>writeFileSync(folder+p+'.json',JSON.stringify(x)+'\n');
+ const files={};
+ const put=(p,x)=>{
+  files[p+'.json']=x;
+  writeFileSync(folder+p+'.json',JSON.stringify(x)+'\n');
+ };
  const records=Object.fromEntries(['street','bay','rain','drain'].map(k=>{
   const {name,by,place,unit,detail,url,comparisonURL,payload}=read('agent/data/'+k+'.json');
   return [k,{name,by,place,unit,detail,url,comparisonURL,...payload}];
@@ -22,7 +26,7 @@ export function publishReader(out){
   test_sample_sensitivity:{path:'omissions.json',returns:'All 103 single-sample omissions for 2024. Select by station and time. Earliest maximum wins ties.'},
   compare_drainage_scenario:{path:'drainage/{drain}.json',returns:'Storm model only. Drain is 0–150 in steps of 5. Read depthCm[cell-1][minute since 08:30 EDT] and subtract the same cell and minute from drainage/65.json. Cells 1–94, through 13:30.'}
  };
- put('tools',{version:1,...scope,method:'GET',credentials:'omit',tools,limit:sensitivityLimit});
+ put('tools',{version:1,...scope,method:'GET',credentials:'omit',snapshot:'snapshot.json',tools,limit:sensitivityLimit});
  put('evidence',{...scope,records});
  put('peaks',{...scope,pairs:peakPairs(street,bay),limit:sensitivityLimit});
  const trials=[];
@@ -37,4 +41,6 @@ export function publishReader(out){
   const depthCm=mesh.nodes.map((_,cell)=>series.map(f=>+((f.depth[cell])*100).toFixed(1)));
   put('drainage/'+drain,{kind:'Uncalibrated Queens model only. No safety or blockage inference.',settings,firstMinute:'08:30 EDT',depthCm});
  }
+ // Render the same tables once, so offline consumers cannot mix revisions.
+ writeFileSync(folder+'snapshot.json',JSON.stringify({version:1,files})+'\n');
 }

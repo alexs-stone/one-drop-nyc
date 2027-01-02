@@ -1,6 +1,6 @@
 import {surveyReport} from './wts-survey.mjs';
 import {settings,reference,simulate,localTime} from './basin.mjs';
-import {transects,stationName,capacity} from './wts.mjs';
+import {transects,stationName,capacity,profileLabel} from './wts.mjs';
 import {stops} from './travel.mjs';
 
 // Keep links small and strictly numerical. A replay cannot carry permission,
@@ -45,7 +45,8 @@ export function reportText(s,rows,records){
  const recordLines=Object.values(records).map(r=>[r.source,r.text,r.limit,r.url].join('\n'));
  return ['ONE DROP   /   HONG KONG   /   WONG TAI SIN',
   '7–8 Sep 2023 · '+(s.minute<60?'7 Sep ':'8 Sep ')+hkt(s.minute)+' · '+stationName(s.cell-1)+' · cell '+s.cell,
-  'HK 1980 Grid · '+grid,'','MODEL EXPERIMENT · NO MATCHED MINUTE READING',
+  'HK 1980 Grid · '+grid,
+  profileLabel(s.cell-1)+' · '+(probe.col>=4?'Run-on depends on relative terrain along this section. The factor is uncalibrated.':'Run-on is a teaching assumption.'),'','MODEL EXPERIMENT · NO MATCHED MINUTE READING',
   'Selected view · '+(p.storage?'with storage':'no storage')+' · '+(p.useGauges?(p.burst?'front-loaded':'even'):'idealized'),
   'Rain setting '+p.rain+' mm · delay '+p.shift+' min · absorption '+p.soak+'% · inlet '+p.drain+' mm/h',
   'Catchment '+p.area+' ha · diversion '+p.diversion+'% · initial storage empty · no release for two hours.',

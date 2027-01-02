@@ -9,6 +9,7 @@ const publicScripted=process.argv.includes('--public-scripted');
 const published=live||publicScripted;
 const bridgeTest=process.argv.includes('--bridge-test');
 assert(!bridgeTest||(!live&&!replay),'The bridge delay test requires a scripted model');
+const twoGuides=process.argv.includes('--two-guides');
 const speedOnly=process.argv.includes('--speed-only');
 assert(!speedOnly||(!published&&!replay),'--speed-only is an isolated offline check');
 const configuration=/^\/(agent-manifest|links|[a-z_]+\.network)\.json$/;
@@ -170,6 +171,11 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    assert.equal(index>=0,tools.includes('website_read_record'));
    await pause(delays[index<0?(results.length?9:0):1+index*2+Number(!!results.length)]);
   }
+  if(twoGuides&&mode==='full'&&body.messages[0].content.includes('One Drop archive analyst.')){
+   assert.equal(tools.length,0);
+   await pause(600);
+   return packet('Check the sampling interval.\nNEXT=timing');
+  }
   if(pair&&body.messages[0].content.includes('One Drop archive analyst.')){
    const evidence=body.messages.at(-1).content;
    assert(evidence.includes('"caseId":"'+mode+'"')&&!/dropRecordV1|dropCaseV1/.test(evidence));
@@ -251,10 +257,11 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    const h=await req.allHeaders();
    if(h.authorization||h['x-goog-api-key']||h['x-api-key'])throw Error('Unexpected credential');
    if(u.href===modelURL&&req.method()==='POST'){
-    if(row.calls.length>=(live?14:20))throw Error('Request cap');
+    if(row.calls.length>=(twoGuides?4:live?14:20))throw Error('Request cap');
     const json=req.postDataJSON();
     if(turn===2&&!lacksBayFacts(JSON.stringify(json.messages)))throw Error('Old evidence');
     const archive=!!json.tools?.some(t=>t.function.name==='website_read_record')||json.messages[0].content.includes('One Drop archive analyst.');
+    if(twoGuides&&(!archive||!json.messages[0].content.includes('One Drop archive analyst.')))throw Error('Expected guide analyst only');
     const item={ms:clock(),archive,turn,tools:json.messages.filter(m=>m.role==='tool').map(m=>m.name)};
     row.calls.push(item);
     if(archive)row.overlap=Math.max(row.overlap,++busy);
@@ -309,7 +316,7 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    return staticFile(r,id,u);
   }catch(e){row.errors.push(e.message.slice(0,100));return r.abort().catch(()=>{})}
  });
- if(published||mode==='full'){
+ if(twoGuides||published||mode==='full'){
   const track=new Map();
   p.context().on('request',req=>{const u=new URL(req.url());if(!sites[hosts[u.host]]||req.method()!=='GET')return;
    const rowEntry={id:hosts[u.host],file:u.pathname,at:clock()};
@@ -373,6 +380,10 @@ async function test(browser,mode,persistent=false,scenario='normal'){
   }
   async function send(q){
    if(q)await p.fill('#ns-input',q);
+   else if(!turn&&!pair&&twoGuides){
+    await p.click('#closeAsk');await p.click('#leadAI');
+    assert.match(await p.inputValue('#ns-input'),/Beach 84th/);
+   }
    else if(!turn&&!pair)await p.click(mode==='storm'?'#stormQuestion':'#jointQuestion');
    if(!turn&&mode==='full'){
     // Observe the actual waiting panel rather than treating a completed GET
@@ -457,6 +468,12 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    }
    const text=await send(changed?q+' Please cite each source.':undefined);
    row.elapsedMs=row.answers[0].ms;
+   if(twoGuides){
+    row.guideStartMs=0;
+    row.metFifteenSecondTarget=row.elapsedMs<=15000;
+    row.fourModelRequestsInFlight=row.overlap===4;
+    row.bridgeTiming=(await import('./bridge-timing.mjs')).bridgeTiming(row);
+   }
    row.active=await p.evaluate(()=>window.atlas.snapshot().read.sort());
    if(changed){
     assert.equal(row.calls.length,10);assert.equal(row.reads.length,4);
@@ -515,6 +532,11 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    assert.match(text,/48 m from model cell 4.*#9 · 82 cm/);
    assert.match(text,/No peak times or minute readings/);
    assert.doesNotMatch(text,/\[\[6,341|260 cm/);
+   assert.match(text,/Next check · Inspection/);
+   if(process.env.ENTRY_SHOTS&&twoGuides){
+    await p.locator('#ns-msgs .ns-msg.bot:not(.ns-consent)').last().evaluate(el=>el.scrollIntoView({block:'center'}));
+    await p.screenshot({path:path.join(process.env.ENTRY_SHOTS,'hk-answer.png')});
+   }
    if(!live)assert.match(text,/local drainage logs/);
    assert.equal(await p.textContent('#siteCount'),'0/4');
    assert.deepEqual(new Set(row.decisions.map(r=>r.id)),new Set(pair));
@@ -571,7 +593,7 @@ async function test(browser,mode,persistent=false,scenario='normal'){
   if(mode==='full'){
    assert.equal(new Set(row.reads.map(x=>x.id)).size,4);
    const seen=await p.evaluate(()=>window.__releaseReceipts);
-   row.visibleReceiptMs=Object.fromEntries(Object.entries(seen).map(([id,t])=>[id,t-start-row.calls[0].ms]));
+   row.visibleReceiptMs=Object.fromEntries(Object.entries(seen).map(([id,t])=>[id,t-start-(twoGuides?0:row.calls[0].ms)]));
    if(!published)assert.deepEqual(Object.keys(seen).sort(),Object.keys(sites).sort());
    assert.equal(await p.locator('#turnProgress .receiptLine').count(),0);
    if(!published){
@@ -591,11 +613,12 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    // differ across sites. Four independent answers and citations are required.
    assert.deepEqual(new Set(row.answers[0].links.filter(s=>Object.values(sites).includes(s.slice(0,-1)))),new Set(Object.values(sites).map(s=>s+'/')));
    if(!published)assert.equal(row.answers[0].links.length,4,'Each verified archive should appear once');
-   if(live)row.facts=checkAnswer(text);
+   if(live||twoGuides)row.facts=checkAnswer(text);
    const {bridgeTiming}=await import('./bridge-timing.mjs');
+   if(twoGuides)row.guideStartMs=0;
    row.bridgeTiming=bridgeTiming(row);
    const {timings:measure}=await import('./timing.mjs');
-   try{row.timing=measure(row)}catch(error){
+   if(!twoGuides)try{row.timing=measure(row)}catch(error){
     if(!published)throw error;
     row.timingUnavailable=error.message;
    }
@@ -604,7 +627,22 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    await p.screenshot({path:path.join(__dirname,'../screens/'+(live?'live':publicScripted?'public-fixture':'scripted')+'-progress.png')});
    assert.match(await p.innerText('#proofStep'),/76 seconds.*6-minute/);
    const callsBefore=row.calls.length;
-   await p.click('#testWithdrawal');grants.delete('bay');
+   await p.click('#omitInChat');
+   if(process.env.ENTRY_SHOTS)await p.screenshot({path:path.join(process.env.ENTRY_SHOTS,'chat-omission.png')});
+   assert.match(await p.innerText('#omissionResult'),/08:30–13:30 EDT[\s\S]*Street first by 76 s → Bay first by 868 s/);
+   await p.click('#omitInChat');assert.equal(await p.textContent('#omissionResult'),'');
+   await p.click('#omitInChat');
+   assert.equal(row.calls.length,callsBefore);
+   if(twoGuides){
+    row.elapsedMs=row.answers[0].ms;
+    row.fourModelRequestsInFlight=row.overlap===4;
+    row.metFifteenSecondTarget=row.elapsedMs<=15000;
+    assert.equal(row.calls.length,4);
+    assert.equal(row.answers.at(-1).links.length,4);
+    assert(Object.values(row.facts).every(Boolean));
+    row.passed=true;return;
+   }
+   await p.click('#testWithdrawal');assert.equal(await p.textContent('#omissionResult'),'');grants.delete('bay');
    assert.match(await p.inputValue('#ns-input'),/only Water/);
    assert.equal(row.calls.length,callsBefore);
    assert.equal(await p.locator('#ns-msgs .ns-msg.user,#ns-msgs .verifiedSources').count(),0);
@@ -1033,6 +1071,14 @@ async function firstVisit(browser){
   if(process.argv.includes('--entry-only')){assert(!published&&!replay);await firstVisit(browser);return}
   if(bridgeTest){await test(browser,'hk');await test(browser,'hk',true);return}
   if(speedOnly){await test(browser,'full');return}
+  if(twoGuides){
+   // Exactly one investigation per city. A failure in one must not repeat
+   // it or prevent the other. Never send the separate withdrawal question.
+   const errors=[];
+   for(const mode of ['full','hk'])try{await test(browser,mode)}catch(e){console.error(mode,e.message.slice(0,260),e.stack?.split('\n').find(s=>s.includes('at test (')));errors.push(e)}
+   if(errors.length)throw new AggregateError(errors,'Guide checks failed');
+   return;
+  }
   if(!live&&!replay&&!process.argv.includes('--city-only'))await slowManualAndTrial(browser);
   if(process.argv.includes('--trial-only'))return;
   if(!live&&!replay)await switchCases(browser);

@@ -1,4 +1,4 @@
-import {journal,mountLedger,guidedRunner,explicitLookup} from './journal.mjs';
+import {journal,mountLedger,guidedRunner,explicitLookup,sensitivity,order} from './journal.mjs';
 import * as guardrails from './claim-guard.mjs';
 
 const by=id=>document.getElementById(id);
@@ -168,14 +168,15 @@ async function mount(){
   };
   const waterQuestion='Request Water again, only Water. Can you establish the exact gap between the peaks?';
   let challenge=false,waterDraft=false,guided=false,activePlan,fieldDraft,cityDraft,guideTransfers;
-  let submittedCase;
+  let submittedCase,caseDecision;
+  log.caseDecision=text=>{if(submittedCase&&!activeTurnStale)caseDecision=text};
   by('leadAI').onclick=()=>{
    openPanel(true);
    const empty=!input.value.trim();
    draft(question);
    if(empty&&city==='ny'){
     guided=true;
-    hint.textContent='Four reads first · agents suggest a test. Edit for open planning.';
+    hint.textContent='1 · Send and review access. 2 · Omit one reading locally. 3 · Remove Water to test what can still be proved.';
    }
   };
   by('askEvidence').onclick=()=>{openPanel(true);draft('Compare the street and bay peak times in Queens on 20 Sep 2024 using City Records and Water. Why does the sampling interval matter? Can we tell whether water flowed back into the street?')};
@@ -225,9 +226,10 @@ async function mount(){
     const v=s.settings;
     const comparison='Model at send time · '+s.place+' · cell '+s.cell+' · '+s.time+'\nNo tank '+s.noTankCm+' cm → with tank '+s.withTankCm+' cm. '+
      (s.affectedByDiversion?'Only incoming runoff can be diverted.':'No tank connection is assumed here.')+
+     (s.noTankCm===s.withTankCm?' No difference at this minute at the displayed precision.':'')+
      ' Assumed '+v.area+' ha, '+v.diversion+'% diverted, '+(v.useGauges?(v.burst?'front-loaded':'even'):'idealized')+' rain. Simulated depths only.';
     const surveyed=window.atlas.surveyFor(data.records.street.record,s.cell);
-    return [comparison,answer,surveyed].filter(Boolean).join('\n\n');
+    return [comparison,caseDecision,answer,surveyed].filter(Boolean).join('\n\n');
    }
    if(!model||model.city!==where||activeTurnStale)return checked(q,t,where);
    const archive=log.snapshot().requests.length?checked(q,t,where)||t:'';
@@ -254,6 +256,7 @@ async function mount(){
     throw Error('Water access changed. Remove Water again before this check.');
    const caseCity=cityDraft?.city===city&&city!=='ny'&&q===cityDraft.question&&q===window.atlas.archiveQuestion&&
     !field&&!activeTurnStale&&!engine.agentRunner&&!window.dropPeer?.label()?city:null;
+   caseDecision=null;
    submittedCase=caseCity==='hk'?window.atlas.snapshot():null;
    cityDraft=null;
    const usePlan=!!caseCity||waterOnly||!!field||lookup||guided&&q===question&&city==='ny'&&!engine.agentRunner;
@@ -465,7 +468,7 @@ async function mount(){
   addEventListener('drop:city',e=>{
    if(city===e.detail.city)return;
    selection.hidden=true;
-   submittedCase=null;cityDraft=null;drafts.set(city,input.value);
+   submittedCase=null;caseDecision=null;cityDraft=null;drafts.set(city,input.value);
    city=e.detail.city;
    describeCity();resetConversation();setInput(drafts.get(city)||'');
   });
@@ -474,7 +477,31 @@ async function mount(){
   proof.id='proofStep';proof.hidden=true;
   const caption=document.createElement('span'),action=document.createElement('button');
   action.type='button';action.id='testWithdrawal';action.textContent='Remove Water & clear chat';
-  proof.append(caption,action);prompts.before(proof);
+  const omit=document.createElement('button'),change=document.createElement('div');
+  omit.type='button';omit.id='omitInChat';omit.hidden=true;
+  change.id='omissionResult';change.hidden=true;change.setAttribute('role','status');
+  omit.setAttribute('aria-controls',change.id);
+  function resetOmission(){
+   omit.textContent='Omit street high';omit.setAttribute('aria-expanded','false');
+   change.hidden=true;change.textContent='';
+  }
+  resetOmission();
+  omit.onclick=()=>{
+   if(!change.hidden){resetOmission();return}
+   if(newChat.disabled||city!=='ny'||activeTurnStale||omit.hidden)return;
+   const v=log.snapshot(),pair=v.pairs.find(p=>p.year===2024);
+   if(!pair||!permissions.has('bay')||!permissions.has('street'))return;
+   const result=sensitivity(v.records.street,v.records.bay,{station:'street',time:pair.streetTime});
+   if(!result)return;
+   const scope=document.createElement('small'),shift=document.createElement('strong');
+   scope.textContent='08:30–13:30 EDT · Local copy without '+pair.streetTime;
+   shift.textContent=order(result.original)+' → '+order(result.trial);
+   change.replaceChildren(scope,shift,(result.ties.street.length>1?'Tied highs use the earlier time. ':'')+
+    'Timing alone cannot prove a cause. Remove Water to test the limit.');
+   change.hidden=false;omit.textContent='Restore reading';omit.setAttribute('aria-expanded','true');
+   proof.scrollIntoView({block:'nearest'});
+  };
+  proof.append(caption,omit,action,change);prompts.before(proof);
   // Only a named operation can be recommended. The model never supplies a
   // command, tool arguments or a URL to execute from this strip.
   const follow=document.createElement('div');
@@ -561,7 +588,7 @@ async function mount(){
   });
   function guide(){
    showNext();
-   proof.hidden=true;caption.textContent='';
+   proof.hidden=true;caption.textContent='';resetOmission();omit.hidden=true;
    scene.showFinding(finding,[]);
    if(city!=='ny'||activeTurnStale)return;
    action.hidden=true;caption.hidden=false;
@@ -576,10 +603,11 @@ async function mount(){
     const pairs=log.snapshot().pairs;
     if(pairs.length){
      scene.showFinding(finding,pairs);
+     omit.hidden=!pairs.some(pair=>pair.year===2024)||!permissions.has('street');
      caption.hidden=!finding.hidden;
      for(const pair of pairs){
       const date=document.createElement('b');
-      date.textContent=pair.year+' · ';
+      date.textContent=pair.year+(pair.year===2024?' · 08:30–13:30 EDT · ':' · ');
       const order=pair.deltaSeconds<0?'street first':pair.deltaSeconds>0?'bay first':'tie';
       caption.append(date,Math.abs(pair.deltaSeconds)+' seconds apart · '+order+'. ');
      }
@@ -595,7 +623,7 @@ async function mount(){
   }
   action.onclick=()=>{
    if(newChat.disabled||city!=='ny'||!permissions.has('bay'))return;
-   scene.remove('bay');
+   resetOmission();scene.remove('bay');
    challenge=true;
    if(!input.value.trim()){
     draft(waterQuestion);

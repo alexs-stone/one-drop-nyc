@@ -8,9 +8,9 @@
  <span class="zoomHint"><svg viewBox="0 0 18 24" width="15" height="20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="2" y="1.5" width="14" height="21" rx="7"/><path d="M9 6v5" stroke-linecap="round"/></svg><span>Scroll in for layers</span><span>Pinch to zoom</span></span>
 </div>
 <div class="actions"><button id="links" aria-controls="network" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-5M8 13l7 5"/></svg>Network <b id="siteCount">0/4</b></button><button id="audio" aria-label="Enable ambient sound" title="Enable ambient sound" aria-pressed="false"></button><button id="sources" aria-label="Field notes" title="Field notes"><i data-i="book"></i> <span>Field notes</span></button></div></header>
-<section id="atlas" hidden></section><section id="caseLead"><div><strong>56 cm of water. What can we prove?</strong><span>Beach 84th · Queens · 20 Sep 2024</span>
+<section id="atlas" hidden></section><section id="caseLead"><div><strong>Which peaked first, street or bay?</strong><span>Beach 84th · 20 Sep 2024 · Sensor peak 56.01 cm</span>
 <button id="leadChallenge" aria-controls="network">Can one reading flip the result? <small>Read 2 · no AI ↗</small></button></div>
-<div class="caseActions"><button id="openInquiry" aria-controls="investigator" hidden>Ask an agent ↗</button><button id="leadAI" aria-controls="investigator" hidden>4-site guide</button><button id="caseMore" aria-controls="caseExtra" aria-expanded="false">Compare depths</button></div>
+<div class="caseActions"><button id="leadAI" aria-controls="investigator" hidden>4-site guide →</button><button id="openInquiry" aria-controls="investigator" hidden>Ask an agent ↗</button><button id="caseMore" aria-controls="caseExtra" aria-expanded="false">Compare depths</button></div>
 <div id="caseExtra" hidden><div id="depthCompare" role="group" aria-label="Measured at Beach 84th and simulated at your selected cell">
 <button id="jumpPeak" title="Go to the model minute nearest the observed peak on Beach 84th">Sensor peak ↗<b>56.01 cm</b><small>10:28:44</small></button>
 <button id="sample" aria-controls="info" title="Nearest sensor sample in time. See how the three depths differ.">Compare depths ↗<b id="observed"></b><small id="at"></small></button>
@@ -150,7 +150,7 @@
 <fieldset id="toolSample"><label>Archive<select id="toolStation"><option value="street">Street</option><option value="bay">Bay</option></select></label>
 <label>Sample · EDT<input id="toolTime" type="time" step="1" value="10:28:44" required></label></fieldset>
 <fieldset id="toolStorm" disabled hidden><label>Cell<input id="toolCell" type="number" min="1" max="94" value="82" required></label><label>Time · EDT<input id="toolMinute" type="time" value="10:54" min="08:30" max="13:30" required></label><label>Drain %<input id="toolDrain" type="number" min="0" max="150" step="5" value="30" required></label></fieldset>
-<button id="runTool">Run tool →</button><a href="/open/v1/tools.json" rel="noreferrer" target="_blank">Tool directory ↗</a>
+<button id="runTool">Run tool →</button><a href="/open/v1/tools.json" rel="noreferrer" target="_blank">Tool directory ↗</a><a href="/open/v1/snapshot.json" download="one-drop.json">Download offline data ↓</a>
 </form>
 <section id="toolOutcome" hidden><strong id="toolSummary" role="status"></strong><div id="toolViz"></div><button id="toolScene" hidden>Show model in 3D</button></section>
 <pre id="toolRequests"></pre><details id="toolRaw" hidden><summary>Returned JSON</summary><pre id="toolJson"></pre></details>

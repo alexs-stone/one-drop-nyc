@@ -76,23 +76,29 @@ function sentences(draft){
   .map(s=>s.trim()).filter(Boolean);
 }
 function cityAnswer(view,asked,draft,city,guided){
+ // Numerical filters cannot detect a false instrument, construction date or
+ // location described in prose. Only current archive receipts supply facts.
  const replies=Object.entries(view.records).filter(([,r])=>r.caseId===city);
- const unavailable=view.requests.some(r=>['deny','fail','withdraw'].includes(r.state));
- const lines=sentences(draft);
- // The Hong Kong files contain quotations, not the NYC sensor schema.
- // Attribute numerical evidence verbatim, including modelled vs observed scope.
- const surveyClaim=/(?:\bsurvey(?:ed)?\b|\bflood marks?\b|\bmeasured depths?\b|水痕|洪痕|实测水深|實測水深|调查水深)/i;
- const prose=unavailable?[]:lines.filter(s=>!reading.test(s)&&!unsafeClaim(s)&&!surveyClaim.test(s)&&
-   !/\b(?:Queens|JFK|FloodNet|NAVD88)\b|纽约|皇后区/i.test(s));
- const wantsSurvey=/\b(?:depths?|maxima|survey|flood marks?)\b|水深|實測|实测|洪痕/i.test(asked);
- if(!guided&&!unavailable&&!wantsSurvey&&prose.length===lines.length)return '';
  const zh=/[\u4e00-\u9fff]/.test(asked);
- const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label);
- const note=missing.length?(zh?'本轮未获得以下档案 · ':'Unavailable this turn · ')+missing.join(', '):'';
- const facts=replies.map(([id,{record:r}])=>sources[id]+' · '+r.text+' '+r.limit);
- if(wantsSurvey&&!replies.some(([id])=>id==='street'))facts.push(zh?'本轮未读到城市档案的水深调查。':'Survey depths require a City Records reply this turn.');
- return [note,tidyAnswer(prose.join('\n\n')),...facts].filter(Boolean).join('\n\n')||
-  (zh?'本轮没有可核实该说法的档案。':'No matching archive answered this question.');
+ const available=new Set(replies.map(([id])=>id));
+ const missing=view.requests.filter(r=>!available.has(r.id)).map(r=>r.label);
+ const wantsSurvey=/\b(?:deep|depths?|maxima|survey|flood marks?|sensor|minute)\b|水深|實測|实测|洪痕|传感器|感測器|积水|積水/i.test(asked);
+ const wantsTank=/\b(?:tank|storage|construction|morse park)\b|蓄洪|调蓄|調蓄|蓄水|水池|摩士/i.test(asked);
+ const lines=[];
+ if(missing.length)lines.push((zh?'本轮未获得以下档案 · ':'Unavailable this turn · ')+missing.join(', '));
+ if(!guided&&wantsSurvey)lines.push(available.has('street')?
+  (zh?'调查记录的是整场暴雨的最高水深，无法确认所选格点某一分钟的积水。':'The survey gives event maxima. It cannot verify a depth at a selected cell or minute.'):
+  (zh?'本轮未读到城市档案的水深调查。':'Survey depths require a City Records reply this turn.'));
+ if(!guided&&wantsTank)lines.push(available.has('bay')?
+  (zh?'工程在这场暴雨之后才开工。蓄洪效果只能在假设情景中比较。':'Construction started after this storm. The tank comparison is hypothetical.'):
+  (zh?'本轮缺少工程档案，无法核实蓄洪池的时间和容量。':'The Water record is needed to check the project date and capacity.'));
+ for(const [id,{record:r}] of replies)lines.push(sources[id]+' · '+r.text+' '+r.limit);
+ if(!guided&&replies.length){
+  // Allow a small set of non-factual follow-up actions, never arbitrary prose.
+  const next=sentences(draft).find(x=>/^(?:Ask for the original report|Check the original timestamps|Review the survey method|Compare the two simulations)\.$/i.test(x));
+  if(next)lines.push(next);
+ }
+ return lines.join('\n\n')||(zh?'本轮没有可核实的档案。请说明要查询的地点、雨量、水深或蓄洪池。':'No matching archive answered this question. Ask about rainfall, survey depths, drainage or tank capacity.');
 }
 function sourceLine(id,row,year,zh){
  const lead=sources[id]+' · ';

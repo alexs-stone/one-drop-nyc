@@ -346,11 +346,12 @@ test('transient metadata failure recovers only the failed GET once in an active 
  }
 });
 
-test('simultaneous metadata failures share the recovery budget, withdrawal stops all work',async()=>{
+test('persistent metadata failures are bounded to two GETs per file and withdrawal stops all work',async()=>{
  const h=harness(true,async()=>new Response('unavailable',{status:502}));
  h.span('start',{kind:'run',id:'s0'});h.span('start');
  const responses=await Promise.all([h.request(manifest,omit),h.request(network,omit),h.request(links,dynamic)]);
- assert(responses.every(r=>r.status===502));assert.equal(h.calls.length,4);
+ assert(responses.every(r=>r.status===502));assert.equal(h.calls.length,6);
+ for(const url of [manifest,network,links])assert.equal(h.calls.filter(c=>c.url===url).length,2);
  h.lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
  assert(h.calls.every(c=>c.options.signal.aborted));
 });
@@ -440,4 +441,36 @@ test('a dropped metadata body is retried once and the SDK still receives an unre
  const response=await h.request(manifest,omit);
  assert.equal(tries,2);assert.equal(response.bodyUsed,false);assert.equal(await response.text(),manifest);
  h.span('end');
+});
+
+test('all three metadata GETs recover together without replaying a successful file',async()=>{
+ const seen=new Map();
+ const h=harness(true,async url=>{
+  const attempt=(seen.get(url)||0)+1;seen.set(url,attempt);
+  if(attempt===1)throw new TypeError('temporary disconnect');
+  return new Response(url);
+ });
+ h.span('start',{kind:'run',id:'s0'});h.span('start');
+ const files=await Promise.all([h.request(manifest,omit),h.request(network,omit),h.request(links,dynamic)]);
+ assert.deepEqual(await Promise.all(files.map(f=>f.text())),[manifest,network,links]);
+ assert.deepEqual([...seen.values()],[2,2,2]);
+});
+test('three simultaneous timeouts recover within the turn and do not restart after withdrawal',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ for(const withdraw of [false,true]){
+  const received=new Set();
+  const h=harness(true,async(url,{signal})=>{
+   if(received.has(url))return new Response(url);
+   received.add(url);
+   return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));
+  });
+  h.span('start',{kind:'run',id:'s0'});h.span('start');
+  const settled=Promise.allSettled([h.request(manifest,omit),h.request(network,omit),h.request(links,dynamic)]);
+  assert.equal(h.calls.length,3);
+  if(withdraw)h.lifecycle.dispatchEvent(new CustomEvent('drop:withdraw',{detail:id}));
+  t.mock.timers.tick(10000);
+  const results=await settled;
+  assert(results.every(r=>withdraw?r.status==='rejected':r.status==='fulfilled'&&r.value.status===200));
+  assert.equal(h.calls.length,withdraw?3:6);
+ }
 });

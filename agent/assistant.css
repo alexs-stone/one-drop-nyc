@@ -158,3 +158,13 @@
 #askDrop[aria-expanded=false]:is([data-pending],[data-ready]){position:relative}
 #askDrop[aria-expanded=false]:is([data-pending],[data-ready])::after{content:attr(data-pending);position:absolute;top:95%;right:5px;padding:3px 7px;background:#fff2d9;border:1px solid #dbc89b;color:#67410b;font:600 11px/1.2 Geist,system-ui;border-radius:12px}
 #askDrop[data-ready]::after{content:"View reply";background:#e3f4e9;color:#14554d;border-color:#adcfbc}
+#proofStep:not([hidden]){flex-wrap:wrap}
+#proofStep>span{flex:1 0 100%}
+#proofStep button{flex:1 1 110px}
+#proofStep #testWithdrawal{background:transparent;color:#184f48;border:1px solid #98a68c}
+#proofStep #testWithdrawal:hover{background:#f5e4bf}
+#omissionResult{flex:1 0 100%;font-size:13px;line-height:1.45;color:#173e3c}
+#omissionResult small,#omissionResult strong{display:block}
+#omissionResult small{font-size:11px}
+#omissionResult strong{font-size:14px;font-weight:650;margin:4px 0;color:#10494a}
+#investigator:has(#omissionResult:not([hidden])) :is(#refute,#nextChecks){display:none}
