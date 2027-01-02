@@ -274,6 +274,8 @@ export function caseLab(box,cities,draft,onChoice,readRecords,caseView){
  }
  function show(city){
   pause();undo=null;
+  // A renderer handoff within the same city must preserve the replay notice.
+  $('casePath').textContent='';
   survey.dismiss();
   if($('stationDialog').open)$('stationDialog').close();
   if($('caseTrial').open)$('caseTrial').close();

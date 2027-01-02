@@ -260,8 +260,9 @@ async function checkCity(browser,mode){
  const p=await setup(context),gate=Promise.withResolvers(),errors=[],calls=[];
  const markup=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const hk=markup.match(/data-hk="([^"]+)"/)[1];
- const hash='#wts=1.4.52.5.1581.70.15.0.50.60.1.1.0';
- const open=mode==='switch'?'':mode==='invalid'?'#wts=1.bad':mode==='range'?hash.replace('1.4.', '1.113.'):hash;
+ const graphics=markup.match(/data-graphics="([^"]+)"/)[1],late=Promise.withResolvers();
+ const hash='#wts=1.81.37.3.1581.70.15.0.50.60.1.1.0';
+ const open=mode==='switch'?'':mode==='invalid'?'#wts=1.bad':mode==='range'?hash.replace('1.81.', '1.113.'):hash;
  const current=()=>p.evaluate(()=>window.atlas.snapshot());
  p.setDefaultTimeout(15000);
  p.on('pageerror',e=>errors.push(e.message));
@@ -271,6 +272,10 @@ async function checkCity(browser,mode){
   if(url.pathname===hk)calls.push(url.search);
  });
  try{
+  if(mode==='replay')await p.route(url=>url.pathname===graphics,async route=>{
+   await late.promise;
+   await route.fallback();
+  });
   await p.route(url=>url.pathname===hk,async route=>{
    await gate.promise;
    if(mode==='retry'&&!new URL(route.request().url()).search)return route.fulfill({status:503,body:''});
@@ -314,24 +319,35 @@ async function checkCity(browser,mode){
    assert.equal((await current()).city,'ny');
    assert.equal(await p.inputValue('#city'),'ny');
   }else{
+   let initial;
+   if(mode==='replay'){
+    await p.waitForFunction(()=>window.atlas.city==='hk');
+    initial=await current();
+    assert.equal(initial.rendering,'2D');
+    assert.match(await p.innerText('#casePath'),/Shared experiment/);
+    late.resolve();
+   }
    await p.waitForFunction(()=>window.atlas.snapshot().rendering==='3D');
    const state=await current();
    assert.equal(state.city,'hk');
    if(open){
-    assert.equal(state.cell,4);assert.equal(state.minute,52);
+    assert.equal(state.cell,81);assert.equal(state.minute,37);
+    assert.equal(state.view,'street');assert.equal(state.settings.storage,true);
+    if(initial)for(const key of ['cell','minute','view','settings','depthCm','storageM3'])assert.deepEqual(state[key],initial[key],key);
     assert.match(await p.innerText('#casePath'),/Shared experiment/);
    }
    await p.selectOption('#caseStreet','5');
    await p.selectOption('#city','ny');
    await p.selectOption('#city','hk');
    assert.equal((await current()).cell,39);
+   assert.doesNotMatch(await p.innerText('#casePath'),/Shared experiment/);
    await p.selectOption('#city','ny');
   }
   assert.equal(await p.evaluate(()=>window.dropScene.read().cell),82);
   assert.deepEqual(calls,mode==='retry'?['','?retry=1']:['']);
   assert.deepEqual(errors,[]);
   console.log('PASS city',mode,calls.length);
- }finally{gate.resolve();await context.close()}
+ }finally{gate.resolve();late.resolve();await context.close()}
 }
 
 (async()=>{
@@ -339,7 +355,7 @@ async function checkCity(browser,mode){
  const samples=[];
  try{
   if(resilience){
-   for(const mode of ['switch','cancel','retry','invalid','range','replay'])await checkCity(browser,mode);
+   for(const mode of ['replay','switch','cancel','retry','invalid','range'])await checkCity(browser,mode);
    await checkProgressive(browser,'ny',false);
    await checkProgressive(browser,'hk',true);
    await checkProgressive(browser,'hk',false,true);

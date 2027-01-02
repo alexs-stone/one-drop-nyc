@@ -271,7 +271,6 @@ export function caseView(el,changed,district,config){
   pan(){panMode=!panMode;return panMode},
   show(state){
    sleep();s=state;panMode=false;el.querySelector('#casePan').setAttribute('aria-pressed','false');
-   el.querySelector('#casePath').textContent='';
    el.querySelector('#caseNearest').textContent='';
    if(!s)return;
    world??=build(gl,district);
