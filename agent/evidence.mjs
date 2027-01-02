@@ -81,13 +81,16 @@ function cityAnswer(view,asked,draft,city,guided){
  const lines=sentences(draft);
  // The Hong Kong files contain quotations, not the NYC sensor schema.
  // Attribute numerical evidence verbatim, including modelled vs observed scope.
- const prose=unavailable?[]:lines.filter(s=>!reading.test(s)&&!unsafeClaim(s)&&
+ const surveyClaim=/(?:\bsurvey(?:ed)?\b|\bflood marks?\b|\bmeasured depths?\b|水痕|洪痕|实测水深|實測水深|调查水深)/i;
+ const prose=unavailable?[]:lines.filter(s=>!reading.test(s)&&!unsafeClaim(s)&&!surveyClaim.test(s)&&
    !/\b(?:Queens|JFK|FloodNet|NAVD88)\b|纽约|皇后区/i.test(s));
- if(!guided&&!unavailable&&prose.length===lines.length)return '';
+ const wantsSurvey=/\b(?:depths?|maxima|survey|flood marks?)\b|水深|實測|实测|洪痕/i.test(asked);
+ if(!guided&&!unavailable&&!wantsSurvey&&prose.length===lines.length)return '';
  const zh=/[\u4e00-\u9fff]/.test(asked);
  const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label);
  const note=missing.length?(zh?'本轮未获得以下档案 · ':'Unavailable this turn · ')+missing.join(', '):'';
  const facts=replies.map(([id,{record:r}])=>sources[id]+' · '+r.text+' '+r.limit);
+ if(wantsSurvey&&!replies.some(([id])=>id==='street'))facts.push(zh?'本轮未读到城市档案的水深调查。':'Survey depths require a City Records reply this turn.');
  return [note,tidyAnswer(prose.join('\n\n')),...facts].filter(Boolean).join('\n\n')||
   (zh?'本轮没有可核实该说法的档案。':'No matching archive answered this question.');
 }

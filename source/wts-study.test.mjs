@@ -56,3 +56,35 @@ test('identical hourly rain allows a different peak or fill time without changin
  const dry=trial({...scenario,settings:{...scenario.settings,rain:0}});
  assert(dry.every(r=>r.fill===-1&&r.peakCm===0&&r.on===0));
 });
+
+import {nearby,surveyData} from './wts-survey.mjs';
+import {readRecord} from '../agent/record.js';
+
+test('Wong Tai Sin uses the observed column, retaining shared coordinates and IDs',()=>{
+ const {rows,points,stats}=surveyData(extracts.street);
+ assert.deepEqual(stats,{count:25,places:22,low:12,high:212,median:68});
+ assert.deepEqual(rows.map(r=>r.id),[...Array.from({length:24},(_,i)=>i+6),62]);
+ assert.deepEqual(rows.find(r=>r.id===24),{id:24,x:32,y:47,depthCm:212}); // paper simulation 260
+ assert.deepEqual(points.filter(p=>p.rows.length>1).map(p=>p.rows.map(r=>r.depthCm)),[[67,52],[42,75],[21,26]]);
+ assert.match(nearby(extracts.street,4),/48 m.*#9 · 82 cm.*No matching minute/);
+ assert.equal(nearby(undefined,4),'');
+ assert.equal(nearby({...extracts.street,maxima:'[]'},4),'');
+ const answer=readRecord({cases:{hk:extracts.street}},{caseId:'hk'});
+ assert.equal(answer.text,extracts.street.text);
+ assert(!Object.hasOwn(answer,'maxima'));
+});
+test('survey maxima are unchanged by model settings and disappear on withdrawal',()=>{
+ const cache=new Map([['street',{caseId:'hk',record:extracts.street}]]);
+ for(const state of ['answer','deny','withdraw','fail']){
+  const view=ledger({street:{state}},cache);
+  const text=checkedReport(view,'How deep was it at 23:52?','The survey measured 212 cm here at 23:52.','hk');
+  assert.doesNotMatch(text,/23:52/);
+  assert.equal(text.includes('212 cm'),state==='answer');
+  if(state==='answer')assert.match(text,/No peak times/);
+ }
+ const report=(rain,records)=>{const input={...scenario,settings:{...scenario.settings,rain}};return reportText(input,trial(input),records)};
+ const withStreet={street:extracts.street};
+ const data=text=>text.split('FIELD SURVEY')[1].split('Model settings only')[0];
+ assert.equal(data(report(0,withStreet)),data(report(200,withStreet)));
+ assert.doesNotMatch(report(0,{}),/FIELD SURVEY|Zenodo|212 cm/);
+});

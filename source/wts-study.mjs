@@ -1,3 +1,4 @@
+import {surveyReport} from './wts-survey.mjs';
 import {settings,reference,simulate,localTime} from './basin.mjs';
 import {transects,stationName,capacity} from './wts.mjs';
 import {stops} from './travel.mjs';
@@ -44,7 +45,7 @@ export function reportText(s,rows,records){
  const recordLines=Object.values(records).map(r=>[r.source,r.text,r.limit,r.url].join('\n'));
  return ['ONE DROP   /   HONG KONG   /   WONG TAI SIN',
   '7–8 Sep 2023 · '+(s.minute<60?'7 Sep ':'8 Sep ')+hkt(s.minute)+' · '+stationName(s.cell-1)+' · cell '+s.cell,
-  'HK 1980 Grid · '+grid,'','MODEL EXPERIMENT · NO OBSERVED STREET DEPTH',
+  'HK 1980 Grid · '+grid,'','MODEL EXPERIMENT · NO MATCHED MINUTE READING',
   'Selected view · '+(p.storage?'with storage':'no storage')+' · '+(p.useGauges?(p.burst?'front-loaded':'even'):'idealized'),
   'Rain setting '+p.rain+' mm · delay '+p.shift+' min · absorption '+p.soak+'% · inlet '+p.drain+' mm/h',
   'Catchment '+p.area+' ha · diversion '+p.diversion+'% · initial storage empty · no release for two hours.',
@@ -55,5 +56,5 @@ export function reportText(s,rows,records){
   p.useGauges?'HQ proxy 4.9 km away. Even and front-loaded profiles preserve each input hour before any time shift. Minute values are assumptions.':'Idealized pulse only. No measured minute pattern.',
   'Model cells are separate probes. Do not sum them as district flood volume. No reconstruction or forecast.','',
   'ARCHIVE EXTRACTS IN THIS VIEW · '+recordLines.length+'/4',
-  ...recordLines,'','Model settings only · '+experimentLink(s)].join('\n\n');
+  ...recordLines,...surveyReport(records.street,s.cell),'','Model settings only · '+experimentLink(s)].join('\n\n');
 }

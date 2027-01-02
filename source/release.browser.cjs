@@ -511,11 +511,19 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    if(timed){assert.equal(row.overlap,4);assert(row.elapsedMs<15000)}
    assert.equal(row.answers[0].links.length,4);
    assert.match(text,/158[.]1 mm/);assert.match(text,/No tank 27[.]7 cm → with tank 14[.]8 cm/);
+   assert.match(text,/25 surveyed flood maxima at 22 published coordinates/);
+   assert.match(text,/48 m from model cell 4.*#9 · 82 cm/);
+   assert.match(text,/No peak times or minute readings/);
+   assert.doesNotMatch(text,/\[\[6,341|260 cm/);
    if(!live)assert.match(text,/local drainage logs/);
    assert.equal(await p.textContent('#siteCount'),'0/4');
    assert.deepEqual(new Set(row.decisions.map(r=>r.id)),new Set(pair));
    if(live)assert(/158[.]1/.test(text));
-   await p.locator('#permissions button').first().click();assert.equal(await p.evaluate(()=>window.atlas.snapshot().read.length),3);
+   await p.locator('#permissions [aria-label="Withdraw Street"]').click();
+   await p.waitForFunction(()=>!window.atlas.snapshot().read.includes('street'));
+   assert.deepEqual(await p.evaluate(()=>window.atlas.snapshot().read.sort()),['bay','drain','rain']);
+   assert.doesNotMatch(await p.textContent('#ns-msgs'),/212 cm|82 cm|25 surveyed/);
+   assert.equal(row.calls.length,4);
    row.passed=true;return;
   }
   const text=await send(question[mode]);

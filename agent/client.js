@@ -3,6 +3,8 @@ import * as guardrails from './claim-guard.mjs';
 
 const by=id=>document.getElementById(id);
 const scene=window.dropScene,panel=by('investigator'),opener=by('askDrop');
+// Only the live, authorized frame handler below can deliver a city receipt.
+const receiveCase=window.atlas?.takeArchiveReceiver?.();
 function openPanel(open){
  panel.hidden=!open;opener.setAttribute('aria-expanded',String(open));
  if(open){
@@ -224,7 +226,8 @@ async function mount(){
     const comparison='Model at send time · '+s.place+' · cell '+s.cell+' · '+s.time+'\nNo tank '+s.noTankCm+' cm → with tank '+s.withTankCm+' cm. '+
      (s.affectedByDiversion?'Only incoming runoff can be diverted.':'No tank connection is assumed here.')+
      ' Assumed '+v.area+' ha, '+v.diversion+'% diverted, '+(v.useGauges?(v.burst?'front-loaded':'even'):'idealized')+' rain. Simulated depths only.';
-    return [comparison,answer].filter(Boolean).join('\n\n');
+    const surveyed=window.atlas.surveyFor(data.records.street.record,s.cell);
+    return [comparison,answer,surveyed].filter(Boolean).join('\n\n');
    }
    if(!model||model.city!==where||activeTurnStale)return checked(q,t,where);
    const archive=log.snapshot().requests.length?checked(q,t,where)||t:'';
@@ -653,7 +656,7 @@ async function mount(){
    if(!bridge||e.ports.length!==1)return;
    const receipt=e.data.payload;
    const accepted=!!receipt&&(city==='ny'?!receipt.caseId&&scene.receive(key,receipt):
-    receipt.caseId===city&&window.atlas.receive(key,receipt));
+    receipt.caseId===city&&receiveCase?.(key,receipt));
    e.ports[0].postMessage(accepted);e.ports[0].close();
    if(accepted)log.record(key,receipt);else log.step('fail',key);
    if(accepted)note(key,e.data.payload?.caseId?'Verified · see city file':'Read verified · see Records');

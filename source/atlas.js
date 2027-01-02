@@ -1,10 +1,11 @@
+import {nearby} from './wts-survey.mjs';
 import {parseExperiment} from './wts-study.mjs';
 import {caseLab} from './case-lab.js';
 import cases from './cases.json';
 import {mountPeer} from './peer.mjs';
 const $=id=>document.getElementById(id);
 const cities={
- hk:{title:'Would storage change the flood?',date:'Wong Tai Sin · 7–8 Sep 2023 · HKT',label:'Hong Kong',choices:['No tank','With tank'],metric:'158.1 mm',unit:'One hour · Observatory HQ, 4.9 km away',intro:'Lung Cheung Road flooded near the station. Test the later Morse Park proposal against the same storm. The dashed curve shows no tank. Teal shows storage.',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask all four archives about Wong Tai Sin. What do the street evidence, rainfall, drainage works and storage design establish? Compare the current cell with and without the later Morse Park tank at the same minute. Separate the measurements from the hypothetical result.'},
+ hk:{title:'Would storage change the flood?',date:'Wong Tai Sin · 7–8 Sep 2023 · HKT',label:'Hong Kong',choices:['No tank','With tank'],metric:'158.1 mm',unit:'One hour · Observatory HQ, 4.9 km away',intro:'Lung Cheung Road flooded near the station. Test the later Morse Park proposal against the same storm. The dashed curve shows no tank. Teal shows storage.',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask all four archives about Wong Tai Sin. What do the surveyed flood maxima, rainfall, drainage works and storage design establish? Compare the current cell with and without the later Morse Park tank at the same minute. Separate the measurements from the hypothetical result.'},
 };
 export function mountAtlas(pause,getScenario){
  let city='ny',cityGen=0,lab,modelResult;
@@ -41,6 +42,7 @@ export function mountAtlas(pause,getScenario){
  }
  function renderRecords(){
   if(city==='ny')return;
+  lab?.refreshSurvey();
   const keys=Object.keys(cases[city]);
   const labels={rain:'Atmosphere',drain:'Infrastructure',street:'City Records',bay:'Water'};
   const waiting=keys.filter(k=>active.has(k)).map(k=>labels[k]);
@@ -61,7 +63,7 @@ export function mountAtlas(pause,getScenario){
   const n=keys.filter(k=>records.get(k)===city).length;
   $('caseTally').textContent=n+'/'+keys.length;
   $('caseCount').textContent=n+'/'+keys.length+' · '+(window.localStations?'Archive reads':'Saved extracts');
-  $('caseFinding').textContent=n<keys.length?'':'Flooding was documented. Rain came from a distant gauge. The drainage upgrades and tank came later. The model depends on assumed catchment, diversion and inlet capacity.';
+  $('caseFinding').textContent=n<keys.length?'':'Survey maxima have no peak time. Rain came from a distant gauge. The drainage upgrades and tank came later. The model depends on assumed catchment, diversion and inlet capacity.';
  }
  function switchCity(){
   if(!['ny','hk'].includes($('city').value)){$('city').value=city;return}
@@ -112,14 +114,23 @@ export function mountAtlas(pause,getScenario){
   $('askField').onclick=()=>{field.close();draft(dry
    ?'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Load the reference storm (rain 85, tide 25) and set district drain capacity to '+drain+'% at the same cell and minute. Report three separate depths in cm: my starting scene, the storm at 65% and the storm at the new capacity. How much does drainage alone change the storm depth? Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.'
    :'Read my current New York scene at cell '+p.cell+' on '+p.street+'. Identify the nearest inlet and distance. Set district drain capacity to '+drain+'% at the same cell and minute, keeping weather unchanged. Report the simulated depth before and after, even if unchanged. Then ask Infrastructure and Atmosphere together for the 20 Sep 2024 inventory and rain evidence. Can this prove a blockage? Explain Undo.',projection)}};
- window.atlas={receive,remove,pause:()=>lab?.pause(),
+ window.atlas={remove,pause:()=>lab?.pause(),
   action(method,args){
    if(city==='ny'||!lab)return {ok:false,reason:'Case not active.'};
    const result=lab.action(method,args);
    modelResult=result.ok?{...result,method}:null;
    return result;
   },
+  surveyFor(record,cell){
+   return city==='hk'&&records.get('street')==='hk'?nearby(record,cell):'';
+  },
   takeModel(){const r=modelResult;modelResult=null;return r},readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},get archiveQuestion(){return cities[city]?.question},snapshot:()=>({ok:true,city,...(city==='ny'?{}:lab.snapshot()),choice:cities[city]?.choices[lab?.choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
+ // Hand off once at client startup. Do not leave a public raw receipt
+ // setter behind after permissions change. Manual reads use their own signal.
+ if(window.localStations)window.atlas.takeArchiveReceiver=()=>{
+  delete window.atlas.takeArchiveReceiver;
+  return receive;
+ };
  mountPeer(getScenario);
  // Only an explicitly opened, valid fragment restores this numerical scene.
  // Reading archives or starting a conversation always requires a new action.

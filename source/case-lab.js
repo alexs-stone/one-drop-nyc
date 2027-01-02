@@ -3,6 +3,7 @@ import {stationPanel} from './site-records.js';
 import {configs,reference,simulate,settings,localTime} from './basin.mjs';
 import {anchor,band,stops} from './travel.mjs';
 import {experimentLink,hkt,trial,reportText} from './wts-study.mjs';
+import {depthPanel} from './depth-panel.js';
 import {caseView} from './case-view.js';
 
 const $=id=>document.getElementById(id);
@@ -15,7 +16,7 @@ const slider=(id,name,min,max,step)=>'<label class="factor"><span class="pair">'
 
 function shell(){
  return `<div id="caseBrief"><div><b id="basinHeading"></b><span id="caseDate"></span></div>
- <div id="caseLinks"><button id="caseAdjust">Factors</button><button id="caseTest">Test here</button><button id="caseAsk">Ask 4 archives ↗</button><button id="caseEvidence">Records <span id="caseTally"></span></button></div></div>
+ <div id="caseLinks"><button id="caseAdjust">Factors</button><button id="caseTest">Test here</button><button id="caseAsk">Ask 4 archives ↗</button><button id="caseSurvey" aria-haspopup="dialog">Survey</button><button id="caseEvidence">Records <span id="caseTally"></span></button></div></div>
  <div id="caseBoard">
  <div id="caseOptions">
  <div class="heading"><span class="cap">What if · model only</span><button id="caseReturn">↑ Model</button><button id="caseReset">Reset</button></div>
@@ -44,6 +45,7 @@ function shell(){
  </div>
  <div id="caseFile" tabindex="-1">
  <div class="heading"><span class="cap">Historical evidence</span><button id="caseHide" aria-label="Close records">×</button></div>
+ <button id="surveyEntry" aria-haspopup="dialog">Flood depth survey ↗</button>
  <div id="caseFact"></div>
  <div id="stationKey"></div><svg id="stationPlot" role="img" aria-label="Gauge samples as dots and simulation as a line" viewBox="0 0 240 80"></svg>
  <div id="stationReading"></div><div id="stationDiff"></div><div id="stationSteps" aria-label="Jump to a gauge time"></div>
@@ -59,6 +61,7 @@ function shell(){
  <input id="caseMinute" aria-label="Scenario minute" type="range" min="0" max="120" step="1">
  <div id="caseTicks"></div></div>
  <div id="caseDelta"><span>At this cell · model</span><b></b><small></small></div></div>
+ <dialog id="depthDialog" aria-labelledby="depthTitle"></dialog>
  <dialog id="stationDialog" aria-labelledby="stationTitle">
   <form method="dialog"><button aria-label="Close site records">×</button></form>
   <div class="cap">Terrain & station records</div><h2 id="stationTitle"></h2>
@@ -89,6 +92,13 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
  box.innerHTML=shell();
  const saved={};
  let s,c,playing,undo,view;
+ const survey=depthPanel(readRecords,cell=>action('set',{caseCity:'hk',cell}));
+ function openSurvey(){
+  pause();view.stop();
+  if($('caseTrial').open)$('caseTrial').close();
+  survey.open(s.cell+1);
+ }
+ $('caseSurvey').onclick=$('surveyEntry').onclick=openSurvey;
  const station=stationPanel(minute=>{pause();s.minute=minute;showTime()},pause);
  $('forcing').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>edit(i?{useGauges:false,burst:false}:{useGauges:true}));
  function pause(){
@@ -227,9 +237,9 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
    <p>${selected.reason}</p>
    <div class="studyStats"><button id="studyFill">${fill}</button><button id="studyPeak">${peak}</button></div>
    <p>${p.useGauges?'Same hourly totals, different timing. Front-loaded places 75% of each hour’s rain in its first 30 minutes. Neither profile measures street rainfall.':'The idealized storm uses a single pulse. Choose Gauge inputs to test timing.'}</p>
-   <small>${p.area} ha · ${p.diversion}% diverted · ${p.drain} mm/h inlet · no release for two hours. All street depths are hypothetical.</small>
+   <small>${p.area} ha · ${p.diversion}% diverted · ${p.drain} mm/h inlet · no release for two hours. Depths in this table are modeled.</small>
    <div class="studyActions"><button id="caseApply">${p.storage?'Remove tank':'Add tank'}</button><button id="caseTiming">${p.burst?'Try even rain':'Try front-loaded rain'}</button><button id="caseExplain">Ask about this test ↗</button></div>
-   <div class="studyExport"><button id="caseShare">Copy experiment link</button><button id="caseSave">Download report</button></div>
+   <div class="studyExport"><button id="studySurvey">Depth survey</button><button id="caseShare">Copy experiment link</button><button id="caseSave">Download report</button></div>
    <output id="studyStatus" role="status">Links include settings only. Reports include the extracts you have read.</output>`;
   const jump=minute=>{if(minute>=0){apply({...capture(),minute,params:{...p,storage:true}});f.close()}};
   $('studyFill').disabled=selected.fill<0;$('studyFill').onclick=()=>jump(selected.fill);
@@ -241,6 +251,7 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
   $('caseExplain').onclick=()=>{
    f.close();draft('At '+now.place+', Hong Kong, cell '+now.cell+' at '+now.time+', compare storage on and off. Read this simulation, then ask the relevant archives about Wong Tai Sin on 7–8 Sep 2023. Which assumptions limit this comparison? Do not change the scene.');
   };
+  $('studySurvey').onclick=openSurvey;
   $('caseShare').onclick=async()=>{
    const url=new URL(location.href);url.search='';url.hash=experimentLink(now);
    const out=$('studyStatus');
@@ -263,6 +274,7 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
  }
  function show(city){
   pause();undo=null;
+  survey.dismiss();
   if($('stationDialog').open)$('stationDialog').close();
   if($('caseTrial').open)$('caseTrial').close();
   box.classList.remove('fileOpen');
@@ -334,5 +346,9 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
   $('caseMap').setAttribute('aria-label','Illustrative 2D street map and layer indicators');
   for(const name of ['casePan','caseMotion'])$(name).hidden=true;
  }
- return {show,pause(){pause();view.stop()},action,get choice(){return Number(s.params.storage)},snapshot:()=>({...snapshot(),walker:{x:s.walker.x,y:s.walker.y},layers:[...s.flags],spacing:s.spread,rendering:view.flat?'2D':'3D'})};
+ return {show,refreshSurvey(){
+  const record=readRecords().street;
+  $('surveyEntry').textContent=record?'Explore survey maxima ↗':'Flood depth survey ↗';
+  survey.refresh();
+ },pause(){pause();view.stop()},action,get choice(){return Number(s.params.storage)},snapshot:()=>({...snapshot(),walker:{x:s.walker.x,y:s.walker.y},layers:[...s.flags],spacing:s.spread,rendering:view.flat?'2D':'3D'})};
 }

@@ -89,7 +89,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   if(ready.every(Boolean)){console.log('五站已在本机运行。打开 '+reader+'/');process.exit(0)}
   console.error('本机端口 '+error.port+' 正在使用，未启动新的五站服务。');process.exit(1);
  }
- console.log('One Drop  ·  三城五站调查\n\n在浏览器打开  '+reader+'/\n');
+ console.log('One Drop  ·  双城五站调查\n\n在浏览器打开  '+reader+'/\n');
  for(const [key,origin] of Object.entries(sites))console.log(key.padEnd(12),origin+'/');
  console.log('\nAsk AI → Run 可本地试算。自由问答需自备模型。Network → Connect all 可直接比较档案。按 Ctrl+C 停止全部五站。');
  for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>instance.close());

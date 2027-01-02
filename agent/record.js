@@ -8,9 +8,11 @@ const slot=t=>t.split(':').reduce((a,n)=>60*a+Number(n),0);
 export function readRecord(record,args={}){
  if(Object.hasOwn(args,'caseId')){
   const c=args.caseId;
-  return Object.keys(args).length===1&&['hk'].includes(c)&&record.cases?.[c]
-   ?{ok:true,caseId:c,archive:record.name,...record.cases[c]}
-   :{ok:false,reason:'No matching city record. Request only caseId.'};
+  if(Object.keys(args).length!==1||c!=='hk'||!record.cases?.[c])
+   return {ok:false,reason:'No matching city record. Request only caseId.'};
+  // Keep the compact coordinate table in the verified UI receipt only.
+  const {maxima,...description}=record.cases[c];
+  return {ok:true,caseId:c,archive:record.name,...description};
  }
  const {time}=args;
  if(Object.keys(args).some(k=>k!=='time'&&k!=='compare')||('compare' in args&&typeof args.compare!=='boolean')||(time!==undefined&&(typeof time!=='string'||!/^\d{2}:[0-5]\d$/.test(time)||time<'08:30'||time>'13:30')))

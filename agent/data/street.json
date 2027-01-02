@@ -9,10 +9,11 @@
   "color": "#126860",
   "cases": {
     "hk": {
-      "source": "HKO · flood photograph",
-      "url": "https://www.hko.gov.hk/en/publica/tc/tc2023/figure346.html",
-      "text": "A photograph published by the Observatory documents flooding in Wong Tai Sin during the 7–8 September 2023 storm.",
-      "limit": "It gives no measured depth or time series at the selected street cell."
+      "source": "Long & Duan · Zenodo v2 · CC BY 4.0",
+      "url": "https://zenodo.org/records/15226732",
+      "text": "In the Wong Tai Sin map area, 25 surveyed flood maxima at 22 published coordinates range from 12 to 212 cm (median 68 cm) for 7–8 Sep 2023.",
+      "limit": "Flood marks and interviews, surveyed on 9 Sep. No peak times or minute readings. A nearby maximum cannot establish depth at a model cell.",
+      "maxima": "[[6,341,-20,79],[7,341,25,88],[8,341,-175,45],[9,238,13,82],[10,238,2,84],[11,238,47,85],[12,238,36,86],[13,238,91,12],[14,135,47,67],[15,135,25,68],[16,32,2,68],[17,135,-9,74],[18,135,47,52],[19,32,13,42],[20,32,13,75],[21,32,25,21],[22,-71,47,192],[23,32,25,26],[24,32,47,212],[25,-71,25,25],[26,-174,2,21],[27,-483,91,18],[28,-586,91,21],[29,-586,113,21],[62,32,-42,105]]"
     }
   },
   "payload": {
