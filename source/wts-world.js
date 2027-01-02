@@ -1,11 +1,11 @@
 import * as T from 'three';
+import {buildWalkingDistrict} from './wts-walk.mjs';
 import {batch} from './model.js';
 import {rng,sticker} from './forms.js';
-import {roads,lots,ground,transects,closest,halfWidth,capacity,walkingDistrict} from './wts.mjs';
 
 export const west=-600,north=550;
 const cream='#fff4d6',jade='#185a5a';const park=[-310,-420];
-function landTexture(){
+function landTexture(roads){
  const canvas=document.createElement('canvas');
  canvas.width=3072;canvas.height=2816;
  const c=canvas.getContext('2d');
@@ -38,15 +38,15 @@ function landTexture(){
  }
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex;
 }
-function land(){
+function land({ground,roads}){
  const mesh=new T.PlaneGeometry(1200,1100,240,220);
  const {position:p}=mesh.attributes;
  for(let i=0;i<p.count;i++)p.setZ(i,ground(p.getX(i),p.getY(i)));
  mesh.computeVertexNormals();
- const m=new T.Mesh(mesh,new T.MeshLambertMaterial({map:landTexture()}));
+ const m=new T.Mesh(mesh,new T.MeshLambertMaterial({map:landTexture(roads)}));
  m.receiveShadow=true;return m;
 }
-function skyline(root,focus){
+function skyline(root,focus,{lots,ground}){
  const walls=batch(),roof=batch(),random=rng(2023);
  const colors=['#eac696','#dce2cf','#afbfc1','#dfb3a3','#b4cbc3','#e4cfbb','#d7d2ab'];
  for(const [base,top,podium,rings] of lots){
@@ -84,7 +84,7 @@ function skyline(root,focus){
  }
  make(walls,true);make(roof,false);
 }
-export function mapWTS(c,s,f){
+export function mapWTS(c,s,f,{lots,roads,transects}){
  const width=c.canvas.width,height=c.canvas.height;
  c.save();c.setTransform(width/1200,0,0,-height/1100,width/2,height/2);
  c.fillStyle='#dbd7b9';c.fillRect(-600,-550,1200,1100);
@@ -108,11 +108,12 @@ export function mapWTS(c,s,f){
  }
  c.beginPath();c.arc(s.walker.x,s.walker.y,16*scale,0,7);c.fillStyle='#ca501c';c.fill();c.lineWidth=6*scale;c.strokeStyle='#fff';c.stroke();c.restore();
 }
-export function wongTaiSin(root,gl){
- const map=walkingDistrict();
+export function wongTaiSin(root,gl,district){
+ const {ground,transects,closest,halfWidth,capacity}=district;
+ const map=buildWalkingDistrict(district.lots);
  if(!gl)return {map};
  const actorFocus={value:new T.Vector4()};
- root.add(land());skyline(root,actorFocus);
+ root.add(land(district));skyline(root,actorFocus,district);
  const b=batch(),random=rng(4176);
  function tree(x,y){
   const z=ground(x,y),r=1.6+random()*1.5;

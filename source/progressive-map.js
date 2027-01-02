@@ -4,8 +4,6 @@ import {planMap} from './plan-map.js';
 import {anchor,band,retarget,sceneMode} from './travel.mjs';
 import M from './mesh.json';
 import D from './district.json';
-import {transects,roads,lots} from './wts.mjs';
-import {configs} from './basin.mjs';
 
 const root=document.documentElement;
 let renderers,loading,retries=0;
@@ -116,10 +114,11 @@ export function start(options){
  return adapter;
 }
 
-export function caseView(box,changed){
+export function caseView(box,changed,district,config){
+ const {transects,roads,lots}=district;
  let active,state;
  const buildings=lots.flatMap(l=>l[3]),lines=roads.map(r=>r[2]);
- const plan=map('caseMap',()=>state&&({roads:lines,buildings,nodes:transects,sites:configs.hk.sites,
+ const plan=map('caseMap',()=>state&&({roads:lines,buildings,nodes:transects,sites:config.sites,
   selected:state.cell,depths:state.frames[state.minute].depth}),i=>{adapter.focus(i);changed('cell')});
  const adapter={
   get pending(){return !active},
@@ -135,7 +134,7 @@ export function caseView(box,changed){
   pan(){return active?.pan()??false}
  };
  hydrate(plan,({caseView})=>{
-  const viewer=caseView(box,changed);
+  const viewer=caseView(box,changed,district,config);
   if(viewer.flat){
    document.getElementById('caseMap').setAttribute('aria-label','Illustrative 2D street map and layer indicators');
    for(const id of ['casePan','caseMotion'])document.getElementById(id).hidden=true;

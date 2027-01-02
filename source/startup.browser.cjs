@@ -73,7 +73,11 @@ async function measure(p,kind,trial){
   const sample=await p.evaluate(()=>{
    const nav=performance.getEntriesByType('navigation')[0];
    const items=[nav,...performance.getEntriesByType('resource')].filter(r=>r.name.startsWith(location.origin));
-   return {...marks,ttfbMs:Math.round(nav.responseStart),dclMs:Math.round(nav.domContentLoadedEventEnd),
+   return {...marks,dnsMs:Math.round(nav.domainLookupEnd-nav.domainLookupStart),
+    connectMs:Math.round(nav.connectEnd-nav.connectStart),
+    tlsMs:nav.secureConnectionStart?Math.round(nav.connectEnd-nav.secureConnectionStart):0,
+    headersMs:Math.round(nav.responseStart-nav.requestStart),htmlMs:Math.round(nav.responseEnd-nav.responseStart),
+    ttfbMs:Math.round(nav.responseStart),dclMs:Math.round(nav.domContentLoadedEventEnd),
     fcpMs:Math.round(performance.getEntriesByName('first-contentful-paint')[0].startTime),
     readyMs:Math.max(marks.sceneMs,marks.chatMs),allMs:Math.max(marks.graphicsMs,marks.chatMs),
     rendering:document.documentElement.dataset.graphics,
@@ -144,6 +148,7 @@ async function checkStartup(browser,mode){
    for(const path of ['/site-actions.js','/agent-manifest.json','/investigation.network.json','/links.json']){
     assert.equal(requested.filter(url=>url===path).length,1,path);
    }
+   assert(!requested.includes(markup.match(/data-hk="([^"]+)"/)[1]),'New York fetched Hong Kong');
    const scripts=requested.filter(url=>url.endsWith('.js'));
    assert.equal(new Set(scripts).size,scripts.length);
    assert.equal(scripts.length,5);
@@ -248,11 +253,93 @@ async function checkProgressive(browser,city,fail,contextError=false){
  }finally{gate.resolve();await context.close()}
 }
 
+// Exercise a late city load, an interrupted replay and a cache-busted retry.
+// No archive or model access is needed for the numerical experiment.
+async function checkCity(browser,mode){
+ const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+ const p=await setup(context),gate=Promise.withResolvers(),errors=[],calls=[];
+ const markup=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const hk=markup.match(/data-hk="([^"]+)"/)[1];
+ const hash='#wts=1.4.52.5.1581.70.15.0.50.60.1.1.0';
+ const open=mode==='switch'?'':mode==='invalid'?'#wts=1.bad':mode==='range'?hash.replace('1.4.', '1.113.'):hash;
+ const current=()=>p.evaluate(()=>window.atlas.snapshot());
+ p.setDefaultTimeout(15000);
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('request',r=>{
+  const url=new URL(r.url());
+  if(r.method()!=='GET'||url.origin!==lab)errors.push(r.method());
+  if(url.pathname===hk)calls.push(url.search);
+ });
+ try{
+  await p.route(url=>url.pathname===hk,async route=>{
+   await gate.promise;
+   if(mode==='retry'&&!new URL(route.request().url()).search)return route.fulfill({status:503,body:''});
+   return route.fallback();
+  });
+  await p.goto(lab+'/'+open,{waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>window.atlas&&window.dropScene?.read()?.cell);
+  assert.equal((await current()).city,'ny');
+  if(mode==='invalid'){
+   await p.waitForSelector('.replayError');
+   assert.deepEqual(calls,[]);
+   assert.deepEqual(errors,[]);
+   assert.equal(await p.inputValue('#city'),'ny');
+   console.log('PASS malformed link, no district request');
+   return;
+  }
+  if(!open){
+   await p.waitForFunction(()=>document.documentElement.dataset.graphics==='ready');
+   assert.deepEqual(calls,[]);
+   await p.selectOption('#city','hk');
+  }
+  await p.waitForSelector('#cityLoad');
+  assert.equal(await p.getAttribute('#city','aria-busy'),'true');
+  await p.evaluate(()=>window.dropScene.set({cell:82,drain:55}));
+  if(mode==='switch'||mode==='cancel'){
+   await p.click('#cityLoad button:last-child');
+   assert.equal(await p.inputValue('#city'),'ny');
+   if(mode==='switch')await p.selectOption('#city','hk');
+  }
+  const done=mode==='cancel'?p.waitForEvent('requestfinished',r=>new URL(r.url()).pathname===hk):null;
+  gate.resolve();
+  if(done)await done;
+  if(mode==='retry'){
+   await p.getByRole('button',{name:'Retry',exact:true}).click();
+  }
+  await p.waitForSelector('#cityLoad',{state:'hidden'});
+  if(mode==='range'||mode==='cancel'){
+   if(mode==='range')await p.waitForSelector('.replayError');
+   // Let a completed, previously cancelled import settle without re-entering.
+   await p.evaluate(url=>import(url),hk);
+   assert.equal((await current()).city,'ny');
+   assert.equal(await p.inputValue('#city'),'ny');
+  }else{
+   await p.waitForFunction(()=>window.atlas.snapshot().rendering==='3D');
+   const state=await current();
+   assert.equal(state.city,'hk');
+   if(open){
+    assert.equal(state.cell,4);assert.equal(state.minute,52);
+    assert.match(await p.innerText('#casePath'),/Shared experiment/);
+   }
+   await p.selectOption('#caseStreet','5');
+   await p.selectOption('#city','ny');
+   await p.selectOption('#city','hk');
+   assert.equal((await current()).cell,39);
+   await p.selectOption('#city','ny');
+  }
+  assert.equal(await p.evaluate(()=>window.dropScene.read().cell),82);
+  assert.deepEqual(calls,mode==='retry'?['','?retry=1']:['']);
+  assert.deepEqual(errors,[]);
+  console.log('PASS city',mode,calls.length);
+ }finally{gate.resolve();await context.close()}
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--disable-background-networking','--renderer-process-limit=2']});
  const samples=[];
  try{
   if(resilience){
+   for(const mode of ['switch','cancel','retry','invalid','range','replay'])await checkCity(browser,mode);
    await checkProgressive(browser,'ny',false);
    await checkProgressive(browser,'hk',true);
    await checkProgressive(browser,'hk',false,true);

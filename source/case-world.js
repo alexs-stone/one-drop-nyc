@@ -1,7 +1,6 @@
 import * as T from 'three';
 import {batch} from './model.js';
 import {part,brick,rng} from './forms.js';
-import {capacity} from './wts.mjs';
 const cream='#fff2cf',iron='#304851',jade='#21766e',gold='#f4ad45',red='#bd4d39';
 const material=()=>new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
 function tree(b,x,y,k){
@@ -12,7 +11,7 @@ function tree(b,x,y,k){
  }
 }
 // Each stratum has its own meshes so the cut can open without rescaling water.
-export function transect(root){
+export function transect(root,capacity){
  const strata=Array.from({length:4},()=>part(root));
  const [air,road,machine,bed]=strata;
  const soil=batch(),surface=batch(),system=batch(),rand=rng(55);

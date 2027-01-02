@@ -1,10 +1,9 @@
-import {profileLabel,stationName,locations,capacity,transects} from './wts.mjs';
+import {profileLabel,stationName,locations,capacity,transects,viewData} from './wts.mjs';
 import {stationPanel} from './site-records.js';
 import {configs,reference,simulate,settings,localTime} from './basin.mjs';
 import {anchor,band,stops} from './travel.mjs';
 import {experimentLink,hkt,trial,reportText} from './wts-study.mjs';
 import {depthPanel} from './depth-panel.js';
-import {caseView} from './case-view.js';
 
 const $=id=>document.getElementById(id);
 const cm=v=>(v*100).toFixed(1)+' cm';
@@ -88,7 +87,7 @@ function state(city){
  return {city,withTank:simulate(city,{storage:true}),cell:c.sites[0],minute:c.focus,frames:base,base,params:reference(city),flags:[true,true,true,true],spread:3.2,
   yaw:.12,tilt:0,cutYaw:0,z:5,goal:5,pan:{x:0,y:0},motion:!matchMedia('(prefers-reduced-motion: reduce)').matches};
 }
-export function caseLab(box,cities,draft,onChoice,readRecords){
+export function caseLab(box,cities,draft,onChoice,readRecords,caseView){
  box.innerHTML=shell();
  const saved={};
  let s,c,playing,undo,view;
@@ -342,7 +341,7 @@ export function caseLab(box,cities,draft,onChoice,readRecords){
  $('rainTiming').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>edit({burst:!!i}));
  buttons('caseViews',['District','Block','Street','Walk','Cutaway','Layers'],i=>seek(views[i]));
  $('caseViews').querySelectorAll('button').forEach((b,i)=>b.dataset.view=views[i]);
- view=caseView(box,update);
+ view=caseView(box,update,viewData,configs.hk);
  if(view.flat){
   $('caseMap').setAttribute('aria-label','Illustrative 2D street map and layer indicators');
   for(const name of ['casePan','caseMotion'])$(name).hidden=true;

@@ -57,7 +57,10 @@ async function slowManualAndTrial(browser){
  });
  try{
   await p.goto(lab+'/?trial=1');const meter=p.locator('#frameTrial');await meter.waitFor();
-  await meter.click();await p.selectOption('#city','hk');assert(!await meter.isVisible());
+  await meter.click();await p.selectOption('#city','hk');
+  // The active trial only stops once the requested district actually opens.
+  await p.waitForFunction(()=>window.atlas.city==='hk');
+  assert(!await meter.isVisible());
   await p.selectOption('#city','ny');assert.match(await meter.innerText(),/Interrupted/);
   await meter.click();await p.keyboard.down('d');
   await p.waitForFunction(()=>document.getElementById('frameTrial').innerText.includes('frames'),null,{timeout:16000});
@@ -96,7 +99,10 @@ async function switchCases(browser){
   if(url.pathname==='/cases.json'&&failures.delete(id))return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}});
   return published?route.continue():staticFile(route,id,url);
  });
- const city=c=>p.selectOption('#city',c),click=x=>p.click('#'+x);
+ const city=async c=>{
+  await p.selectOption('#city',c);
+  await p.waitForFunction(expected=>window.atlas.city===expected,c);
+ },click=x=>p.click('#'+x);
  const input=p.locator('#ns-input'),rain=p.locator('[data-archive=rain]'),drain=p.locator('[data-archive=drain]');
  try{
   await p.goto(lab+'/');await input.waitFor({state:'attached'});assert.equal(await p.locator('#frameTrial').count(),0);

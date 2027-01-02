@@ -69,7 +69,11 @@ function bulletin(id){
  const [time,value]=payload.points.reduce((a,b)=>a[1]>=b[1]?a:b);
  return '20 Sep 2024 | '+(id==='street'?'Beach 84th':'Inwood')+' | '+time+' EDT | '+value+(id==='street'?' cm':' m NAVD88');
 }
-function headers(home,network,frameHash,preview,city){
+function headers(home,network,frameHash,preview,city,index){
+ // Let browsers discover the active map and chat while the HTML is in flight.
+ // Keep graphics low priority and district downloads conditional in the HTML.
+ const hints=home?[...index.matchAll(/<link rel="modulepreload" href="(\/assets\/[\w-]+\.js)"( fetchpriority="high")?>/g)]
+  .map(([,url,high])=>'<'+url+'>; rel=modulepreload'+(high?'; fetchpriority=high':'')).join(', '):'';
  const exposed=['X-One-Drop-Case',...(preview?['X-One-Drop-Sample']:[])];
  const cityHeaders=city?'\n  Access-Control-Expose-Headers: '+exposed.join(', ')+
   '\n  X-One-Drop-Case: '+city+(preview?'\n  X-One-Drop-Sample: '+preview:''):'';
@@ -82,7 +86,8 @@ function headers(home,network,frameHash,preview,city){
   '/runtime/sandbox-worker.js\n  Content-Security-Policy: default-src \'none\'; script-src blob:; connect-src \'none\'; worker-src \'none\''];
  if(home)rules.push('/open/v1/*\n  Access-Control-Allow-Origin: *\n  Cache-Control: no-cache');
  const root="frame-ancestors 'none'; base-uri 'none'; object-src 'none'; frame-src "+(home?Object.values(sites).join(' '):"'none'");
- for(const p of ['/','/index','/index.html',...(home?['/Field-Atlas','/Field-Atlas.html','/trial','/trial.html']:[])])rules.push(p+'\n  Content-Security-Policy: '+root);
+ for(const p of ['/','/index','/index.html',...(home?['/Field-Atlas','/Field-Atlas.html','/trial','/trial.html']:[])])rules.push(p+'\n  Content-Security-Policy: '+root+
+  (hints&&['/','/index','/index.html'].includes(p)?'\n  Link: '+hints:''));
  if(!home)for(const p of ['/embed','/embed.html'])rules.push(p+"\n  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors "+reader+"; base-uri 'none'; form-action 'none'");
  const scripts=home?"'self'":"'self' 'sha256-"+frameHash+"'";
  for(const p of ['/bridge/action-bridge','/bridge/action-bridge.html']){
@@ -202,7 +207,7 @@ for(const [id,origin] of Object.entries(origins)){
  }
  write('index.html',index);
  write('404.html','<!doctype html><title>Not found</title><a href="/">One Drop</a>');
- write('_headers',headers(home,network,home?null:packArchive(out,write),bulletin(id),home?null:cityFile(out)));
+ write('_headers',headers(home,network,home?null:packArchive(out,write),bulletin(id),home?null:cityFile(out),index));
  if(home&&manifest.llm_router.publisher_funded)write('_routes.json',JSON.stringify({version:1,include:['/v1/chat/completions'],exclude:[]}));
  for(const name of readdirSync(out,{recursive:true,withFileTypes:true})){
   if(name.isSymbolicLink())throw Error('Symlink in release tree');

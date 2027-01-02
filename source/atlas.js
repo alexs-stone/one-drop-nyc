@@ -1,13 +1,12 @@
-import {nearby} from './wts-survey.mjs';
-import {parseExperiment} from './wts-study.mjs';
-import {caseLab} from './case-lab.js';
-import cases from './cases.json';
+import {caseView} from './case-view.js';
+import {onDemandCity} from './city-load.js';
 import {mountPeer} from './peer.mjs';
 const $=id=>document.getElementById(id);
 const cities={
  hk:{title:'Would storage change the flood?',date:'Wong Tai Sin · 7–8 Sep 2023 · HKT',label:'Hong Kong',choices:['No tank','With tank'],metric:'158.1 mm',unit:'One hour · Observatory HQ, 4.9 km away',intro:'Lung Cheung Road flooded near the station. Test the later Morse Park proposal against the same storm. The dashed curve shows no tank. Teal shows storage.',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask all four archives about Wong Tai Sin. What do the surveyed flood maxima, rainfall, drainage works and storage design establish? Compare the current cell with and without the later Morse Park tank at the same minute. Separate the measurements from the hypothetical result.'},
 };
 export function mountAtlas(pause,getScenario){
+ let cases={},nearby,caseLab;
  let city='ny',cityGen=0,lab,modelResult;
  const records=new Map(),active=new Map(),errors=new Map(),box=$('atlas');
  const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
@@ -65,23 +64,40 @@ export function mountAtlas(pause,getScenario){
   $('caseCount').textContent=n+'/'+keys.length+' · '+(window.localStations?'Archive reads':'Saved extracts');
   $('caseFinding').textContent=n<keys.length?'':'Survey maxima have no peak time. Rain came from a distant gauge. The drainage upgrades and tank came later. The model depends on assumed catchment, diversion and inlet capacity.';
  }
- function switchCity(){
-  if(!['ny','hk'].includes($('city').value)){$('city').value=city;return}
-  if(city===$('city').value)return;
+ function activate(next){
+  $('city').value=next;
+  if(city===next)return;
   pause();if(!$('investigator')?.hidden)$('closeAsk')?.click();
   for(const k of [...active.keys()])clear(k);
-  city=$('city').value;cityGen+=1;modelResult=null;
+  city=next;cityGen+=1;modelResult=null;
   document.body.classList.toggle('away',city!=='ny');box.hidden=city==='ny';
   window.pendingDraft=null;
   if(!box.hidden)lab??=caseLab(box,cities,draft,renderRecords,()=>Object.fromEntries(
-   Object.entries(cases.hk).filter(([k])=>records.get(k)==='hk')));
+   Object.entries(cases.hk).filter(([k])=>records.get(k)==='hk')),caseView);
   lab?.show(city);
   if(!box.hidden)renderRecords()
   window.dispatchEvent(new CustomEvent('drop:city',{detail:{city,gen:cityGen}}));
   window.dispatchEvent(new Event('resize'));window.scrollTo(0,0);$('city').focus({preventScroll:true});
  }
- $('city').onchange=switchCity;
- $('brand').addEventListener('click',e=>{if(city!=='ny'){e.stopImmediatePropagation();$('city').value='ny';switchCity()}},true);
+ const loader=onDemandCity($('city'),(module,replay)=>{
+  ({cases,nearby,caseLab}=module);
+  activate('hk');
+  if(replay){
+   lab.action('set',replay);
+   $('casePath').textContent='Shared experiment · model only';
+  }
+ },()=>{
+  const note=document.createElement('button');note.className='replayError';
+  note.textContent='This experiment link is invalid. Dismiss';note.onclick=()=>note.remove();
+  document.body.append(note);
+ });
+ $('city').onchange=()=>{
+  if($('city').value==='hk'){loader.request();return}
+  loader.close();activate('ny');
+ };
+ $('brand').addEventListener('click',e=>{
+  if(city!=='ny'||loader.pending){e.stopImmediatePropagation();loader.close();activate('ny')}
+ },true);
  $('here').hidden=!window.localStations;
  const field=document.createElement('dialog');field.id='field';field.setAttribute('aria-labelledby','fieldTitle');document.body.append(field);
  $('here').onclick=()=>{
@@ -134,15 +150,5 @@ export function mountAtlas(pause,getScenario){
  mountPeer(getScenario);
  // Only an explicitly opened, valid fragment restores this numerical scene.
  // Reading archives or starting a conversation always requires a new action.
- if(location.hash.startsWith('#wts=')){
-  const replay=parseExperiment(location.hash);
-  if(replay){
-   $('city').value='hk';switchCity();lab.action('set',replay);
-   $('casePath').textContent='Shared experiment · model only';
-  }else{
-   const note=document.createElement('button');note.className='replayError';
-   note.textContent='This experiment link is invalid. Dismiss';note.onclick=()=>note.remove();
-   document.body.append(note);
-  }
- }
+ if(location.hash.startsWith('#wts='))loader.request(location.hash);
 }

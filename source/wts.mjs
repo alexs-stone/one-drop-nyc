@@ -1,4 +1,4 @@
-import {cityMap} from './city.mjs';
+import {buildWalkingDistrict} from './wts-walk.mjs';
 // HK 1980 Grid in metres, relative to E838000 N822500. Elevation uses HKPD.
 import data from './wts.json' with {type:'json'};
 export const {roads,lots}=data;
@@ -111,8 +111,5 @@ export function closest(x,y){
 }
 export const siteCoordinates=transects.filter(c=>anchors.includes(c.id)).map(c=>[c.x+838000,Math.round(c.y+822500)]);
 export const capacity=47000;
-export function walkingDistrict(){
- const bounds=[-600,-550,600,550],edge=[[-600,-550],[600,-550],[600,550],[-600,550]];
- return cityMap({bounds,land:[[[edge]]],roads:[],water:[],paths:[],kerb:[],trees:[],
-  lots:lots.map(([, , ,polygon])=>({geo:[polygon]}))},[],1);
-}
+export const viewData={roads,lots,ground,transects,closest,halfWidth,capacity};
+export function walkingDistrict(){return buildWalkingDistrict(lots)}

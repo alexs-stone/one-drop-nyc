@@ -2,6 +2,7 @@ import {surveyReport} from './wts-survey.mjs';
 import {settings,reference,simulate,localTime} from './basin.mjs';
 import {transects,stationName,capacity,profileLabel} from './wts.mjs';
 import {stops} from './travel.mjs';
+import {experimentFormat} from './experiment-format.mjs';
 
 // Keep links small and strictly numerical. A replay cannot carry permission,
 // an agent instruction, a user question, evidence or an arbitrary file URL.
@@ -10,7 +11,7 @@ export function experimentLink({settings:p,cell,minute,view}){
  return '#wts='+[1,cell,minute,stops.indexOf(view),...fields.map(k=>Math.round(Number(p[k])*(k==='rain'?10:1)))].join('.');
 }
 export function parseExperiment(hash){
- if(typeof hash!=='string'||hash.length>90||!/^#wts=1(?:\.(?:0|[1-9]\d{0,3})){12}$/.test(hash))return null;
+ if(typeof hash!=='string'||!experimentFormat.test(hash))return null;
  const [version,cell,minute,view,...numbers]=hash.slice(5).split('.').map(Number);
  if((numbers[8]&&!numbers[7])||version!==1||cell<1||cell>transects.length||minute>120||!stops[view]||numbers.slice(6).some(x=>x>1))return null;
  const patch=Object.fromEntries(fields.map((k,i)=>[k,i>=6?!!numbers[i]:i===0?numbers[i]/10:numbers[i]]));

@@ -1,3 +1,4 @@
+import {experimentFormat} from '../source/experiment-format.mjs';
 import {webScene} from './web-scene.mjs';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -88,14 +89,21 @@ export async function startup(index,out){
  if(faces.length!==5)throw Error('Expected five local font faces');
  const fonts=asset(faces.join('\n'),'css');
  const chat=asset(await client(out));
- const {entry,initial,graphics}=await webScene(out);
+ const {entry,initial,graphics,hk}=await webScene(out,asset);
  index=index.replace(/(<script>window\.PLATES=\[.*?\];)\s*([\s\S]+?)<\/script>/,(_,prefix)=>
-  prefix+'</script><script id="sceneScript" type="module" fetchpriority="high" data-graphics="'+graphics+'" src="'+entry+'"></script>');
+  prefix+'</script><script id="sceneScript" type="module" fetchpriority="high" data-hk="'+hk+'" data-graphics="'+graphics+'" src="'+entry+'"></script>');
  if(!index.includes('id="sceneScript"')||!index.includes('<script type="module" src="/client.js"></script>'))throw Error('Missing startup script');
  const links=initial.map(url=>'<link rel="modulepreload" href="'+url+'" fetchpriority="high">').join('')+
   '<link rel="modulepreload" href="'+chat+'"><link rel="modulepreload" href="/site-actions.js">';
+ // Only an explicit experiment link needs the second city's data at startup.
+ const replay='<script>('+function preloadExperiment(url,format){
+  if(!format.test(location.hash))return;
+  const link=document.createElement('link');
+  link.rel='modulepreload';link.href=url;link.fetchPriority='high';
+  document.head.append(link);
+ }.toString()+')('+JSON.stringify(hk)+','+experimentFormat+')</script>';
  const style='<link rel="stylesheet" href="'+fonts+'" media="print" fetchpriority="low" onload="this.onload=null;this.media=\'all\'">';
- return index.replace('<meta charset="utf-8">',tag=>tag+links)
+ return index.replace('<meta charset="utf-8">',tag=>tag+links+replay)
   .replace('</head>',()=>'<link rel="modulepreload" href="'+graphics+'" fetchpriority="low">'+style+'<style>'+readFileSync('agent/map-startup.css','utf8')+'</style></head>')
   .replace('<section id="view">',tag=>tag+'<div id="loadingScene" role="status">Loading the street map…</div>')
   .replace('</head>','<style>#loadingScene{position:absolute;inset:48% 0 auto;text-align:center;color:var(--sea);z-index:5;font:16px Georgia,serif}#loadingScene button{text-decoration:underline}</style></head>')

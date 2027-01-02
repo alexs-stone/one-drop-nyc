@@ -991,3 +991,7 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
 }
 #probeProfile{display:block;max-width:24em;color:#326159;line-height:1.35;font-size:11px;margin-top:3px;white-space:normal}
 @media(max-width:550px){#probeProfile{font-size:10px;max-width:17em}}
+#cityLoad{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;max-width:calc(100% - 24px);width:max-content;background:#fffdf4;color:#173f40;box-shadow:0 5px 22px #102a2933;border-radius:15px;font:500 13px/1.35 Geist,system-ui,sans-serif}
+#cityLoad button{color:#006b70;min-height:36px;text-decoration:underline}
+#cityLoad button:last-child{color:#536962}
+@media(max-width:680px){#cityLoad{top:106px}}

@@ -1,12 +1,10 @@
 import {wongTaiSin,mapWTS} from './wts-world.js';
-import {transects,closest,ground as hkGround} from './wts.mjs';
 import * as T from 'three';
 import {batch} from './model.js';
 import {porchBlend} from './lab-view.js';
 import {cast} from './cast.js';
 import {part,rng} from './forms.js';
 import {transect} from './case-world.js';
-import {configs} from './basin.mjs';
 import {direction,walkerOnMap} from './city.mjs';
 import {bindView} from './controls.mjs';
 import {approach,band,interval,ramp,retarget,reveal} from './travel.mjs';
@@ -14,12 +12,12 @@ import {approach,band,interval,ramp,retarget,reveal} from './travel.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,t)=>a+(b-a)*t;
 const degrees=Math.PI/180;
-const config=configs.hk;
-function build(gl){
+function build(gl,district){
+ const {ground:hkGround,capacity}=district;
  const scene=new T.Scene(),town=part(scene),section=part(scene);
- const city=wongTaiSin(town,gl);
+ const city=wongTaiSin(town,gl,district);
  if(!gl)return {map:city.map};
- const cut=transect(section),actors=cast(town);
+ const cut=transect(section,capacity),actors=cast(town);
  const sun=new T.DirectionalLight('#fff3d6',2.12);
  sun.position.set(-590,-740,1600);sun.castShadow=true;
  Object.assign(sun.shadow.camera,{left:-850,right:850,top:850,bottom:-850,near:1,far:3400});
@@ -117,7 +115,8 @@ function build(gl){
  return {draw,groundAt,project,map:city.map};
 }
 
-export function caseView(el,changed){
+export function caseView(el,changed,district,config){
+ const {transects,closest}=district;
  const canvas=el.querySelector('#caseMap'),mini=el.querySelector('#caseLocator'),stick=el.querySelector('#caseStick');
  const pins=el.querySelector('#casePins');
  const ctx=canvas.getContext('webgl2',{alpha:true,antialias:true});
@@ -213,7 +212,7 @@ export function caseView(el,changed){
    });
    c.restore();return;
   }
-  mapWTS(c,s,f);c.restore();
+  mapWTS(c,s,f,district);c.restore();
  }
  function tick(now){
   job=0;if(!s||document.hidden)return;
@@ -275,7 +274,7 @@ export function caseView(el,changed){
    el.querySelector('#casePath').textContent='';
    el.querySelector('#caseNearest').textContent='';
    if(!s)return;
-   world??=build(gl);
+   world??=build(gl,district);
    pins.replaceChildren(...config.sites.map(id=>{
     const btn=document.createElement('button');
     btn.innerHTML='<span></span><b></b>';btn.onclick=()=>{focus(id);s.goal=3;changed('cell')};return btn;
