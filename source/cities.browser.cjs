@@ -86,21 +86,23 @@ const root=live?require('../deploy/prod-origins.json').lab:'http://127.0.0.1:497
  await p.click('#netClose');
  for(const w of [1400,390,320]){
   await p.setViewportSize({width:w,height:w===1400?930:820});
-  for(const city of ['ny','hk','york']){
+  for(const city of ['ny','hk']){
    await p.selectOption('#city',city);await p.waitForTimeout(200);
    if(city!=='ny'){
     await p.click('#choices button:last-child');
     await p.waitForFunction(()=>document.querySelector('#caseMap').width>300&&window.atlas.snapshot().kind.includes('simulation'));
     for(const k of await p.locator('#caseRecords button').all())await k.click();
-    await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('2/2'));
+    await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('4/4'));
     assert((await p.innerText('#caseFinding')).length>40);
     await shot(city+w);await p.locator('#caseRecords button').first().click();await p.locator('#caseRecords button').last().click();
     assert.equal(await p.innerText('#caseFinding'),'');
+    for(const k of await p.evaluate(()=>window.atlas.snapshot().read))await p.click('#caseRecords [data-archive="'+k+'"]');
+    assert.deepEqual(await p.evaluate(()=>window.atlas.snapshot().read),[]);
    }else await shot(city+w);
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
  }
  await p.selectOption('#city','ny');const back=await p.evaluate(()=>window.dropScene.read());assert.deepEqual(back.settings,before.settings);assert.equal(back.cell,before.cell);
- assert.deepEqual(errors,[]);console.log('PASS three cities, peer discovery, withdrawal, same-cell comparison and restoration',local.selectedChange)
+ assert.deepEqual(errors,[]);console.log('PASS two cities, peer discovery, withdrawal, same-cell comparison and restoration',local.selectedChange)
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

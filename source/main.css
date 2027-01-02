@@ -899,3 +899,31 @@ button#sample:hover,button#sample:focus-visible{background:#eee9dd}
 #caseNearest:not(:empty){display:block;font-size:11px;color:#755431}
 .wts #caseTitleCard{max-width:59%}
 @media(max-width:550px){.wts #caseTitleCard{padding:7px 9px}.wts #caseScale{font-size:9px}.wts #caseName{font-size:19px}.wts #casePins button:nth-child(3){margin-top:8px}}
+/* Wong Tai Sin. Keep the site selector clear of camera gestures. */
+#rainTiming{display:flex;gap:5px;margin:6px 0 8px}
+#rainTiming[hidden]{display:none}
+#rainTiming button{flex:1;border:1px solid var(--rule);min-height:28px;font-size:11px;padding:3px 4px}
+#rainTiming button[aria-pressed=true]{background:#d9ede5;color:#10494a;border-color:#87bdb3}
+#streetJump{position:relative;max-width:100%;pointer-events:auto;width:fit-content}
+#streetJump h2{padding-right:21px}
+#streetJump::after{content:'';position:absolute;right:4px;top:27%;width:7px;height:7px;border:solid #116d67;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+#streetJump:focus-within{outline:2px solid var(--sea);outline-offset:2px;border-radius:3px}
+#caseStreet{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;z-index:1}
+#caseTrial{width:min(495px,94%);max-height:91dvh;padding:23px;overscroll-behavior:contain}
+#caseTrial h2{font-size:32px;margin:6px 0}
+#caseTrial table{width:100%;font-size:13px;border-collapse:collapse;margin-top:14px;text-align:right;font-variant-numeric:tabular-nums}
+#caseTrial th,#caseTrial td{padding:8px 4px;border-bottom:1px solid var(--rule)}
+#caseTrial th:first-child,#caseTrial td:first-child{text-align:left}
+#caseTrial th,.studyWhen,#studyStatus,#caseTrial small{font-size:12px;color:#44645e}
+#caseTrial tr.selected{background:#d9ede5;color:#10494a;font-weight:600}
+#caseTrial p{font-size:14px;margin:12px 0}
+.studyStats,.studyActions,.studyExport{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#caseTrial button{padding:6px 10px;margin:0}
+#caseTrial .studyStats button{flex:1;border-radius:9px;background:#e7efe6;text-align:left;line-height:1.45;color:#184945}
+#caseTrial button:disabled{opacity:.75;cursor:default}
+#caseTrial #caseApply{background:#066969;color:white}
+.studyExport{border-top:1px solid var(--rule);padding-top:12px}
+#studyStatus{display:block;margin-top:9px}
+#studyStatus input{width:100%}
+.replayError{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);z-index:100;background:#10494a;color:white}
+@media(max-width:760px){#caseTrial{padding:15px}#caseTrial th,#caseTrial td{font-size:11px;padding:7px 3px}#streetJump h2{padding-right:16px}#streetJump::after{width:5px;height:5px;right:3px}#caseTrial h2{font-size:26px}}

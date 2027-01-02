@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observationAt,intervalTotal,measured,rainfall,downstream,surveys} from './observed.mjs';
+import {observationAt,intervalTotal,measured,rainfall,surveys} from './observed.mjs';
 import {simulate} from './basin.mjs';
 
 test('sample time or no observation, never an interpolated measurement',()=>{
@@ -30,26 +30,14 @@ test('Hong Kong input integrates two nested windows and leaves edited totals ind
  assert(Math.abs(later[120].accumulation-158.1)<1e-7);
  for(const f of run)assert(Math.abs(f.depth.reduce((s,v)=>s+70*v,0)+f.drained-f.rainIn)<1e-7);
 });
-test('York gauge forcing is one-way and later Foss values remain independent for validation',()=>{
- const run=simulate('york'),raised=simulate('york',{ouse:60});
- const ideal=simulate('york',{useGauges:false});
- assert.equal(ideal[0].foss,8.7);assert.equal(ideal[0].ouse,8.8);
- assert.equal(run[0].foss,8.859);assert.equal(run[0].ouse,8.897);
- assert.equal(measured('york',60).fossMAOD,9.257);
- assert.notEqual(run[60].foss,9.257);
- assert.equal(measured('york',61).ouseMAOD,null);
- for(const [t,v] of surveys.york.ouse.values){
-  assert.equal(downstream(t),v);assert.equal(run[t].ouse,v);
-  assert(Math.abs(raised[t].ouse-v-.6)<1e-8);
- }
- assert.equal(downstream(5),8.897+(8.914-8.897)/3);
- assert.throws(()=>downstream(121));assert.throws(()=>simulate('hk',{useGauges:1}));
+test('unknown observation cities have no fallback',()=>{
+ assert.throws(()=>measured('unknown',60),RangeError);
 });
 test('terrain is local to the survey site and distinct from the illustrative streets',()=>{
- for(const site of [surveys.hk,surveys.york]){
+ for(const site of [surveys.hk]){
   assert.equal(site.grid.length,48);
   assert(site.grid.every(row=>row.length===64&&row.every(Number.isFinite)));
-  for(const {east,north} of site===surveys.hk?[{east:835989,north:818111}]:[site.foss,site.ouse]){
+  for(const {east,north} of [{east:835989,north:818111}]){
    assert(east>=site.west&&east<site.west+64*site.step);
    assert(north<=site.north&&north>site.north-48*site.step);
   }

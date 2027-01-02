@@ -9,10 +9,10 @@
   "color": "#9f4b30",
   "cases": {
     "hk": {
-      "source": "Drainage Services · Wong Tai Sin",
-      "url": "https://www.districtcouncils.gov.hk/wts/doc/2024_2027/tc/committee_meetings_doc/DFWC/26650/DFWC_M2_005.pdf",
-      "text": "Flooding on Lung Cheung Road affected access to Wong Tai Sin station. The low junction has limited drainage. A later project includes upstream diversion and about 47,000 m³ of storage in Morse Park.",
-      "limit": "The tank was not in service during the 2023 storm. Its effect here is hypothetical. A single blocked grate is unverified."
+      "source": "Legislative Council · drainage works",
+      "url": "https://www.legco.gov.hk/yr2024/english/panels/dev/papers/dev20240528cb1-656-4-e.pdf#page=16",
+      "text": "The proposal includes about 1.4 km of storm drains and drainage holes in the central divider of Lung Cheung Road.",
+      "limit": "The plans cannot establish an inlet blockage or the street’s discharge rate during the storm."
     }
   },
   "payload": {

@@ -5,23 +5,19 @@ export const bindCellReports=reports.bind;
 const units={rain:'Peak intensity in mm/h',tide:'Bay offset in cm',soak:'Rain absorbed in percent',drain:'Drain capacity in percent',shift:'Rain peak shift in minutes from 10:30, positive means later'};
 const props={
  time:{type:'string',description:'HH:MM in New York EDT, from 08:30 through 13:30.'},
- cell:{type:'integer',minimum:1,maximum:94,description:'Move to a numbered street cell (1–94). Omit site when specifying cell.'},
+ cell:{type:'integer',minimum:1,maximum:112,description:'Move to a numbered cell (New York 1–94, Hong Kong 1–112). Omit site when specifying cell.'},
  site:{type:'string',enum:stations},view:{type:'string',enum:views,description:'block for a neighborhood, life for people and animals, district for a map, street for depth, stack for four layers, slice for cutaway.'},
  gate:{type:'boolean',description:'Enable coastal inflow.'},reference:{type:'boolean',description:'When true reset all weather and drain controls to the experiment defaults before applying the other fields.'}
 };
 for(const [key,[minimum,maximum]] of Object.entries(limits))props[key]={type:'integer',minimum,maximum,description:units[key]+'. Multiples of 5 only.'};
 Object.assign(props,{
+ burst:{type:'boolean',description:'Hong Kong only. In gauge mode, assign 75% of each hourly total to its first half instead of 50%.'},
  storage:{type:'boolean',description:'Hong Kong only. Hypothetical Morse Park tank, capacity 47000 m³.'},
  area:{type:'integer',minimum:10,maximum:90,description:'HK assumed catchment area in ha, step 5.'},
  diversion:{type:'integer',minimum:0,maximum:100,description:'HK assumed diversion percent, step 5.'},
- useGauges:{type:'boolean',description:'HK and York only. Use recorded inputs or the idealized scenario. Depth remains simulated.'},
- caseCity:{type:'string',enum:['hk','york'],description:'Required for HK or York comparisons and edits. Omit for New York. Use cells 1–28.'},
- minute:{type:'integer',minimum:0,maximum:120,description:'Minutes from 23:00 HKT (Hong Kong) or 18:00 GMT (York).'},
- inflow:{type:'integer',minimum:0,maximum:90,description:'York Foss inflow in m³/s.'},
- pumps:{type:'integer',minimum:0,maximum:8,description:'York running pumps before stopping.'},
- ouse:{type:'integer',minimum:-50,maximum:100,description:'York Ouse offset in cm, steps of 5.'},
- stop:{type:'integer',minimum:15,maximum:90,description:'York stop minute, steps of 5.'},
- open:{type:'boolean',description:'York only. Open the barrier when pumping stops.'}
+ useGauges:{type:'boolean',description:'HK only. Use recorded inputs or the idealized scenario. Depth remains simulated.'},
+ caseCity:{type:'string',enum:['hk'],description:'Required for HK comparisons and edits. Omit for New York. Use cells 1–112.'},
+ minute:{type:'integer',minimum:0,maximum:120,description:'Minutes from 23:00 HKT (Hong Kong).'},
 });
 for(const [k,max,label] of [['rain',250,'one-hour rainfall in mm, step 0.1'],['drain',180,'inlet capacity in mm/h'],['soak',80,'percent absorbed'],['shift',60,'delay in minutes']]){
  const prop=props[k];

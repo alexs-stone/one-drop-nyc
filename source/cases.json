@@ -1,10 +1,28 @@
 {
- "hk": {
-  "rain":{"source":"Hong Kong Observatory","url":"https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm","text":"158.1 mm in one hour at Observatory headquarters, 23:00 to midnight HKT on 7 Sep 2023. From 23:00 to 01:00 the total was 201.0 mm. The second hour alone contributed 42.9 mm by subtraction.","limit":"HQ is about 4.9 km from the study junction. These totals are a proxy, not street rainfall or depth."},
-  "drain":{"source":"Drainage Services · Wong Tai Sin","url":"https://www.districtcouncils.gov.hk/wts/doc/2024_2027/tc/committee_meetings_doc/DFWC/26650/DFWC_M2_005.pdf","text":"Flooding on Lung Cheung Road affected access to Wong Tai Sin station. The low junction has limited drainage. A later project includes upstream diversion and about 47,000 m³ of storage in Morse Park.","limit":"The tank was not in service during the 2023 storm. Its effect here is hypothetical. A single blocked grate is unverified."}
- },
- "york": {
-  "bay":{"source":"Environment Agency · Appendix B","url":"https://assets.publishing.service.gov.uk/media/5a818ac6e5274a2e8ab548b1/Foss_Barrier_5_May_2016_FINAL.pdf","text":"At 18:00 GMT on 26 Dec 2015 the EA gauges read 8.897 m on the Ouse (L2404) and 8.859 m on the Foss (L2471) above Ordnance Datum. Appendix B lists 8.8 m and 8.7 m respectively. The two sources differ. All eight pumps were running.","limit":"These are river levels relative to a common datum. They do not measure depth inside a property."},
-  "street":{"source":"Environment Agency · §3.2.2.1","url":"https://www.gov.uk/government/publications/foss-barrier-investigation-report","text":"The decision came at 18:30 GMT. At 18:45 the pumps stopped and the barrier opened. The inquiry modelled a higher peak about 18 hours earlier had it stayed closed.","limit":"The open gate is recorded history. The closed-gate result is a model estimate, never observed. No operating advice."}
- }
+  "hk": {
+    "rain": {
+      "source": "Hong Kong Observatory",
+      "url": "https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm",
+      "text": "158.1 mm in one hour at Observatory headquarters, 23:00 to midnight HKT on 7 Sep 2023. From 23:00 to 01:00 the total was 201.0 mm. The second hour alone contributed 42.9 mm by subtraction.",
+      "limit": "HQ is about 4.9 km from the study junction. These totals are a proxy, not street rainfall or depth."
+    },
+    "drain": {
+      "source": "Legislative Council · drainage works",
+      "url": "https://www.legco.gov.hk/yr2024/english/panels/dev/papers/dev20240528cb1-656-4-e.pdf#page=16",
+      "text": "The proposal includes about 1.4 km of storm drains and drainage holes in the central divider of Lung Cheung Road.",
+      "limit": "The plans cannot establish an inlet blockage or the street’s discharge rate during the storm."
+    },
+    "street": {
+      "source": "HKO · flood photograph",
+      "url": "https://www.hko.gov.hk/en/publica/tc/tc2023/figure346.html",
+      "text": "A photograph published by the Observatory documents flooding in Wong Tai Sin during the 7–8 September 2023 storm.",
+      "limit": "It gives no measured depth or time series at the selected street cell."
+    },
+    "bay": {
+      "source": "Drainage Services · storage design",
+      "url": "https://www.dsd.gov.hk/EN/Our_Projects/All_Projects/4176CD.html",
+      "text": "The Morse Park design includes about 47,000 m³ of underground storage. Construction started on 6 August 2024, after the storm.",
+      "limit": "Capacity is a design value. The amount intercepted in a 2023 replay is hypothetical."
+    }
+  }
 }

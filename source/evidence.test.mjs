@@ -138,10 +138,10 @@ test('a simulated scenario cannot excuse a contradictory archive sentence',()=>{
  const text=ask('Compare my simulated cell with historical records.','My simulation starts at 0 cm. The observed street peak was 90 cm.');
  assert.match(text,/starts at 0 cm/);assert.doesNotMatch(text,/90 cm/);assert.match(text,/56\.01/);
 });
-test('Hong Kong and York use only their own current records, including model limitations',()=>{
+test('Hong Kong archives use only their own current records, including model limitations',()=>{
  for(const [city,sites,bad,pattern] of [
   ['hk',['rain','drain'],'JFK recorded 204.5 mm.',/158\.1 mm.*201\.0 mm/],
-  ['york',['bay','street'],'The barrier opened at 21:45.',/18:45.*modelled/]
+  ['hk',['bay','street'],'The tank opened at 21:45.',/47,000.*hypothetical/]
  ]){
   const records=new Map(sites.map(k=>[k,{caseId:city,record:JSON.parse(readFileSync(new URL('../agent/data/'+k+'.json',import.meta.url))).cases[city]}]));
   const view=ledger(rows,records);
@@ -222,10 +222,10 @@ test('after filtering prose, rebuild dates without orphan headings, stale source
  assert.match(corrected,/What Remains Unknown:\nAsk for inspection notes/);
  assert.match(corrected,/76 seconds apart.*street first[\s\S]*805 seconds apart.*bay first/);
  assert.doesNotMatch(corrected,/directly influence|Timing & Peaks|92 cm|Sources:|example\.test/);
- const records=new Map(['bay','street'].map(k=>[k,{caseId:'york',record:JSON.parse(readFileSync(new URL('../agent/data/'+k+'.json',import.meta.url))).cases.york}]));
- const y=checkedReport(ledger(rows,records),'York?', 'Observed Events:\nThe barrier opened at 21:45.\nHypothetical Alternative:\nWater\nCity Records','york');
+ const records=new Map(['bay','street'].map(k=>[k,{caseId:'hk',record:JSON.parse(readFileSync(new URL('../agent/data/'+k+'.json',import.meta.url))).cases.hk}]));
+ const y=checkedReport(ledger(rows,records),'Hong Kong?', 'Observed Events:\nThe tank opened at 21:45.\nHypothetical Alternative:\nWater\nCity Records','hk');
  assert.doesNotMatch(y,/Observed Events|Hypothetical Alternative|21:45/);
- assert.match(y,/18:45.*modelled/);
+ assert.match(y,/47,000.*hypothetical/);
 });
 test('the observed flood cannot be attributed to a reverse pipe flow scenario',()=>{
  const v=ledger(rows,data);

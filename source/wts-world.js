@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {batch} from './model.js';
 import {rng,sticker} from './forms.js';
-import {roads,lots,ground,transects,closest,capacity,walkingDistrict} from './wts.mjs';
+import {roads,lots,ground,transects,closest,halfWidth,capacity,walkingDistrict} from './wts.mjs';
 
 export const west=-600,north=550;
 const cream='#fff4d6',jade='#185a5a';const park=[-310,-420];
@@ -95,6 +95,10 @@ export function mapWTS(c,s,f){
   c.beginPath();for(const p of points)c.lineTo(...p);c.lineWidth=m?15:7;c.strokeStyle='#fff9e5';c.stroke();
  }
  const scale=Math.max(1,180/width);
+ for(const {id,x,y} of transects){
+  c.fillStyle=id===s.cell?'#ba4c14':f.depth[id]>.001?'#157e96':'#a18766';
+  c.beginPath();c.arc(x,y,id===s.cell?12:5,0,7);c.fill();
+ }
  for(const [i,id] of [3,10,17,24].entries()){
   const {x,y}=transects[id];c.fillStyle='#047c90';c.beginPath();c.arc(x,y,(9+f.depth[id]*45)*scale,0,7);c.fill();
   if(width>300){
@@ -148,7 +152,16 @@ export function wongTaiSin(root,gl){
   for(const u of [-3,3])b.box([x+u,y,z+1.7],.17,.16,5.5,jade);
   b.box([x,y,z+3.6],7.8,.22,1.6,jade);sticker(root,text,x,y-.14,z+3.6,7.6,1.5,cream,jade);
  }
- for(const {x,y,col} of transects){
+ for(const {x,y,col,ux,uy,row} of transects){
+  if(col>3){
+   // Illustrative inlet grate on the shoulder, aligned to the centreline.
+   const u=x-uy*2.8,v=y+ux*2.8;
+   for(let j=-3;j<=3;j++){
+    const a=u+j*.14*ux,b0=v+j*.14*uy;
+    b.line([a-.45*uy,b0+.45*ux,ground(a-.45*uy,b0+.45*ux)+.035],[a+.45*uy,b0-.45*ux,ground(a+.45*uy,b0-.45*ux)+.035],.09,.05,'#294248');
+   }
+   continue;
+  }
   const a=x+4,z=ground(a,y);
   if(col!==3){
    for(let i=0;i<6;i++)b.box([a+i*.14,y,z+.03],.08,1.05,.05,'#324545');
@@ -165,10 +178,10 @@ export function wongTaiSin(root,gl){
  const ring=new T.Mesh(new T.RingGeometry(51,57,48),new T.MeshBasicMaterial({color:'#f9a73e',side:T.DoubleSide}));
  ring.position.set(...park,ground(...park)+4);root.add(ring);
  const positions=[],indices=[],heights=[];
- for(const {x,y,col,id} of transects){
-  const w=col===2?4:col===3?5:8;
+ for(const {x,y,col,id,ux=1,uy=0} of transects){
+  const w=halfWidth(col);
   for(let j=0;j<=4;j++)for(let i=0;i<=4;i++){
-   const u=x-6+i*3,v=y-w+j*w/2,k=positions.length/3;
+   const dx=i*3-6,dy=j*w/2-w,u=x+ux*dx-uy*dy,v=y+uy*dx+ux*dy,k=positions.length/3;
    positions.push(u,v,0);heights.push([ground(u,v),id,(j===0||j===4||i===0&&id%7===0||i===4&&id%7===6)]);
    if(i&&j)indices.push(k-6,k-5,k,k-6,k,k-1);
   }
@@ -182,8 +195,8 @@ export function wongTaiSin(root,gl){
   geo.attributes.position.needsUpdate=true;
  }
  function depth(x,y,f){
-  const {id,x:a,y:b,col}=transects[closest(x,y)];
-  return Math.abs(x-a)<6&&Math.abs(y-b)<(col===2?4:col===3?5:8)?f.depth[id]:0;
+  const {id,x:a,y:b,col,ux=1,uy=0}=transects[closest(x,y)];
+  return Math.abs((x-a)*ux+(y-b)*uy)<6&&Math.abs((y-b)*ux-(x-a)*uy)<halfWidth(col)?f.depth[id]:0;
  }
  return {map,update,actorFocus,depth,overview:z=>{ring.visible=z>3.85&&ring.userData.enabled}};
 }

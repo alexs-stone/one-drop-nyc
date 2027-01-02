@@ -551,7 +551,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.click('#ns-newchat');
  assert.equal(await p.textContent('#receiptDesk output'),'');
  console.log('PASS open planning, actual station choices, scoped order, two follow-ups, simultaneous omissions and receipt isolation');
- for(const [city,name,settings] of [['hk','Hong Kong',{rain:100}],['york','York',{open:false}]]){
+ for(const [city,name,settings] of [['hk','Hong Kong',{rain:100}]]){
   await p.click('#closeAsk');await p.selectOption('#city',city);
   const original=await p.evaluate(()=>window.atlas.snapshot().depthCm);
   await p.click('#askDrop');
@@ -566,7 +566,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   }
  }
  await p.click('#closeAsk');await p.selectOption('#city','ny');await p.click('#askDrop');
- console.log('PASS Hong Kong and York tool comparisons, reversible changes and scoped receipts');
+ console.log('PASS Hong Kong tool comparisons, reversible changes and scoped receipts');
  for(const standalone of [false,true]){
   if(standalone){
    await p.goto(sites.street);await p.click('#askDrop');await p.waitForSelector('#ns-key');

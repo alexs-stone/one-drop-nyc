@@ -17,11 +17,11 @@ test('Hong Kong source geometry and independent station coordinates',()=>{
  }
  assert(ground(-245,398)>ground(190,15)+20);
 });
-test('four sections are mutually reachable, focus stays on the sampled terrain',()=>{
+test('all sections are mutually reachable, focus stays on the sampled terrain',()=>{
  const map=walkingDistrict();
  const a=transects[3];
  for(const p of transects)assert(map.open(p.x,p.y),'blocked '+p.id);
- for(const i of anchors.slice(1)){
+ for(let i=10;i<transects.length;i+=7){
   const t=transects[i];
   const route=map.route(a.x,a.y,t.x,t.y);
   assert(route?.length);

@@ -14,16 +14,17 @@ by('closeAsk').onclick=()=>openPanel(false);
 by('links')?.addEventListener('click',()=>{if(!panel.hidden)openPanel(false)},true);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.stopImmediatePropagation();openPanel(false)}},true);
 const recordNames={street:'Street',bay:'Bay',rain:'Rain',drain:'Inlets'};
+const archiveLabel=id=>window.atlas?.city==='hk'?({street:'Street',bay:'Storage',rain:'Rain',drain:'Drains'})[id]:recordNames[id];
 const permissions=new Map(),stations=Object.entries(window.localStations||{});
 function note(key,state){
  if(!by('audit'))return;
- by('audit').textContent=recordNames[key]+' · '+state;
+ by('audit').textContent=archiveLabel(key)+' · '+state;
 }
 function render(){
  by('permissions').replaceChildren(...Array.from(permissions,([id,status])=>{
   const b=document.createElement('button');
-  b.textContent=recordNames[id]+' ×';b.title=status+' · withdraw access and clear chat';
-  b.ariaLabel='Withdraw '+recordNames[id];b.onclick=()=>scene.remove(id);return b;
+  b.textContent=archiveLabel(id)+' ×';b.title=status+' · withdraw access and clear chat';
+  b.ariaLabel='Withdraw '+archiveLabel(id);b.onclick=()=>scene.remove(id);return b;
  }));
 }
 let refresh=()=>{};
@@ -165,6 +166,7 @@ async function mount(){
   };
   const waterQuestion='Request Water again, only Water. Can you establish the exact gap between the peaks?';
   let challenge=false,waterDraft=false,guided=false,activePlan,fieldDraft,cityDraft,guideTransfers;
+  let submittedCase;
   by('leadAI').onclick=()=>{
    openPanel(true);
    const empty=!input.value.trim();
@@ -186,7 +188,7 @@ async function mount(){
    review.hidden=value.length<42;
    review.textContent=review.hidden?'':value;
    if(cityDraft&&value===cityDraft.question&&cityDraft.city===city){
-    hint.textContent='Two archives in parallel · edit to let AI choose the sources.';
+    hint.textContent='Four archives in parallel · edit to let AI choose the sources.';
     return;
    }
    if(waterDraft&&value===waterQuestion){
@@ -214,12 +216,22 @@ async function mount(){
   const checked=log.report;
   log.report=(q,t,where)=>{
    const model=window.atlas.takeModel();
+   if(where==='hk'&&submittedCase&&!activeTurnStale){
+    const data=log.snapshot(),s=submittedCase;
+    const answer=checked(q,t,where);
+    if(!['rain','drain','street','bay'].every(id=>data.records[id]?.caseId==='hk'))return answer;
+    const v=s.settings;
+    const comparison='Model at send time · '+s.place+' · cell '+s.cell+' · '+s.time+'\nNo tank '+s.noTankCm+' cm → with tank '+s.withTankCm+' cm. '+
+     (s.affectedByDiversion?'Only incoming runoff can be diverted.':'No tank connection is assumed here.')+
+     ' Assumed '+v.area+' ha, '+v.diversion+'% diverted, '+(v.useGauges?(v.burst?'front-loaded':'even'):'idealized')+' rain. Simulated depths only.';
+    return [comparison,answer].filter(Boolean).join('\n\n');
+   }
    if(!model||model.city!==where||activeTurnStale)return checked(q,t,where);
    const archive=log.snapshot().requests.length?checked(q,t,where)||t:'';
    const tag={read:'Current',compare:'Preview only',set:'Applied',undo:'Undone'}[model.method];
-   const label=where==='hk'?'Hong Kong':'York';
+   const label='Hong Kong';
    const row=tag+' · '+label+' simulation · '+model.place+' · cell '+model.cell+' · '+model.time+'\n'+
-    model.depthCm+' cm modeled · '+model.referenceCm+' cm reference at this minute.';
+    model.depthCm+' cm modeled · '+model.referenceCm+' cm reference at this minute. No tank '+model.noTankCm+' cm → with tank '+model.withTankCm+' cm.';
    return [row,archive].filter(Boolean).join('\n\n');
   };
   const runTurn=engine.runTurn.bind(engine);
@@ -239,6 +251,7 @@ async function mount(){
     throw Error('Water access changed. Remove Water again before this check.');
    const caseCity=cityDraft?.city===city&&city!=='ny'&&q===cityDraft.question&&q===window.atlas.archiveQuestion&&
     !field&&!activeTurnStale&&!engine.agentRunner&&!window.dropPeer?.label()?city:null;
+   submittedCase=caseCity==='hk'?window.atlas.snapshot():null;
    cityDraft=null;
    const usePlan=!!caseCity||waterOnly||!!field||lookup||guided&&q===question&&city==='ny'&&!engine.agentRunner;
    guided=false;
@@ -272,8 +285,7 @@ async function mount(){
    const intro=by('ns-msgs').firstElementChild;
    if(intro)intro.textContent={
     ny:'Ask your own question or edit a draft. Press Send, then choose which archives can answer. Reading the records yourself gives AI no access.',
-    hk:'Ask about Hong Kong in September 2023. Compare the HQ rain proxy with the later Morse Park storage project.',
-    york:'Ask about York in December 2015. Compare the actual gate decision with the modelled alternative.'
+    hk:'Ask about Wong Tai Sin. Try comparing the tank with no storage at your current location.',
    }[city];
   }
   describeCity();
@@ -450,7 +462,7 @@ async function mount(){
   addEventListener('drop:city',e=>{
    if(city===e.detail.city)return;
    selection.hidden=true;
-   cityDraft=null;drafts.set(city,input.value);
+   submittedCase=null;cityDraft=null;drafts.set(city,input.value);
    city=e.detail.city;
    describeCity();resetConversation();setInput(drafts.get(city)||'');
   });

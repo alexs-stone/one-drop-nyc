@@ -11,4 +11,4 @@ This educational case uses illustrative buildings, drainage connections and char
 
 ## Illustrated cases
 
-The four illustrations in source/plates are original renderings. The historical summaries draw on the [Hong Kong Observatory September 2023 report](https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm), the [8 September government briefing](https://www.info.gov.hk/gia/general/202309/08/P2023090800724.htm) and the UK Environment Agency [Foss Barrier investigation](https://www.gov.uk/government/publications/foss-barrier-investigation-report), especially §3.2.2.1, figure 6 and appendix B. These illustrations are schematic and provide no operational advice.
+The two illustrations in source/plates are original renderings. The historical summaries draw on the [Hong Kong Observatory September 2023 report](https://www.hko.gov.hk/en/wxinfo/pastwx/mws2023/mws202309.htm) and the [8 September government briefing](https://www.info.gov.hk/gia/general/202309/08/P2023090800724.htm). The [Observatory photographs](https://www.hko.gov.hk/en/publica/tc/tc2023/figure346.html) are linked at source. The illustrations and storage experiment provide no operational advice.

@@ -41,6 +41,46 @@ export const transects=Array.from({length:28},(_,id)=>{
  const ratio=[1.85,1.40,.4,.18][col]*(1-Math.abs(row-3)*.09);
  return {id,col,row,x,y,ratio,grate:[.9,1.05,1.32,1.05][col]*(1+(row-3)*.05),elevation:ground(x,y)};
 });
+// Line index and distance (metres) to the first model probe, from the
+// embedded road-centreline release. These are illustrative 84 m sections.
+// Extra roads do not imply a hydraulic connection to the Morse Park tank.
+const sections=[
+ [27,58], // Po Kong Village Road (549,349)
+ [125,40], // Luk Hop Street (537,-444)
+ [150,52], // Fung Mo Street (-446,-25)
+ [240,16], // Shatin Pass Road (201,339)
+ [99,10], // Tai Shing Street (101,-496)
+ [90,10], // Ching Tak Street (-59,-267)
+ [81,10], // Ma Chai Hang Road (-513,198)
+ [106,172], // Wong Tai Sin Road (-119,217)
+ [82,46], // Chun Yan Street (394,-165)
+ [23,16], // Chui Chuk Street (-498,462)
+ [127,10], // Ying Fung Lane (368,149)
+ [31,10], // Choi Hung Road (246,-367)
+];
+function pointAlong(line,distance){
+ for(let i=1;i<line.length;i++){
+  const [a,b]=line[i-1],dx=line[i][0]-a,dy=line[i][1]-b;
+  const length=Math.hypot(dx,dy);
+  if(length>0&&distance<=length){
+   const ux=dx/length,uy=dy/length;
+   return {x:a+ux*distance,y:b+uy*distance,ux,uy};
+  }
+  distance-=length;
+ }
+ throw RangeError('Road section outside centreline');
+}
+for(const [index,start] of sections){
+ const [name,,line]=roads[index],col=locations.length;
+ locations.push(name.replace(/ Road$/,' Rd').replace(/ Street$/,' St'));
+ for(let row=0;row<7;row++){
+  const {x,y,ux,uy}=pointAlong(line,start+row*12);
+  // A shared control profile for unmapped hydraulics, independent of terrain.
+  transects.push({id:transects.length,col,row,x,y,ux,uy,ratio:.4,grate:1+.05*(row-3),elevation:ground(x,y)});
+ }
+}
+export const stationName=id=>locations[transects[id].col];
+export const halfWidth=col=>col<2?8:col===2?4:col===3?5:3.5;
 export function closest(x,y){
  let n=Infinity,id=0;
  for(const c of transects){

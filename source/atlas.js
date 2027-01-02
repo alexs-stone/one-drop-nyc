@@ -1,13 +1,13 @@
+import {parseExperiment} from './wts-study.mjs';
 import {caseLab} from './case-lab.js';
 import cases from './cases.json';
 import {mountPeer} from './peer.mjs';
 const $=id=>document.getElementById(id);
 const cities={
- hk:{title:'Would storage change the flood?',date:'Wong Tai Sin · 7–8 Sep 2023 · HKT',label:'Hong Kong',choices:['No tank','With tank'],metric:'158.1 mm',unit:'One hour · Observatory HQ, 4.9 km away',intro:'Lung Cheung Road flooded near the station. Test the later Morse Park proposal against the same storm. The dashed curve shows no tank. Teal shows storage.',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask Atmosphere and Infrastructure about Wong Tai Sin. Could the later Morse Park tank have changed flooding on Lung Cheung Road? Separate the measurements from the hypothetical result.'},
- york:{title:'Would you open the barrier?',date:'26 DEC 2015 · GMT',label:'York',choices:['Keep closed','Open gate'],metric:'8 of 8',unit:'Pumps running · 18:00 GMT',intro:'The Foss is rising. Water has entered the pumping station. At 18:30, which risk would you take?',question:'Investigate York on 26 Dec 2015. Ask Water and City Records about that event. Compare the river levels, what operators did and the modelled alternative. Which result is hypothetical?'}
+ hk:{title:'Would storage change the flood?',date:'Wong Tai Sin · 7–8 Sep 2023 · HKT',label:'Hong Kong',choices:['No tank','With tank'],metric:'158.1 mm',unit:'One hour · Observatory HQ, 4.9 km away',intro:'Lung Cheung Road flooded near the station. Test the later Morse Park proposal against the same storm. The dashed curve shows no tank. Teal shows storage.',question:'Investigate Hong Kong on 7–8 Sep 2023. Ask all four archives about Wong Tai Sin. What do the street evidence, rainfall, drainage works and storage design establish? Compare the current cell with and without the later Morse Park tank at the same minute. Separate the measurements from the hypothetical result.'},
 };
 export function mountAtlas(pause,getScenario){
- let city='ny',choice=null,cityGen=0,lab,modelResult;
+ let city='ny',cityGen=0,lab,modelResult;
  const records=new Map(),active=new Map(),errors=new Map(),box=$('atlas');
  const sync=()=>window.dispatchEvent(new Event('drop:network-sync'));
  const draft=(q,projection=null)=>{window.pendingProjection=projection;window.pendingDraft=q;window.dispatchEvent(new Event('drop:draft'))};
@@ -59,21 +59,22 @@ export function mountAtlas(pause,getScenario){
    return row;
   }));
   const n=keys.filter(k=>records.get(k)===city).length;
-  $('caseTally').textContent=n+'/2';
-  $('caseCount').textContent=n+'/2 · '+(window.localStations?'Archive reads':'Saved extracts');
-  $('caseFinding').textContent=n<2?'':city==='hk'?'The rain was measured at HQ. The tank came later. How much it could have changed flooding here depends on the assumed catchment, diversion and inlet rates.':
-  (choice?'The historical decision was to open. ':'Keeping the barrier closed is a counterfactual. ')+'The inquiry’s alternative and this simplified model are separate.';
+  $('caseTally').textContent=n+'/'+keys.length;
+  $('caseCount').textContent=n+'/'+keys.length+' · '+(window.localStations?'Archive reads':'Saved extracts');
+  $('caseFinding').textContent=n<keys.length?'':'Flooding was documented. Rain came from a distant gauge. The drainage upgrades and tank came later. The model depends on assumed catchment, diversion and inlet capacity.';
  }
  function switchCity(){
+  if(!['ny','hk'].includes($('city').value)){$('city').value=city;return}
   if(city===$('city').value)return;
   pause();if(!$('investigator')?.hidden)$('closeAsk')?.click();
   for(const k of [...active.keys()])clear(k);
   city=$('city').value;cityGen+=1;modelResult=null;
   document.body.classList.toggle('away',city!=='ny');box.hidden=city==='ny';
   window.pendingDraft=null;
-  if(!box.hidden)lab??=caseLab(box,cities,draft,i=>{choice=i;renderRecords()});
+  if(!box.hidden)lab??=caseLab(box,cities,draft,renderRecords,()=>Object.fromEntries(
+   Object.entries(cases.hk).filter(([k])=>records.get(k)==='hk')));
   lab?.show(city);
-  if(!box.hidden){choice=lab.choice;renderRecords()}
+  if(!box.hidden)renderRecords()
   window.dispatchEvent(new CustomEvent('drop:city',{detail:{city,gen:cityGen}}));
   window.dispatchEvent(new Event('resize'));window.scrollTo(0,0);$('city').focus({preventScroll:true});
  }
@@ -119,5 +120,18 @@ export function mountAtlas(pause,getScenario){
    return result;
   },
   takeModel(){const r=modelResult;modelResult=null;return r},readArchive:k=>{if(Object.hasOwn(cases[city]||{},k))return read(k)},clearArchive:clear,hasRecord:k=>records.has(k)||active.has(k)||errors.has(k),get city(){return city},get archiveQuestion(){return cities[city]?.question},snapshot:()=>({ok:true,city,...(city==='ny'?{}:lab.snapshot()),choice:cities[city]?.choices[lab?.choice]??null,read:[...records.keys()].filter(k=>records.get(k)===city)})};
- mountPeer(getScenario)
+ mountPeer(getScenario);
+ // Only an explicitly opened, valid fragment restores this numerical scene.
+ // Reading archives or starting a conversation always requires a new action.
+ if(location.hash.startsWith('#wts=')){
+  const replay=parseExperiment(location.hash);
+  if(replay){
+   $('city').value='hk';switchCity();lab.action('set',replay);
+   $('casePath').textContent='Shared experiment · model only';
+  }else{
+   const note=document.createElement('button');note.className='replayError';
+   note.textContent='This experiment link is invalid. Dismiss';note.onclick=()=>note.remove();
+   document.body.append(note);
+  }
+ }
 }

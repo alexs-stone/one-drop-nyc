@@ -62,7 +62,7 @@ def write_stations():
   fields=dict(key=key,name=name,place=loc,by=by,unit=unit,detail=detail,url=read('map-input/records.json')['queries'][src],color=color)
   cases={c:v[key] for c,v in read('cases.json').items() if key in v}
   for c,v in cases.items():
-   comparison+='<details><summary>'+('Hong Kong · 2023' if c=='hk' else 'York · 2015')+'</summary><p>'+escape(v['text']+' '+v['limit'])+'</p><a href="'+escape(v['url'])+'" target="_blank" rel="noreferrer">'+escape(v['source'])+' ↗</a></details>'
+   comparison+='<details><summary>Hong Kong · 2023</summary><p>'+escape(v['text']+' '+v['limit'])+'</p><a href="'+escape(v['url'])+'" target="_blank" rel="noreferrer">'+escape(v['source'])+' ↗</a></details>'
   data=root.parent/'agent/data'
   data.mkdir(parents=True,exist_ok=True)
   (data/(key+'.json')).write_text(json.dumps(dict(**fields,cases=cases,payload=payload,comparisonURL=storm['url'] if storm else None),indent=2,ensure_ascii=False)+'\n')

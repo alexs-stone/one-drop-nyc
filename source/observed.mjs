@@ -13,20 +13,7 @@ export function intervalTotal(rows,minute){
 }
 const [[hour,first],[finish,total]]=data.hk.totals;
 export const rainfall=[[0,hour,first],[hour,finish,Math.round((total-first)*10)/10]];
-// Only the numerical model may interpolate external forcing. No interpolation,
-// nearest-point substitution or rounding is used in the observation ledger.
-export function downstream(minute){
- const series=data.york.ouse.values;
- const exact=observationAt(series,minute);
- if(exact!==null)return exact;
- const idx=series.findIndex(([t])=>t>minute);
- if(idx<1)throw RangeError('Outside the recorded interval.');
- const [t,a]=series[idx-1],[u,b]=series[idx];
- if(u-t!==15)throw RangeError('Gap in downstream record.');
- return a+(b-a)*(minute-t)/(u-t);
-}
 export function measured(city,minute){
  if(city==='hk')return {accumulationMm:observationAt(data.hk.totals,minute)};
- if(city==='york')return {fossMAOD:observationAt(data.york.foss.values,minute),ouseMAOD:observationAt(data.york.ouse.values,minute)};
  throw RangeError('Unknown observation site.');
 }

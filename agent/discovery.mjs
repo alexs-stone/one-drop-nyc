@@ -303,8 +303,7 @@ export function discoveryTransport(sites, send, Bridge) {
     if (u.pathname === '/agent-manifest.json' && !job.started) {
       job.started = true;
       const transferScope=Bridge&&job.registry&&job.turn&&job.turn===run&&job.site.integrity&&job.allowTransfer?.(job.site.id);
-      if(transferScope===true||transferScope==='ny'||(transferScope==='hk'&&['rain','drain'].includes(job.site.id))||
-         (transferScope==='york'&&['bay','street'].includes(job.site.id))){
+      if(transferScope===true||transferScope==='ny'||transferScope==='hk'){
         if(transferScope===true||transferScope==='ny')transfers.begin(job.site,run);
         else options.cache='no-store';
         parallel.set(job.site.id,transferScope===true?'ny':transferScope);
@@ -339,7 +338,7 @@ export function discoveryTransport(sites, send, Bridge) {
             data.actions.agentTools[0] !== 'read_record') throw Error('Unexpected archive definition.');
         // This is untrusted transport. Only the publisher's action can turn
         // these bytes into a receipt for this grant, turn and exact case.
-        if(transferScope==='hk'||transferScope==='york'){
+        if(transferScope==='hk'){
           if(job.turn!==run||job.controller.signal.aborted||!job.approved(job.site.id))throw Error('City transfer expired.');
           const file=response.headers.get('X-One-Drop-Case');
           if(file!==null&&(!file||file.length>1800))throw Error('Invalid city file.');

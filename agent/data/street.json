@@ -8,11 +8,11 @@
   "url": "https://data.cityofnewyork.us/resource/aq7i-eu5q.json?%24where=flood_start_time%20between%20%272024-09-20T04%3A00%3A00%27%20AND%20%272024-09-22T04%3A00%3A00%27&%24order=flood_start_time&%24limit=500",
   "color": "#126860",
   "cases": {
-    "york": {
-      "source": "Environment Agency · §3.2.2.1",
-      "url": "https://www.gov.uk/government/publications/foss-barrier-investigation-report",
-      "text": "The decision came at 18:30 GMT. At 18:45 the pumps stopped and the barrier opened. The inquiry modelled a higher peak about 18 hours earlier had it stayed closed.",
-      "limit": "The open gate is recorded history. The closed-gate result is a model estimate, never observed. No operating advice."
+    "hk": {
+      "source": "HKO · flood photograph",
+      "url": "https://www.hko.gov.hk/en/publica/tc/tc2023/figure346.html",
+      "text": "A photograph published by the Observatory documents flooding in Wong Tai Sin during the 7–8 September 2023 storm.",
+      "limit": "It gives no measured depth or time series at the selected street cell."
     }
   },
   "payload": {

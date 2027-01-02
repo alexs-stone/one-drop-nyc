@@ -88,7 +88,7 @@ async function switchCases(browser){
    const first=!row.calls.length;
    row.calls.push(JSON.stringify(req.postDataJSON().messages));
    if(first){pending.resolve();await resume.promise}
-   const parts=[{delta:{content:first?'Late HK response':'York reply'},finish_reason:null},{delta:{},finish_reason:'stop'}];
+   const parts=[{delta:{content:first?'Late HK response':'Queens reply'},finish_reason:null},{delta:{},finish_reason:'stop'}];
    return route.fulfill({contentType:'text/event-stream',body:parts.map(item=>'data: '+JSON.stringify({choices:[{index:0,...item}]})+'\n\n').join('')+'data: [DONE]\n\n'});
   }
   if(req.method()!=='GET')return route.abort();
@@ -102,29 +102,29 @@ async function switchCases(browser){
   await click('caseMore');await click('investigate');await p.waitForFunction(()=>document.querySelector('#siteCount').textContent==='4/4');await click('netClose');
   await city('hk');await click('caseAsk');assert.match(await input.inputValue(),/Hong Kong/);
   await input.fill('My Hong Kong question');await click('closeAsk');
-  await city('york');await click('caseAsk');assert.match(await input.inputValue(),/York/);await click('closeAsk');
+  await city('ny');await click('askDrop');await input.fill('Queens draft');await click('closeAsk');
   await city('hk');await click('caseAsk');assert.equal(await input.inputValue(),'My Hong Kong question');
   assert(await p.isVisible('#cityNotice'));await click('closeAsk');
   await rain.click();await drain.click();
   await p.waitForFunction(()=>document.querySelector('#caseStatus').textContent.includes('Atmosphere and Infrastructure'));
-  await rain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('1/2'));
+  await rain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('1/4'));
   assert.match(await p.textContent('#caseStatus'),/^Infrastructure/);
-  await drain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('2/2'));
+  await drain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('2/4'));
   assert.equal(await p.textContent('#caseStatus'),'');
   await rain.click();await city('ny');assert.equal(await p.textContent('#siteCount'),'4/4');
   await click('links');await click('removeAll');await click('netClose');
-  await city('hk');assert.match(await p.textContent('#caseCount'),/^0\/2/);
-  await rain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('1/2'));
+  await city('hk');assert.match(await p.textContent('#caseCount'),/^0\/4/);
+  await rain.click();await p.waitForFunction(()=>document.querySelector('#caseCount').textContent.startsWith('1/4'));
   await city('ny');await click('links');assert(await p.isEnabled('#removeAll'));
-  await click('removeAll');await click('netClose');await city('hk');assert.match(await p.textContent('#caseCount'),/^0\/2/);
+  await click('removeAll');await click('netClose');await city('hk');assert.match(await p.textContent('#caseCount'),/^0\/4/);
   await click('caseAsk');await click('ns-send');await p.waitForFunction(()=>document.querySelector('#ns-newchat').disabled);
   await Promise.race([pending.promise,pause(3000)]);assert.equal(row.calls.length,1);
-  await click('closeAsk');await city('york');await click('caseAsk');
-  assert(await p.isDisabled('#ns-send'));assert(!await p.isVisible('#ns-msgs'));assert.match(await input.inputValue(),/York/);
-  await input.press('Enter');assert.match(await input.inputValue(),/York/);
+  await click('closeAsk');await city('ny');await click('askDrop');
+  assert(await p.isDisabled('#ns-send'));assert(!await p.isVisible('#ns-msgs'));assert.match(await input.inputValue(),/Queens draft/);
+  await input.press('Enter');assert.match(await input.inputValue(),/Queens draft/);
   resume.resolve();await p.waitForSelector('#ns-send:enabled');
   assert.doesNotMatch(await p.innerText('#ns-msgs'),/Hong Kong|Late HK/);
-  await click('ns-send');await p.getByText('York reply',{exact:true}).waitFor();
+  await click('ns-send');await p.getByText('Queens reply',{exact:true}).waitFor();
   assert.equal(row.calls.length,2);assert.doesNotMatch(row.calls[1],/My Hong Kong question|Late HK response/);
   assert.deepEqual(row.errors,[]);row.calls=row.calls.length;row.passed=true;
   console.log('city-isolation PASS · drafts, delayed reply, outgoing history, local removal, global removal, independent errors');
@@ -144,7 +144,7 @@ async function test(browser,mode,persistent=false,scenario='normal'){
  const row={mode,decisions:[],errors:[],calls:[],reads:[],answers:[],overlap:0};output.runs.push(row);
  const delayedBridge=bridgeTest&&mode==='hk';
  let bridgeLoads=0,manualReads=0;
- const pair={hk:['rain','drain'],york:['bay','street']}[mode];
+ const pair={hk:['rain','drain','street','bay']}[mode];
  const timed=scenario==='latency',changed=scenario==='edited';
  const interrupt=scenario==='revoke'||scenario==='switch';
  const bridgeRequests={};
@@ -178,11 +178,11 @@ async function test(browser,mode,persistent=false,scenario='normal'){
     const id=pair.find(id=>body.messages[0].content.startsWith('You are the '+({rain:'Atmosphere',drain:'Infrastructure',bay:'Water',street:'City Records'})[id]+' archivist.'));
     await pause(eventDelays[id][6]);
    }
-   return packet(mode==='hk'?'inspection':'levels');
+   return packet('inspection');
   }
   if(tools.includes('website_read_record')){
    if(!results.length){
-    peers++;if(peers===(pair?2:(mode==='deny'||mode==='storm')?3:mode==='mixed'?1:4))release();
+    peers++;if(peers===(pair?4:(mode==='deny'||mode==='storm')?3:mode==='mixed'?1:4))release();
     if(!replay)await Promise.race([barrier,pause(3500)]);
     return packet(null,[['website_read_record',pair?{caseId:mode}:mode==='storm'?{compare:true}:{}]]);
    }
@@ -399,7 +399,7 @@ async function test(browser,mode,persistent=false,scenario='normal'){
      const el=p.locator('.ns-action-window:has([data-d="open"])').first();
      const host=(await el.locator('.ns-consent-sub').innerText()).split(' ').pop();
      const id=hosts[host];
-     assert(turn===1&&['full','storm','hk','york'].includes(mode)&&id&&sites[id]&&grants.has(id)&&!windows.has(id));
+     assert(turn===1&&['full','storm','hk'].includes(mode)&&id&&sites[id]&&grants.has(id)&&!windows.has(id));
      windows.add(id);
      (row.actionWindows??=[]).push({id,ms:clock()});
      await el.locator('[data-d="open"]').click();
@@ -435,17 +435,17 @@ async function test(browser,mode,persistent=false,scenario='normal'){
   if(pair){
    await p.click('#closeAsk');await p.selectOption('#city',mode);
    await p.click('#choices button:last-child');await p.click('#caseAsk');
-   const q=await p.inputValue('#ns-input');assert(q.includes(mode==='hk'?'Hong Kong':'York')&&!q.includes('caseId'));
+   const q=await p.inputValue('#ns-input');assert(q.includes('Hong Kong')&&!q.includes('caseId'));
    if(interrupt){
     await p.click('#ns-send');
-    for(let k=0;k<2;k++){
+    for(let k=0;k<pair.length;k++){
      const card=p.locator('.ns-consent:has([data-d=allow])').first();await card.waitFor();
      const host=(await card.locator('.ns-consent-sub').innerText()).split(' ')[0],id=hosts[host];
      assert(pair.includes(id));grants.add(id);row.decisions.push({id,permit:true,ms:clock()});await card.locator('[data-d=allow]').click();
     }
-    for(let q=0;q<15&&row.manifests.length<2;q++)await pause(20);
-    assert.equal(row.manifests.length,2);
-    if(scenario==='switch')await p.selectOption('#city','york');
+    for(let q=0;q<15&&row.manifests.length<pair.length;q++)await pause(20);
+    assert.equal(row.manifests.length,pair.length);
+    if(scenario==='switch')await p.selectOption('#city','ny');
     else await p.locator('#permissions button').first().click();
     await p.waitForSelector('#ns-newchat:enabled',{state:'attached'});
     await pause(2100);
@@ -459,15 +459,15 @@ async function test(browser,mode,persistent=false,scenario='normal'){
    row.elapsedMs=row.answers[0].ms;
    row.active=await p.evaluate(()=>window.atlas.snapshot().read.sort());
    if(changed){
-    assert.equal(row.calls.length,6);assert.equal(row.reads.length,2);
-    assert.equal(row.answers[0].links.length,2);assert.deepEqual(row.active,[...pair].sort());
+    assert.equal(row.calls.length,10);assert.equal(row.reads.length,4);
+    assert.equal(row.answers[0].links.length,4);assert.deepEqual(row.active,[...pair].sort());
     row.passed=true;return;
    }
    if(['damaged','deny'].includes(scenario)){
-    assert.deepEqual(row.active,['rain']);assert.equal(row.answers[0].links.length,1);
-    assert.equal(row.calls.length,1);assert.equal(row.reads.length,0);
-    if(scenario==='deny')assert.deepEqual(row.manifests,['rain']);
-    assert.doesNotMatch(text,/Emergency teams|design standards|60 flooding/);
+    assert.deepEqual(row.active,['bay','rain','street']);assert.equal(row.answers[0].links.length,3);
+    assert.equal(row.calls.length,3);assert.equal(row.reads.length,0);
+    if(scenario==='deny')assert.deepEqual(row.manifests.sort(),['bay','rain','street']);
+    assert.doesNotMatch(text,/1[.]4 km|central divider|Storage could reduce|Model at send time/);
     row.passed=true;return;
    }
    if(delayedBridge){
@@ -475,47 +475,47 @@ async function test(browser,mode,persistent=false,scenario='normal'){
     assert.equal(bridgeLoads,3);
     assert.equal(await p.isVisible('#investigationWait'),false);
     if(!persistent){
-     assert.deepEqual(row.active,['drain','rain']);
+     assert.deepEqual(row.active,[...pair].sort());
      assert.equal(await p.locator('#recordFallback button').count(),0);
      assert.equal(row.reads.length,0);
-     assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),2);
+     assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),4);
      assert.match(await p.textContent('#turnProgress [data-archive=drain]'),/recovered/);
      assert.equal(manualReads,0);row.passed=true;return;
     }
-    assert.deepEqual(row.active,['rain']);
+    assert.deepEqual(row.active,['bay','rain','street']);
     assert.equal(manualReads,0);
     const count=row.calls.length,granted=await p.locator('#permissions button').count();
     const recover=p.locator('#recordFallback button');
     assert.equal(await recover.count(),1);
     assert.match(await recover.innerText(),/Infrastructure/);
     await recover.click();
-    await p.waitForFunction(()=>window.atlas.snapshot().read.length===2);
+    await p.waitForFunction(()=>window.atlas.snapshot().read.length===4);
     row.recovered=await p.evaluate(()=>window.atlas.snapshot().read.sort());
-    assert.deepEqual(row.recovered,['drain','rain']);
+    assert.deepEqual(row.recovered,[...pair].sort());
     assert.equal(manualReads,1);assert.equal(row.calls.length,count);
     assert.equal(await p.locator('#permissions button').count(),granted);
     assert.equal(await p.locator('#recordFallback button').count(),0);
-    assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),1);
+    assert.equal(await p.locator('#turnProgress [data-state=answer]').count(),3);
     assert.match(await p.innerText('#caseFinding'),/diversion/);
-    await p.selectOption('#city','york');
+    await p.selectOption('#city','ny');
     assert.equal(await p.locator('#recordFallback button').count(),0);
     assert.deepEqual(row.errors,[]);
     row.passed=true;return;
    }
    assert.deepEqual(row.active,[...pair].sort());
    assert.equal(await p.getAttribute('#turnProgress','data-route'),'guided');
-   assert.equal(row.calls.length,2);
+   assert.equal(row.calls.length,4);
    assert(row.calls.every(c=>c.archive));
    assert.deepEqual(row.reads.map(r=>r.id),scenario==='missing'?['drain']:[]);
    assert.deepEqual([...row.manifests].sort(),[...pair].sort());
-   if(timed){assert.equal(row.overlap,2);assert(row.elapsedMs<15000)}
-   assert.equal(row.answers[0].links.length,2);
-   assert.match(text,mode==='hk'?/158[.]1 mm/:/18:45/);
-   if(!live)assert.match(text,mode==='hk'?/local drainage logs/:/same timestamp/);
+   if(timed){assert.equal(row.overlap,4);assert(row.elapsedMs<15000)}
+   assert.equal(row.answers[0].links.length,4);
+   assert.match(text,/158[.]1 mm/);assert.match(text,/No tank 27[.]7 cm → with tank 14[.]8 cm/);
+   if(!live)assert.match(text,/local drainage logs/);
    assert.equal(await p.textContent('#siteCount'),'0/4');
    assert.deepEqual(new Set(row.decisions.map(r=>r.id)),new Set(pair));
-   if(live)assert(mode==='hk'?/158[.]1/.test(text):/18:45|6:45/.test(text));
-   await p.click('#permissions button');assert.equal(await p.evaluate(()=>window.atlas.snapshot().read.length),1);
+   if(live)assert(/158[.]1/.test(text));
+   await p.locator('#permissions button').first().click();assert.equal(await p.evaluate(()=>window.atlas.snapshot().read.length),3);
    row.passed=true;return;
   }
   const text=await send(question[mode]);
@@ -1003,7 +1003,7 @@ async function firstVisit(browser){
  try{
   if(process.argv.includes('--city-check')){
    assert(!published&&!replay);
-   for(const mode of ['hk','york'])await test(browser,mode,false,'latency');
+   for(const mode of ['hk'])await test(browser,mode,false,'latency');
    for(const scenario of ['missing','damaged','deny','edited','revoke','switch'])await test(browser,'hk',false,scenario);
    return;
   }
@@ -1029,6 +1029,6 @@ async function firstVisit(browser){
   if(process.argv.includes('--trial-only'))return;
   if(!live&&!replay)await switchCases(browser);
   if(process.argv.includes('--city-only'))return;
-  for(const mode of replay?['serial','parallel']:published?['manual','full','storm','hk','york']:['hk','york','manual','full','deny','outage','slow','timeout','mixed','forecast','storm','withdraw','links'])await test(browser,mode)}
+  for(const mode of replay?['serial','parallel']:published?['manual','full','storm','hk']:['hk','manual','full','deny','outage','slow','timeout','mixed','forecast','storm','withdraw','links'])await test(browser,mode)}
  finally{await browser.close();fs.writeFileSync(process.env.RELEASE_REPORT||path.join(__dirname,'../conformance/'+(replay?'timing-replay':live?'public-guest':publicScripted?'public-scripted-model':'static-scripted')+'.json'),JSON.stringify(output,null,2)+'\n')}
 })().catch(e=>{console.error(e.message,e.stack?.split('\n').slice(-3));process.exitCode=1});

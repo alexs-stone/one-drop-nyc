@@ -1,7 +1,8 @@
-import {capacity,transects} from './wts.mjs';
+import {stationName,locations,capacity,transects} from './wts.mjs';
 import {stationPanel} from './site-records.js';
-import {configs,reference,simulate,settings,localTime,cells} from './basin.mjs';
+import {configs,reference,simulate,settings,localTime} from './basin.mjs';
 import {anchor,band,stops} from './travel.mjs';
+import {experimentLink,hkt,trial,reportText} from './wts-study.mjs';
 import {caseView} from './case-view.js';
 
 const $=id=>document.getElementById(id);
@@ -9,20 +10,20 @@ const cm=v=>(v*100).toFixed(1)+' cm';
 const titles={district:'District',block:'Block',street:'Street',life:'Street life',slice:'Cross section',stack:'Four layers'};
 const shade=el=>el.style.setProperty('--fraction',100*(+el.value-el.min)/(el.max-el.min)+'%');
 const level=(id,f)=>f.depth[id];
-const place=(c,cell)=>c.places[c.sites.findIndex(id=>cells[id].col===cells[cell].col)];
 const button=(text,id)=>'<button id="'+id+'">'+text+'</button>';
 const slider=(id,name,min,max,step)=>'<label class="factor"><span class="pair">'+name+'<output for="'+id+'"></output></span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'"></label>';
 
 function shell(){
  return `<div id="caseBrief"><div><b id="basinHeading"></b><span id="caseDate"></span></div>
- <div id="caseLinks"><button id="caseAdjust">Factors</button><button id="caseTest">Test here</button><button id="caseAsk">Ask both archives ↗</button><button id="caseEvidence">Records <span id="caseTally"></span></button></div></div>
+ <div id="caseLinks"><button id="caseAdjust">Factors</button><button id="caseTest">Test here</button><button id="caseAsk">Ask 4 archives ↗</button><button id="caseEvidence">Records <span id="caseTally"></span></button></div></div>
  <div id="caseBoard">
  <div id="caseOptions">
  <div class="heading"><span class="cap">What if · model only</span><button id="caseReturn">↑ Model</button><button id="caseReset">Reset</button></div>
  <h2 id="caseHeading"></h2>
  <div id="forcing"><button>Gauge inputs</button><button>Idealized</button></div><small id="forcingNote"></small>
+ <div id="rainTiming"><button>Even rain</button><button>Front-loaded</button></div>
  <span id="tankSpot"></span><div id="casePresets" class="presets"></div>
- <div id="caseFactors"></div><span id="yorkSpot"></span>
+ <div id="caseFactors"></div>
  <div id="choices"></div>
  <div id="tankPanel" hidden><div class="pair"><b>Morse Park</b><output id="tankVolume"></output></div><div class="tankTrack"><i></i></div><div id="tankState"></div><div id="tankCompare"></div><small>No tank → with tank · model only</small></div>
  <p id="trade"></p>
@@ -31,7 +32,7 @@ function shell(){
  <div id="caseStage">
  <canvas id="caseMap" tabindex="0" aria-label="3D street model. Scroll or pinch to zoom, drag to rotate, click or use WASD to walk."></canvas>
  <div id="casePins" hidden></div>
- <div id="caseTitleCard"><span class="cap" id="caseScale"></span><h2 id="caseName"></h2><span id="caseSub"></span><small id="caseNearest"></small></div>
+ <div id="caseTitleCard"><span class="cap" id="caseScale"></span><div id="streetJump"><h2 id="caseName"></h2><select title="Explore 16 sections" aria-label="Explore 16 sections" id="caseStreet"></select></div><span id="caseSub"></span><small id="caseNearest"></small></div>
  <div id="caseTools"><button id="caseHome" aria-label="Reset camera">⌂</button><button id="casePan" aria-label="Pan" aria-pressed="false">✥</button><button id="casePlus" aria-label="Zoom in">+</button><button id="caseMinus" aria-label="Zoom out">−</button><button id="caseMotion" aria-label="Toggle animation"></button></div>
  <canvas id="caseLocator" width="220" height="156" title="Tap an open street to walk" aria-label="Walking map"></canvas>
  <div id="caseStick" aria-label="Walk"><i></i></div>
@@ -75,23 +76,21 @@ function shell(){
  <dialog id="caseTrial"><form method="dialog"><button aria-label="Dismiss">×</button></form><div></div></dialog>`;
 }
 function scenario(s){
- if(s.city==='hk'){
-  s.base=simulate('hk',{...s.params,storage:false});
-  s.withTank=simulate('hk',{...s.params,storage:true});
-  s.frames=s.params.storage?s.withTank:s.base;
- }else s.frames=simulate(s.city,s.params);
+ s.base=simulate('hk',{...s.params,storage:false});
+ s.withTank=simulate('hk',{...s.params,storage:true});
+ s.frames=s.params.storage?s.withTank:s.base;
 }
 function state(city){
  const c=configs[city],base=simulate(city);
- return {city,withTank:city==='hk'?simulate(city,{storage:true}):null,cell:c.sites[0],minute:c.focus,frames:base,base,params:reference(city),flags:[true,true,true,true],spread:3.2,
-  yaw:city==='hk'?.12:-.37,tilt:0,cutYaw:0,z:city==='hk'?5:4.08,goal:city==='hk'?5:4.08,pan:{x:0,y:0},motion:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+ return {city,withTank:simulate(city,{storage:true}),cell:c.sites[0],minute:c.focus,frames:base,base,params:reference(city),flags:[true,true,true,true],spread:3.2,
+  yaw:.12,tilt:0,cutYaw:0,z:5,goal:5,pan:{x:0,y:0},motion:!matchMedia('(prefers-reduced-motion: reduce)').matches};
 }
-export function caseLab(box,cities,draft,onChoice){
+export function caseLab(box,cities,draft,onChoice,readRecords){
  box.innerHTML=shell();
  const saved={};
- let s,c,hk,playing,undo,view;
+ let s,c,playing,undo,view;
  const station=stationPanel(minute=>{pause();s.minute=minute;showTime()},pause);
- $('forcing').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>edit({useGauges:i===0}));
+ $('forcing').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>edit(i?{useGauges:false,burst:false}:{useGauges:true}));
  function pause(){
   clearInterval(playing);playing=null;
   $('casePlay').textContent='▶';$('casePlay').setAttribute('aria-label','Play timeline');
@@ -103,64 +102,60 @@ export function caseLab(box,cities,draft,onChoice){
  function snapshot(input=s){
   const {minute,cell,params,frames,city}=input,f=frames[minute];
   return {city,kind:'Illustrative simulation, not observed or forecast',minute,time:localTime(city,minute)+' '+c.zone,cell:cell+1,
-   place:place(c,cell),view:band(input.goal),settings:{...params},depthCm:+(100*f.depth[cell]).toFixed(1),
+   place:stationName(cell),view:band(input.goal),settings:{...params},depthCm:+(100*f.depth[cell]).toFixed(1),
+   noTankCm:+(100*input.base[minute].depth[cell]).toFixed(1),withTankCm:+(100*input.withTank[minute].depth[cell]).toFixed(1),
+   affectedByDiversion:transects[cell].col<2,
    referenceCm:+(input.base[minute].depth[cell]*100).toFixed(1),
-   ...(hk?{catchment:'Wong Tai Sin · Observatory HQ rainfall proxy, HKPD terrain, modeled water',
+   catchment:'Wong Tai Sin · Observatory HQ rainfall proxy, HKPD terrain, modeled water',
     east:838000+transects[cell].x,north:Math.round(822500+transects[cell].y),
     storageM3:Math.round(f.tank.stored),storageLimitM3:capacity,spillM3:Math.round(f.tank.totalSpill),passedM3:Math.round(f.tank.totalPassed),
-    rainMmH:+f.rain.toFixed(2),cellDrainLs:+(f.rates[cell]*1000).toFixed(2)}:
-    {fossM:+f.foss.toFixed(3),ouseM:+f.ouse.toFixed(3),pumps:f.pumps,gate:f.gate?'open':'closed',gateFlowToOuseM3s:+f.exchange.toFixed(2)})};
+    rainMmH:+f.rain.toFixed(2),cellDrainLs:+(f.rates[cell]*1000).toFixed(2)};
  }
  function showTime(){
   const {minute:m,city,frames,cell,base}=s,f=frames[m],current=level(cell,f),ref=level(cell,base[m]);
   const delta=+(100*(current-ref)).toFixed(1);
   station.update(m);
-  if(hk){
-   const tank=f.tank,alt=s.withTank[m].tank;
-   $('tankVolume').textContent=tank.enabled?Math.round(tank.stored).toLocaleString('en-US')+' m³':'No tank';
-   $('tankPanel').querySelector('i').style.width=(100*tank.stored/capacity)+'%';
-   $('tankState').textContent=tank.enabled?(tank.stored>=capacity?'Full · '+Math.round(tank.totalSpill).toLocaleString('en-US')+' m³ overflow':(100*tank.stored/capacity).toFixed(1)+'% of 47,000 m³'):'2023 baseline · storage off';
-   $('tankCompare').textContent=cm(ref)+' → '+cm(level(cell,s.withTank[m]));
-   $('tankCompare').title='No tank → with tank at '+localTime(city,m)+' HKT. With tank, '+Math.round(alt.stored)+' m³ stored.';
-  }
+  $('caseStreet').value=String(transects[cell].col);
+  const tank=f.tank,alt=s.withTank[m].tank;
+  $('tankVolume').textContent=tank.enabled?Math.round(tank.stored).toLocaleString('en-US')+' m³':'No tank';
+  $('tankPanel').querySelector('i').style.width=(100*tank.stored/capacity)+'%';
+  $('tankState').textContent=tank.enabled?(tank.stored>=capacity?'Full · '+Math.round(tank.totalSpill).toLocaleString('en-US')+' m³ overflow':(100*tank.stored/capacity).toFixed(1)+'% of 47,000 m³'):'2023 baseline · storage off';
+  $('tankCompare').textContent=cm(ref)+' → '+cm(level(cell,s.withTank[m]));
+  $('tankCompare').title='No tank → with tank at '+localTime(city,m)+' HKT. With tank, '+Math.round(alt.stored)+' m³ stored.';
   $('caseClock').textContent=localTime(city,m);
-  $('caseZone').textContent=hk?(m<60?'7 Sep · HKT':'8 Sep · HKT'):'26 Dec · GMT';
+  $('caseZone').textContent=(m<60?'7 Sep · HKT':'8 Sep · HKT');
   range('caseMinute',m);
   $('caseChart').querySelector('line').setAttribute('x1',5*m);
   $('caseChart').querySelector('line').setAttribute('x2',5*m);
   $('caseDelta').querySelector('b').textContent=cm(current);
-  $('caseDelta').querySelector('small').textContent=hk?(s.params.storage?(delta>0?'+':'')+delta.toFixed(1)+' cm vs no tank':'No tank · baseline'):(delta>0?'+':'')+delta.toFixed(1)+' cm vs base';
-  $('caseMetric').firstChild.textContent=hk?f.rain.toFixed(1)+' mm/h':f.foss.toFixed(2)+' m · Foss';
-  $('caseMetric').lastChild.textContent=hk?(f.rates[cell]*1000).toFixed(2)+' L/s · drain':f.ouse.toFixed(2)+' m · Ouse';
+  $('caseDelta').querySelector('small').textContent=(s.params.storage?(delta>0?'+':'')+delta.toFixed(1)+' cm vs no tank':'No tank · baseline');
+  $('caseMetric').firstChild.textContent=(f.rain.toFixed(1)+' mm/h');
+  $('caseMetric').lastChild.textContent=((f.rates[cell]*1000).toFixed(2)+' L/s · drain');
   $('caseSub').textContent='Cell '+(cell+1)+' · '+cm(current)+' modeled';
-  if(hk&&s.goal<1.54)$('caseMetric').lastChild.textContent=f.tank.enabled?'Tank · '+(f.tank.stored*100/capacity).toFixed(0)+'%':'Tank · off';
-  $('caseName').textContent=place(c,cell);
+  if(s.goal<1.54)$('caseMetric').lastChild.textContent=f.tank.enabled?'Tank · '+(f.tank.stored*100/capacity).toFixed(0)+'%':'Tank · off';
+  $('caseName').textContent=stationName(cell);
   $('caseSites').querySelectorAll('button').forEach((b,i)=>{
    const h=level(c.sites[i],f);b.querySelector('b').textContent=cm(h);
    b.setAttribute('aria-pressed',String(cell===c.sites[i]));
    b.style.setProperty('--level',Math.min(100,h*180)+'%');
   });
-  const direction=f.exchange>0?'Foss → Ouse':'Ouse → Foss';
-  $('trade').textContent=hk?
-   (f.rain>0?'Rain is entering the catchment. ':current>.001?'The storm has passed. ':'No rain at this minute. ')+
-   (current>.001?(f.rates[cell]>0?'This cell can hold water while its inlet is draining.':'Water remains with no modeled discharge.'):'No standing water here.'):
-   (f.gate?'Open · '+(Math.abs(f.exchange)<.005?'No exchange':direction+' · '+Math.abs(f.exchange).toFixed(1)+' m³/s'):'Closed · '+f.pumps+' pumps running')+
-   (m<s.params.stop?' · switch at '+localTime(city,s.params.stop):' · pumps stopped');
+  $('trade').textContent=((f.rain>0?'Rain is entering the catchment. ':current>.001?'The storm has passed. ':'No rain at this minute. ')+
+   (current>.001?(f.rates[cell]>0?'This cell can hold water while its inlet is draining.':'Water remains with no modeled discharge.'):'No standing water here.'));
   view.invalidate();
  }
  function graph(){
-  const {cell}=s,frames=hk?s.withTank:s.frames,base=s.base;
+  const {cell}=s,frames=s.withTank,base=s.base;
   const max=Math.max(.03,...[...frames,...base].map(f=>level(cell,f)));
   const path=list=>list.map((f,i)=>(i?'L':'M')+i*5+','+(58-54*level(cell,f)/max).toFixed(2)).join('');
   const d=path(frames);
   $('caseChart').innerHTML='<path fill="#c4e3e1" d="'+d+'V60H0Z"/><path stroke="#04767c" fill="none" stroke-width="2" d="'+d+'"/><path stroke="#ae512c" stroke-width="1.5" stroke-dasharray="5 4" fill="none" d="'+path(base)+'"/><line y1="0" y2="60" stroke="#173738" stroke-width="2"/>';
-  $('caseChart').setAttribute('aria-label',(hk?'With storage in teal, dashed without. ':'Model depth in teal, dashed reference. ')+'Vertical range 0 to '+cm(max));
-  $('caseChart').parentElement.title='Depth · 0 to '+cm(max)+(hk?' · teal with storage, dashed without':' · dashed line is the same-cell reference');
+  $('caseChart').setAttribute('aria-label',('With storage in teal, dashed without. ')+'Vertical range 0 to '+cm(max));
+  $('caseChart').parentElement.title='Depth · 0 to '+cm(max)+(' · teal with storage, dashed without');
  }
  function update(why){
   if(!s)return;
   const mode=band(s.z),detail=['slice','stack'].includes(mode);
-  $('caseScale').textContent=(view.flat?'2D fallback':titles[mode])+(hk?(detail?' · System sketch':' · Wong Tai Sin'):' · Illustrative model');
+  $('caseScale').textContent=(view.flat?'2D fallback':titles[mode])+((detail?' · System sketch':' · Wong Tai Sin'));
   $('caseGuide').hidden=detail;$('caseLocator').hidden=detail||view.flat;$('caseStick').hidden=detail;
   $('caseStrata').hidden=mode!=='stack';$('caseSection').hidden=mode!=='slice';
   range('caseDistance',s.cell%7+1,'Cell '+(s.cell+1));
@@ -169,13 +164,15 @@ export function caseLab(box,cities,draft,onChoice){
   $('caseToggles').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(s.flags[i])));
   $('caseMotion').setAttribute('aria-pressed',String(s.motion));
   $('caseMotion').textContent=s.motion?'Ⅱ':'▷';
-  $('choices').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(hk?s.params.storage:s.params.open)===i)));
+  $('choices').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(s.params.storage)===i)));
 
   if(why==='cell'){graph();showTime();return}
   if(why!=='view'){
    for(const [k,,,,,unit] of c.controls)range('case-'+k,s.params[k],s.params[k]+' '+unit);
    $('casePresets').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Object.entries(c.presets[i][1]).every(([k,v])=>s.params[k]===v))));
    graph();station.render(s);
+   $('rainTiming').hidden=!s.params.useGauges;
+   $('rainTiming').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(s.params.burst===!!i)));
   }
   showTime();
  }
@@ -189,7 +186,7 @@ export function caseLab(box,cities,draft,onChoice){
   view.stop();if(cell!==s.cell)view.focus(cell);
   s.minute=minute;s.params=params;scenario(s);
   if(goal!==s.goal){s.goal=goal;s.pan={x:0,y:0}}
-  onChoice(hk?Number(s.params.storage):Number(params.open));
+  onChoice(Number(s.params.storage));
   $('caseUndo').disabled=!undo;
   update();return {ok:true,...snapshot()};
  }
@@ -206,10 +203,11 @@ export function caseLab(box,cities,draft,onChoice){
   }
   if(!['set','compare'].includes(method)||args.caseCity!==s.city||Object.keys(args).length<2)return {ok:false,reason:'Specify the active caseCity.'};
   const {caseCity,minute=s.minute,cell=s.cell+1,view:mode,reference:base=false,...changes}=args;
-  if(!Number.isInteger(minute)||minute<0||minute>120||!Number.isInteger(cell)||cell<1||cell>28||
+  if(!Number.isInteger(minute)||minute<0||minute>120||!Number.isInteger(cell)||cell<1||cell>transects.length||
    (mode!=null&&!stops.includes(mode))||typeof base!=='boolean')return {ok:false,reason:'Invalid case setting.'};
   try{
    const params=settings(caseCity,base?reference(caseCity):s.params,changes);
+   if(changes.burst===true&&!params.useGauges)return {ok:false,reason:'Use gauge inputs to edit hourly timing.'};
    const plan={minute,cell:cell-1,params,goal:mode?anchor(mode):s.goal};
    if(method==='set')return apply(plan);
    const preview={...s,...plan};scenario(preview);return {ok:true,...snapshot(preview)};
@@ -217,17 +215,46 @@ export function caseLab(box,cities,draft,onChoice){
  }
  function test(){
   pause();view.stop();
-  const f=$('caseTrial'),p=s.params,k=hk?'storage':'open',value=!p[k];
-  const now=snapshot(),after=action('compare',{caseCity:s.city,[k]:value});
-  const name=hk?(value?'Add the Morse Park tank':'Remove the Morse Park tank'):(p.open?'Keep the gate shut':'Open the gate')+' at '+localTime(s.city,p.stop);
-  const line=now.depthCm+' → '+after.depthCm+' cm';
-  f.querySelector('div').innerHTML='<span class="cap">Same cell · same minute</span><h2>'+now.place+'</h2><p>'+name+'</p><strong>'+line+'</strong><p>Cell '+now.cell+' · '+now.time+'. Illustrative depth only. '+(hk?'Assumes '+p.area+' ha and '+p.diversion+'% interception. The post-event project is hypothetical here.':'Gate settings have no effect before the switch. This is not the inquiry model.')+'</p><button id="caseApply">Apply test</button><button id="caseExplain">Ask about this test ↗</button>';
+  const f=$('caseTrial'),now=snapshot(),p=now.settings,rows=trial(now);
+  const selected=rows.find(r=>r.burst===(p.useGauges&&p.burst));
+  const peak=selected.peakCm>0?'With tank peak · '+selected.peakCm.toFixed(1)+' cm at '+hkt(selected.peak):'Dry with tank at this precision';
+  const fill=selected.fill<0?'Not full in two hours':'First full · '+hkt(selected.fill);
+  f.querySelector('div').innerHTML=`
+   <span class="cap">Wong Tai Sin · Model experiment</span><h2>${now.place}</h2>
+   <div class="studyWhen">Cell ${now.cell} · ${now.minute<60?'7 Sep':'8 Sep'} · ${now.time} · simulated depth</div>
+   <table><thead><tr><th>Rain profile</th><th>No tank</th><th>With tank</th><th>Change</th></tr></thead>
+   <tbody>${rows.map(r=>`<tr class="${r===selected?'selected':''}"><td>${r.name}</td><td>${r.off.toFixed(1)} cm</td><td>${r.on.toFixed(1)} cm</td><td>${r.difference.toFixed(1)} cm</td></tr>`).join('')}</tbody></table>
+   <p>${selected.reason}</p>
+   <div class="studyStats"><button id="studyFill">${fill}</button><button id="studyPeak">${peak}</button></div>
+   <p>${p.useGauges?'Same hourly totals, different timing. Front-loaded places 75% of each hour’s rain in its first 30 minutes. Neither profile measures street rainfall.':'The idealized storm uses a single pulse. Choose Gauge inputs to test timing.'}</p>
+   <small>${p.area} ha · ${p.diversion}% diverted · ${p.drain} mm/h inlet · no release for two hours. All street depths are hypothetical.</small>
+   <div class="studyActions"><button id="caseApply">${p.storage?'Remove tank':'Add tank'}</button><button id="caseTiming">${p.burst?'Try even rain':'Try front-loaded rain'}</button><button id="caseExplain">Ask about this test ↗</button></div>
+   <div class="studyExport"><button id="caseShare">Copy experiment link</button><button id="caseSave">Download report</button></div>
+   <output id="studyStatus" role="status">Links include settings only. Reports include the extracts you have read.</output>`;
+  const jump=minute=>{if(minute>=0){apply({...capture(),minute,params:{...p,storage:true}});f.close()}};
+  $('studyFill').disabled=selected.fill<0;$('studyFill').onclick=()=>jump(selected.fill);
+  $('studyPeak').disabled=!selected.peakCm;$('studyPeak').onclick=()=>jump(selected.peak);
+  $('caseApply').onclick=()=>{edit({storage:!p.storage});f.close()};
+  $('caseTiming').hidden=!p.useGauges;
+  $('caseTiming').onclick=()=>{edit({burst:!p.burst});f.close()};
   $('caseExplain').hidden=!window.localStations;
-  $('caseApply').onclick=()=>{edit({[k]:value});f.close()};
   $('caseExplain').onclick=()=>{
-   f.close();draft(cities[s.city].question+' My separate teaching model at cell '+now.cell+' at '+now.time+' shows '+line+' for this test: '+name+'. Explain why this simulated change cannot establish what actually happened.');
+   f.close();draft('At '+now.place+', Hong Kong, cell '+now.cell+' at '+now.time+', compare storage on and off. Read this simulation, then ask the relevant archives about Wong Tai Sin on 7–8 Sep 2023. Which assumptions limit this comparison? Do not change the scene.');
   };
-  f.showModal();
+  $('caseShare').onclick=async()=>{
+   const url=new URL(location.href);url.search='';url.hash=experimentLink(now);
+   const out=$('studyStatus');
+   try{await navigator.clipboard.writeText(url.href);out.textContent=location.protocol==='file:'?'Local replay copied. It needs this file on this device.':'Link copied. No chat or permissions included.'}
+   catch{const input=document.createElement('input');input.readOnly=true;input.value=url.href;input.setAttribute('aria-label','Copy this link');out.replaceChildren(input);input.select()}
+  };
+  $('caseSave').onclick=()=>{
+   const records=readRecords();
+   const url=URL.createObjectURL(new Blob([reportText(now,rows,records)],{type:'text/plain;charset=utf-8'}));
+   const a=document.createElement('a');a.href=url;a.download='one-drop-wong-tai-sin-'+now.cell+'.txt';a.click();
+   setTimeout(()=>URL.revokeObjectURL(url),30000);
+   $('studyStatus').textContent='Report prepared with '+Object.keys(records).length+' of 4 extracts.';
+  };
+  f.showModal();f.scrollTop=0;
  }
  function buttons(id,list,handler){
   $(id).replaceChildren(...list.map((label,i)=>{
@@ -241,22 +268,20 @@ export function caseLab(box,cities,draft,onChoice){
   box.classList.remove('fileOpen');
   box.closest('.lab').scrollTop=0;
   if(city==='ny'){s=null;view.show(null);return}
-  s=saved[city]??=state(city);c=configs[city];hk=city==='hk';
+  s=saved[city]??=state(city);c=configs[city];
   const m=cities[city];
-  box.classList.toggle('wts',hk);
-  const slot=$(hk?'tankSpot':'yorkSpot');
-  slot.after($('choices'),$('tankPanel'));$('tankPanel').hidden=!hk;
-  $('caseLocator').width=hk?240:220;$('caseLocator').height=hk?220:156;
+  box.classList.add('wts');
+  $('tankSpot').after($('choices'),$('tankPanel'));$('tankPanel').hidden=false;
+  $('caseLocator').width=240;$('caseLocator').height=220;
   $('basinHeading').textContent=m.title;$('caseDate').textContent=m.label+' · '+m.date;
-  $('caseHeading').innerHTML=hk?'Test <em>storage</em>':'Test the <em>barrier</em>';
+  $('caseHeading').innerHTML='Test <em>storage</em>';
   $('caseFact').innerHTML='<b>'+m.metric+'</b><span>'+m.unit+'</span>';
   $('caseIntro').textContent=m.intro;
   $('caseAsk').hidden=!window.localStations;
   $('caseFactors').innerHTML=c.controls.map(([k,label,min,max,step])=>slider('case-'+k,label,min,max,step)).join('')+button('Undo','caseUndo');
   $('caseUndo').disabled=true;
-  $('caseDisclaimer').textContent=(hk?'HQ rain is a proxy 4.9 km away. Uniform hourly inputs rescale together. Assumed catchment and diversion are adjustable. No tank release in two hours. Excess bypasses storage. Downstream runoff drives two road sections. Each 70 m² probe also receives local rain. Upstream and park probes do not benefit directly. Widths, windows, road furniture and below-ground details are illustrative. Building outlines postdate the storm.':
-   'Gauge mode starts with the 18:00 Foss reading and interpolates the Ouse between samples. Later Foss samples are reserved for comparison. Idealized mode uses approximate starting levels and a linear rise. Inflow, 4 m³/s per pump and street thresholds are assumptions. This does not reproduce the inquiry forecast.')+
-   (hk?' Dashed curve = same storm without storage.':' The district, cross section and subsurface geometry are schematic. Dashed curve = reference.')+' Depths are simulated. No safety or operating advice.';
+  $('caseDisclaimer').textContent=('HQ rain is a proxy 4.9 km away. Hourly totals rescale together. Even and front-loaded timing are assumptions. Assumed catchment and diversion are adjustable. No tank release in two hours. Excess bypasses storage. Downstream runoff drives two road sections. Each 70 m² probe also receives local rain. The other 14 sections are controls without a modeled tank connection. Probes are independent. Grates are illustrative. Widths, windows, road furniture and below-ground details are illustrative. Building outlines postdate the storm.')+
+   (' Dashed curve = same storm without storage.')+' Depths are simulated. No safety or operating advice.';
   for(const [k] of c.controls){
    const input=$('case-'+k);
    let start;
@@ -266,11 +291,10 @@ export function caseLab(box,cities,draft,onChoice){
   $('caseUndo').onclick=()=>action('undo');
   buttons('casePresets',c.presets.map(p=>p[0]),i=>edit(c.presets[i][1]));
   buttons('choices',m.choices,i=>{
-   if(hk)edit({storage:!!i});
-   else edit({open:!!i});
+   edit({storage:!!i});
   });
   buttons('caseToggles',c.layers,i=>{s.flags[i]=!s.flags[i];update('view')});
-  buttons('caseSites',c.places,i=>{pause();view.focus(c.sites[i]);if(hk&&s.goal>4.58)seek('block');update()});
+  buttons('caseSites',c.places,i=>{pause();view.focus(c.sites[i]);if(s.goal>4.58)seek('block');update()});
   $('caseSites').querySelectorAll('button').forEach((b,i)=>{b.innerHTML='<span>'+c.places[i]+'</span><b></b><i></i>'});
   $('caseTicks').innerHTML=[0,30,60,90,120].map(t=>'<span>'+localTime(city,t)+'</span>').join('');
   view.show(s);update();
@@ -283,14 +307,14 @@ export function caseLab(box,cities,draft,onChoice){
  };
  $('caseMinute').oninput=e=>{pause();s.minute=+e.target.value;showTime()};
  $('caseGap').oninput=e=>{s.spread=e.target.value/10;update('view')};
- $('caseDistance').oninput=e=>{view.focus(cells[s.cell].col*7+Number(e.target.value)-1);update()};
- $('caseReset').onclick=()=>{saved[s.city]=state(s.city);show(s.city);onChoice(hk?0:1)};
- $('caseHome').onclick=()=>{s.yaw=hk?.12:-.37;s.tilt=s.cutYaw=0;seek('block')};
+ $('caseDistance').oninput=e=>{pause();view.focus(transects[s.cell].col*7+Number(e.target.value)-1);update()};
+ $('caseReset').onclick=()=>{saved[s.city]=state(s.city);show(s.city);onChoice(0)};
+ $('caseHome').onclick=()=>{s.yaw=.12;s.tilt=s.cutYaw=0;seek('block')};
  $('casePan').onclick=e=>e.currentTarget.setAttribute('aria-pressed',String(view.pan()));
  $('casePlus').onclick=()=>view.zoom(1.78);$('caseMinus').onclick=()=>view.zoom(1/1.78);
  $('caseMotion').onclick=()=>{s.motion=!s.motion;update('view')};
  $('caseTest').onclick=test;
- $('caseAsk').onclick=()=>{pause();draft(cities[s.city].question)};
+ $('caseAsk').onclick=()=>{pause();view.stop();draft(cities[s.city].question)};
  $('caseEvidence').onclick=()=>{
   if(matchMedia('(max-width:900px)').matches)$('caseFile').scrollIntoView({block:'start'});
   else box.classList.toggle('fileOpen');
@@ -300,6 +324,9 @@ export function caseLab(box,cities,draft,onChoice){
  $('caseReturn').onclick=()=>$('caseBrief').scrollIntoView({block:'start'});
  $('caseHide').onclick=()=>box.classList.remove('fileOpen');
  const views=['district','block','street','life','slice','stack'];
+ $('caseStreet').replaceChildren(...locations.map((name,i)=>new Option(name,String(i))));
+ $('caseStreet').onchange=()=>{pause();view.focus(Number($('caseStreet').value)*7+3);seek('block');update()};
+ $('rainTiming').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>edit({burst:!!i}));
  buttons('caseViews',['District','Block','Street','Walk','Cutaway','Layers'],i=>seek(views[i]));
  $('caseViews').querySelectorAll('button').forEach((b,i)=>b.dataset.view=views[i]);
  view=caseView(box,update);
@@ -307,5 +334,5 @@ export function caseLab(box,cities,draft,onChoice){
   $('caseMap').setAttribute('aria-label','Illustrative 2D street map and layer indicators');
   for(const name of ['casePan','caseMotion'])$(name).hidden=true;
  }
- return {show,pause(){pause();view.stop()},action,get choice(){return hk?Number(s.params.storage):Number(s.params.open)},snapshot:()=>({...snapshot(),walker:{x:s.walker.x,y:s.walker.y},layers:[...s.flags],spacing:s.spread,rendering:view.flat?'2D':'3D'})};
+ return {show,pause(){pause();view.stop()},action,get choice(){return Number(s.params.storage)},snapshot:()=>({...snapshot(),walker:{x:s.walker.x,y:s.walker.y},layers:[...s.flags],spacing:s.spread,rendering:view.flat?'2D':'3D'})};
 }

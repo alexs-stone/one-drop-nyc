@@ -79,11 +79,10 @@ function cityAnswer(view,asked,draft,city,guided){
  const replies=Object.entries(view.records).filter(([,r])=>r.caseId===city);
  const unavailable=view.requests.some(r=>['deny','fail','withdraw'].includes(r.state));
  const lines=sentences(draft);
- // The two inquiry files contain quotations, not the NYC sensor schema.
+ // The Hong Kong files contain quotations, not the NYC sensor schema.
  // Attribute numerical evidence verbatim, including modelled vs observed scope.
  const prose=unavailable?[]:lines.filter(s=>!reading.test(s)&&!unsafeClaim(s)&&
-   !/\b(?:Queens|JFK|FloodNet|NAVD88)\b|纽约|皇后区/i.test(s)&&
-   !(/closed|关闭/i.test(s)&&/actually|observed|实测|实际/i.test(s)&&!/never|not |假设|未/i.test(s)));
+   !/\b(?:Queens|JFK|FloodNet|NAVD88)\b|纽约|皇后区/i.test(s));
  if(!guided&&!unavailable&&prose.length===lines.length)return '';
  const zh=/[\u4e00-\u9fff]/.test(asked);
  const missing=view.requests.filter(r=>r.state!=='answer').map(r=>r.label);

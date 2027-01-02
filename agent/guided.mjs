@@ -38,12 +38,9 @@ export function suggestedCheck(replies,view){
 }
 
 const plans={
- hk:{tools:['atmosphere','infrastructure'],question:'Wong Tai Sin, Hong Kong, 7–8 Sep 2023. Could a later stormwater tank have changed the flooding? Separate the historical record and the model.',
+ hk:{tools:['atmosphere','infrastructure','city_records','water'],question:'Wong Tai Sin, Hong Kong, 7–8 Sep 2023. Could a later stormwater tank have changed the flooding? Separate the historical record and the model.',
   finding:'Storage could reduce downstream runoff until the tank fills. The size of that benefit is hypothetical.',
   next:{inspection:'Check local drainage logs and inlet surveys before estimating street depth.',flow:'Compare local inflow with available storage and downstream capacity.'}},
- york:{tools:['water','city_records'],question:'York, 26 Dec 2015. Separate the observed gate operation from the inquiry alternative.',
-  finding:'Opening the barrier was recorded. Keeping it closed was a hypothetical scenario.',
-  next:{levels:'Compare river gauges using the same timestamp and vertical datum.',assumptions:'Check the inquiry model’s assumed inflow and pump availability.'}}
 };
 export function guidedRunner(stations,log,valid,field,lookup=false,waterOnly=false,caseCity=null){
  const plan=caseCity!==null&&Object.hasOwn(plans,caseCity)?plans[caseCity]:null;
@@ -126,7 +123,7 @@ export function guidedRunner(stations,log,valid,field,lookup=false,waterOnly=fal
      evidence.some(reply=>reply.name===tool));
     const suggestion=evidence.map(r=>r.content.trim().toLowerCase()).find(s=>Object.hasOwn(plan.next,s));
     const text=ready?[plan.finding,suggestion&&plan.next[suggestion]].filter(Boolean).join(' '):
-     'The comparison needs two verified archive replies.';
+     'This joint conclusion needs all four verified replies.';
     trace.end(span,{answerChars:text.length});
     return text;
    }

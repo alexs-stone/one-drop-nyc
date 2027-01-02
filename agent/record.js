@@ -8,7 +8,7 @@ const slot=t=>t.split(':').reduce((a,n)=>60*a+Number(n),0);
 export function readRecord(record,args={}){
  if(Object.hasOwn(args,'caseId')){
   const c=args.caseId;
-  return Object.keys(args).length===1&&['hk','york'].includes(c)&&record.cases?.[c]
+  return Object.keys(args).length===1&&['hk'].includes(c)&&record.cases?.[c]
    ?{ok:true,caseId:c,archive:record.name,...record.cases[c]}
    :{ok:false,reason:'No matching city record. Request only caseId.'};
  }
@@ -51,7 +51,7 @@ export function registerRecord(registry,reader,integrity=releasePin,caseIntegrit
  registry.register({name:'read_record',description:'Look up this public archive, units, provenance, sampled peak and limits. Optionally ask for the nearest sample to a local HH:MM. Daily flags and inventories have no subdaily data.',
   effect:'read',...(reader?{availability:'bridge',callerOrigins:[reader]}:{}),
   ...(reader&&integrity?{slyData:{reads:caseIntegrity?['dropRecordV1','dropCaseV1']:['dropRecordV1']}}:{}),
-  inputSchema:{type:'object',properties:{caseId:{type:'string',enum:['hk','york'],description:'Use alone for Hong Kong (hk) or York (york).'},compare:{type:'boolean',description:'Include 29 Sep 2023 comparison when requested.'},time:{type:'string',description:'Optional HH:MM local time, 08:30 to 13:30.'}},additionalProperties:false},
+  inputSchema:{type:'object',properties:{caseId:{type:'string',enum:['hk'],description:'Use alone for Hong Kong (hk).'},compare:{type:'boolean',description:'Include 29 Sep 2023 comparison when requested.'},time:{type:'string',description:'Optional HH:MM local time, 08:30 to 13:30.'}},additionalProperties:false},
   async execute(args,context={}){
    // One read per grant. Allow slow mobile links to finish without issuing
    // a second request or substituting a bundled value for missing evidence.
@@ -63,7 +63,7 @@ export function registerRecord(registry,reader,integrity=releasePin,caseIntegrit
     try{
      if(!reader||context.callerOrigin!==reader||city===full)throw Error();
      if(city){
-      if(!caseIntegrity||Object.keys(args).length!==1||!Object.hasOwn(args,'caseId')||!['hk','york'].includes(args.caseId))throw Error();
+      if(!caseIntegrity||Object.keys(args).length!==1||!Object.hasOwn(args,'caseId')||!['hk'].includes(args.caseId))throw Error();
       record=await verifiedRecord(supplied.dropCaseV1,caseIntegrity,true);
       if(!record.cases?.[args.caseId])throw Error();
      }else{
